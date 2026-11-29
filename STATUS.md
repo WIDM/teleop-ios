@@ -91,8 +91,8 @@ What the app does at version 1.4.0, what is known not to work, and what version 
 ## Only a person can check
 
 The tests cannot press the volume keys, move a real phone, touch the glass with a real thumb, or feel and hear the
-cues. Those, and everything against the real server in Isaac Sim (the `Live` test plan), need a person with a
-phone.
+cues. Those need a person with a phone. The `Live` test plan runs on a simulator against the real server in Isaac
+Sim; it needs that server running, and a pass is checked against the server's own log.
 
 Measured with a person's hand on an iPhone 17: the phone reports how wide a touch is in steps of about 12 pt. In its
 first 100 ms a thumb pad pressed, held or slid on the glass was at most 85 pt wide, a tap 24 to 61 pt, and the base
