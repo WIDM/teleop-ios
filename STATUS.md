@@ -117,8 +117,10 @@ fake transports, and the Wrist page's UI tests also use the local server model.
 Bench arm B is a test arm: no second real arm has run under the app. Its pass says the app's rules and the server
 model agree with its file, not that a real arm's numbers (speeds, lag, the response numbers) would. Before a new arm's
 first move, the direction check against its server and a person watching the six directions are still needed
-(`docs/PROFILE.md`, "Before the first move on a new arm"). The Live plan's direction check (`OperatorLiveTests`) has not run against a real server
-in this version; `DirectionCheckTests` runs the same check against the app's server model.
+(`docs/PROFILE.md`, "Before the first move on a new arm"). The Live plan's direction check (`OperatorLiveTests`)
+passed once against the real server with the SO-101: every step went along the named axis the named way. Of the
+1 cm asked, the forward step moved 0.4 cm and the up step 0.3 cm, which the check prints as warnings; the other four
+moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the app's server model.
 
 ## Known not to work
 
