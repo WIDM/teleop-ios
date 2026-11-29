@@ -91,8 +91,8 @@ What the app does at version 1.4.0, what is known not to work, and what version 
 ## Only a person can check
 
 The tests cannot press the volume keys, move a real phone, touch the glass with a real thumb, or feel and hear the
-cues. Those, and everything against the real server in Isaac Sim (the `Live` test plan), need a person with a
-phone.
+cues. Those need a person with a phone. The `Live` test plan runs on a simulator against the real server in Isaac
+Sim; it needs that server running, and a pass is checked against the server's own log.
 
 Measured with a person's hand on an iPhone 17: the phone reports how wide a touch is in steps of about 12 pt. In its
 first 100 ms a thumb pad pressed, held or slid on the glass was at most 85 pt wide, a tap 24 to 61 pt, and the base
@@ -117,8 +117,10 @@ fake transports, and the Wrist page's UI tests also use the local server model.
 Bench arm B is a test arm: no second real arm has run under the app. Its pass says the app's rules and the server
 model agree with its file, not that a real arm's numbers (speeds, lag, the response numbers) would. Before a new arm's
 first move, the direction check against its server and a person watching the six directions are still needed
-(`docs/PROFILE.md`, "Before the first move on a new arm"). The Live plan's direction check (`OperatorLiveTests`) has not run against a real server
-in this version; `DirectionCheckTests` runs the same check against the app's server model.
+(`docs/PROFILE.md`, "Before the first move on a new arm"). The Live plan's direction check (`OperatorLiveTests`)
+passed once against the real server in Isaac Sim with the SO-101: every step went along the named axis the named way. Of the
+1 cm asked, the forward step moved 0.4 cm and the up step 0.3 cm, which the check prints as warnings; the other four
+moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the app's server model.
 
 ## Known not to work
 
