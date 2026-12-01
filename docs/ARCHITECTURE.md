@@ -79,7 +79,7 @@ protocols (`HapticsPlaying`, `SoundPlaying`, `SpeechPlaying`, `LinkTransport`, `
 | `Guide/` | `GuideProjection`, the guide's projection, which the drawing and the tap both use. |
 | `Buttons/` | Buttons mode: `ButtonArbiter` (one button at a time), `ButtonRamp` (the target a held direction button moves), `ButtonPadLayout` (where each button sits), `OperatorDirection` (the six directions; which robot axis each one is comes from the profile's `Frames`), `WristButtons` (the Wrist page's four buttons, and `WristButtonRamp`, the angle a held one asks for). |
 | `Link/` | `TeleopLink`, one conversation with the server: it builds every message, reads every answer and keeps the rules about holds, final acks and resets. `ServerState` reads a `state` message. `WristLeadBound` keeps a wrist command from running ahead of the measured wrist. `SimStall` (`SimStallDetector`) judges whether the simulation behind the server runs; `ObjectHold` knows whether the jaws hold an object and so which path a pad hold takes; `SessionDismissal` names why a server that keeps one phone per simulator let go of this phone. |
-| `Feedback/` | `FeedbackMonitor` turns what the link hears into `FeedbackEvent`s for the hold the operator has engaged; `OnTargetCue` decides the on-target haptic; `WorkAreaCue` tells when the commanded place leaves the work area; `JawsClosedReminder` decides when to tell the operator to open the gripper first; `ServerRefusalClass` sorts a server's refusal into what the operator can do about it; `CueTable` says how each event is felt, heard or spoken; `CueScheduler` decides what plays when two coincide. |
+| `Feedback/` | `FeedbackMonitor` turns what the link hears into `FeedbackEvent`s for the hold the operator has engaged; `OnTargetCue` decides the on-target haptic; `WorkAreaCue` tells when the commanded place leaves the work area; `JawsClosedReminder` decides when to tell the operator to open the gripper first; `GraspHints` decides the three grasp hints; `ServerRefusalClass` sorts a server's refusal into what the operator can do about it; `CueTable` says how each event is felt, heard or spoken; `CueScheduler` decides what plays when two coincide. |
 | `Recording/` | `RecorderNarrator` compares successive states and says what happened to each take; `StopExits` decides which ways out of an emergency stop to offer. |
 | `Profile/` | `RobotProfile`, what the app knows about one robot setup, with its strict JSON form and its validation (`docs/PROFILE.md`); `Frames`, how the operator's view, the robot base, the link and the world relate. |
 
@@ -462,10 +462,11 @@ every cue is still recorded in `AppModel.cueLog`.
 
 ## The hands-free aids
 
-Four aids change what the operator can do or is told: **lock** keeps the arm following the phone with no key held;
+Five aids change what the operator can do or is told: **lock** keeps the arm following the phone with no key held;
 **tap-to-go** sends the jaws to a point tapped on either view of the guide; **the guide's additions** say more about
 where the arm is and where it can go; **the slow-link cue** says why a hold the operator keeps down let go when the link
-got too slow. One master switch turns all four on and off, and the lock choice picks how lock latches, or turns it off. Both are kept across launches (`AppModel.assistKey`, `lockChoiceKey`): the switch is on by default
+got too slow; **the grasp hints** say when a close missed the target, when a close has no contact reported yet, and
+whether a lift took the target along. One master switch turns all five on and off, and the lock choice picks how lock latches, or turns it off. Both are kept across launches (`AppModel.assistKey`, `lockChoiceKey`): the switch is on by default
 and lock is off. Each change goes to the developer log, and either is refused with "Let go first." while anything is
 engaged, as a change of mode is.
 
@@ -479,15 +480,15 @@ page too. Settings opens on its form every time, also after STOP was pressed on 
 ### One configuration, and off means no aid
 
 `AppModel.assist` is an `Assist`, resolved by `Assist.resolve` from the two settings and the robot's share of the
-aids, `RobotProfile.assist`. It is derived, never stored, so it cannot disagree with them. It has five members: one for
-each of the four aids, `lock`, `goTo` (tap-to-go), `guide` (the guide's additions) and `explain` (the slow-link cue), and
-`views` (the fixed aiming views, which belong to tap-to-go and need a usable `goTo`). With the switch off it is `Assist.off`, whose every member is nil. With the switch on, each aid is there only when the robot gives its
+aids, `RobotProfile.assist`. It is derived, never stored, so it cannot disagree with them. It has six members: one for
+each of the five aids, `lock`, `goTo` (tap-to-go), `guide` (the guide's additions), `explain` (the slow-link cue) and
+`grasp` (the grasp hints), and `views` (the fixed aiming views, which belong to tap-to-go and need a usable `goTo`). With the switch off it is `Assist.off`, whose every member is nil. With the switch on, each aid is there only when the robot gives its
 numbers, and lock only when a variant is chosen; a member whose numbers are unusable (not finite, or below their
 bound) resolves to nil, so the rules trust what they get.
 
 Three places read the aids, and each reads nil as no aid at all: the input rules (`lock`, `goTo`, `views`), `AppModel`
 (`goTo` for the arm and the panel in the input facts, `views` for the second panel; `guide` for the picture, the
-on-target window and the link's cues; `explain` for the slow-link cue; whether any aid is on, for where the link takes
+on-target window and the link's cues; `explain` for the slow-link cue; `grasp` for the grasp hints; whether any aid is on, for where the link takes
 an arm hold's start point, `LiveLinkController.anyAidOn`) and the tutorial's last page. Everything else the aids add is
 reached only through what those three produce. So with the switch off no aid acts, apart
 from the line on the operating screen that says taps do nothing; the features that are not aids, such as Fine controls and
@@ -717,6 +718,33 @@ lock chosen and, with the task aid on as well, a line for the tap.
 down, of the arm, the gripper or the wrist, that a newly slow link ends (`TeleopSession.perform` of `linkLatency`: two
 round trips in a row of 400 ms or more) plays LETGO and says "Slow link."; a follow or a move nobody holds already ended
 that way. Without it, such a hold ends and the screen shows the slow link, and nothing is said (`AppModel.perform`).
+
+### The grasp hints
+
+`Assist.grasp` is a `GraspHintRules`, the profile's `assist.grasp`: a switch for each hint and three numbers. `AppModel`
+keeps one `GraspHints`, a pure rule judged in the operator's frame (right, forward, up) from the same reading the guide
+draws, and plays what it returns as `FeedbackEvent.grasp`. It runs only on the real server, with the task aid on (the
+target is shown), and says nothing while the stop is latched or the server reports one, or while the pinch point is
+only roughly estimated (`PinchSource` approximate), the same condition that keeps the on-target cue silent.
+
+An attempt runs from a close press with none running to the next open press, scene reset or new connection.
+
+- **Off target** (`offTarget`). At an attempt's first close, the pinch point more than half the target's size
+  (`RobotProfile.targetSize`) from the target's centre across the table, and within `nearM`: it says "Off target." and
+  each way to go, right or left and forward or back, in whole centimetres, a way that rounds to 0 left out, the larger
+  first. The same words show under the state for 4 s (`OperatingRules.graspAimShownMs`) in the phone modes, and never
+  over a stop, a stalled simulator, a lost link or a refusal. Height is not judged: in the records the plan was made
+  from, 3 closes in 75 were more than 8 mm off in height.
+- **No contact yet** (`noContact`). Once per attempt whose first close began on the target, when one of its closes
+  ends with neither the GRIP cue nor "Empty." (`FeedbackMonitor.closeOutcome`, `unconfirmed`): "No grip reported yet.
+  Hold until two strong pulses." It says nothing about the grip itself: the server's contact report misses some grips.
+- **Held, not lifted, dropped** (`liftCheck`). After each close is released, until the next gripper press, at the first
+  look where the pinch point is `liftRiseM` above where it was at the release: "Held." when the target rose
+  `followShare` of the pinch point's rise, else NO and "Not lifted.". After "Held." no other verdict comes in the
+  attempt; while the jaws stay closed, a target that leaves the pinch point by more than its size says "Dropped.".
+
+The hints are spoken at P2, queued and never dropped. Each phrase that carries a number takes the event's next one
+(`FeedbackEvent.numbers`, `CueTable.phrases`).
 
 ## Practice
 

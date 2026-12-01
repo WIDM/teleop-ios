@@ -116,6 +116,14 @@ final class AppModel {
     /// A reset's answer came from a server that reports no episode, or a new server run said welcome; the next `state`
     /// from after it arms the on-target cue again.
     @ObservationIgnored private var onTargetRearmOwed = false
+    /// The grasp hints, made from the aids in force: nil with the aids off or no grasp numbers for this robot.
+    @ObservationIgnored private var graspHints: GraspHints?
+    /// What the guide showed at the newest refresh, for the grasp hints' presses and releases; nil without one.
+    @ObservationIgnored private var graspLook: GraspHints.Look?
+    /// The count of the newest close outcome handed to the grasp hints (`LiveLinkController.closeOutcome`).
+    @ObservationIgnored private var closeOutcomeSeen = 0
+    /// The newest off-target hint, and when, for the words under the state.
+    @ObservationIgnored private(set) var lastGraspAim: (aim: GraspAim, atMs: Int)?
     /// Turns the keys, touches, the phone's attitude and the pad's buttons into commands.
     @ObservationIgnored private(set) var controller: OperatingController!
     /// The measured flex in the first state after the last reset, for the tilt window (I-8.3).
@@ -250,7 +258,14 @@ final class AppModel {
         // A cue keeps the window it was made with: a new window takes a new cue, armed as after a scene reset.
         let window = onTargetWindow
         if window != onTargetCue.window { onTargetCue = OnTargetCue(window: window) }
+        // New grasp rules start with no attempt, as after a scene reset.
+        let aids = assist
+        if aids.grasp != graspHints?.rules { graspHints = Self.graspHints(aids, profile: profile) }
         refreshOperating()
+    }
+
+    private static func graspHints(_ aids: Assist, profile: RobotProfile) -> GraspHints? {
+        aids.grasp.map { GraspHints(rules: $0, targetSize: Double(profile.targetSize)) }
     }
 
     /// The window "On target" is judged in now, by the guide and its cue alike.
@@ -330,6 +345,7 @@ final class AppModel {
         lockChoiceSetting = chosenLock
         let resolved = Assist.resolve(masterOn: masterOn, lockChoice: chosenLock, profile: profile.assist)
         onTargetCue = OnTargetCue(window: GuidePicture.onTargetWindow(profile, aids: resolved.guide))
+        graspHints = Self.graspHints(resolved, profile: profile)
         self.fixture = fixture
         operating =
             fixture
@@ -1103,6 +1119,11 @@ final class AppModel {
             }
             lastEpisode = episode
         }
+        // A released close has ended: the grasp hints hear how.
+        if let close = link.closeOutcome, close.count != closeOutcomeSeen {
+            closeOutcomeSeen = close.count
+            if !graspStopped, let hint = graspHints?.closeEnded(close.outcome) { raise(.grasp(hint)) }
+        }
         if flexAtResetOwed, !state.estop, !state.simBusy, let flex = state.wristFlexDeg {
             flexAtReset = flex
             flexAtResetOwed = false
@@ -1124,6 +1145,8 @@ final class AppModel {
     /// reached no server before is announced, with the alarm.
     private func welcomed(session run: String?) {
         narrator.welcomed(session: run)
+        // A new connection knows nothing of the attempt before it.
+        graspHints?.reset()
         // A new server run starts from its own reset pose. A server that names no run cannot tell a reconnect from a
         // new run, so the tilt window keeps counting from the last reset seen (I-8.3).
         if let run, run != lastWelcomeSession {
@@ -1181,6 +1204,7 @@ final class AppModel {
             aidsOff: s.liveLink && !assistSetting && profile.assist != .none,
             precisionPanelOpen: controller.precisionPanelOpen,
             openJawsFirst: OperatingRules.showsOpenJawsFirst(facts),
+            graspAim: OperatingRules.graspAim(facts),
             dismissal: s.dismissal,
             panelPage: controller.panelPage,
             heldWrist: controller.wristRamp?.button
@@ -1191,6 +1215,48 @@ final class AppModel {
         }
         if operating != display { operating = display }
         feelOnTarget(display)
+        observeGrasp(display)
+    }
+
+    /// Keeps what the guide shows for the grasp hints and plays the lift's verdict or a drop when one comes. Only on
+    /// the real server, with the task aid on (the target is shown), and never during a stop.
+    private func observeGrasp(_ display: OperatingDisplay) {
+        guard session.state.liveLink, session.state.connected, display.taskAid, let reading = display.arm else {
+            graspLook = nil
+            return
+        }
+        let frames = profile.frames
+        let closed = JawsClosedReminder.jawsClosed(
+            serverState?.gripper, degrees: serverState?.gripperDeg, limits: profile.gripperLimits)
+        let look = GraspHints.Look(
+            pinch: GuidePicture.operatorPoint(reading.pinchPoint, frames: frames),
+            target: reading.target.map { GuidePicture.operatorPoint($0, frames: frames) },
+            approximate: display.guide?.approximate ?? reading.pinchSource.isApproximate,
+            jawsOpen: closed.map { !$0 })
+        graspLook = look
+        guard !graspStopped, let hint = graspHints?.observe(look) else { return }
+        raise(.grasp(hint))
+    }
+
+    /// A stop latched here or reported by the server: the grasp hints say nothing then.
+    private var graspStopped: Bool { session.state.emergencyStop || serverState?.estop == true }
+
+    /// A gripper press went on the wire (`target`), or the close key was let go (nil after a close).
+    private func graspPressed(_ target: GripperState) {
+        guard session.state.liveLink else { return }
+        if target == .open {
+            graspHints?.openPressed()
+            return
+        }
+        guard let look = graspLook, !graspStopped, let hint = graspHints?.closePressed(look) else { return }
+        if case .offTarget(let aim) = hint { lastGraspAim = (aim, nowMs()) }
+        raise(.grasp(hint))
+        refreshOperating()
+    }
+
+    private func graspCloseReleased() {
+        guard session.state.liveLink, let look = graspLook else { return }
+        graspHints?.closeReleased(look)
     }
 
     /// Plays ON TARGET once as the guide's "On target" turns true with the jaws open, during a hold or after one.
@@ -1259,6 +1325,7 @@ final class AppModel {
         facts.lastSaved = lastSaved
         // The line is taken down as soon as it is no longer true: the jaws opened, or they hold something.
         facts.lastOpenJawsFirstAtMs = link.jawsClosedWithNothingHeld ? lastOpenJawsFirstAtMs : nil
+        facts.lastGraspAim = lastGraspAim
         facts.nowMs = nowMs()
         return facts
     }
@@ -1273,6 +1340,7 @@ final class AppModel {
 
     /// A reset, a new episode or a new server run: the tilt window and the wrist lead start again.
     private func sceneWasReset() {
+        graspHints?.reset()
         flexAtReset = nil
         flexAtResetOwed = true
         link.sceneWasReset()
@@ -1525,8 +1593,11 @@ final class AppModel {
                     } else if link.resetPending {
                         raise(.refused(.notReady))
                     }
+                } else {
+                    graspPressed(target)
                 }
             } else {
+                if before.gripperMoving == .closed { graspCloseReleased() }
                 link.stopGripper()
             }
         }

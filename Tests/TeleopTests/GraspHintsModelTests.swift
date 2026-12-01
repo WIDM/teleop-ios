@@ -1,0 +1,244 @@
+import simd
+import TeleopCore
+import XCTest
+@testable import Teleop
+
+private final class GraspTransport: LinkTransport {
+    var onText: ((String) -> Void)?
+    var onClose: (() -> Void)?
+    var sent: [[String: Any]] = []
+    var now: () -> Int = { 0 }
+    func open() {}
+    func close() {}
+    func send(_ text: String) {
+        sent.append(try! JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any])
+    }
+    func receive(_ type: String, _ payload: [String: Any] = [:]) {
+        let envelope: [String: Any] = ["v": 1, "type": type, "ts": now(), "seq": 0, "payload": payload]
+        onText?(String(data: try! JSONSerialization.data(withJSONObject: envelope), encoding: .utf8)!)
+    }
+    func messages(_ type: String) -> [[String: Any]] { sent.filter { $0["type"] as? String == type } }
+}
+
+/// The grasp hints through the app, from the pad's gripper buttons to what is spoken and shown, against a server
+/// that reports the pinch point (`tool_pos`, base frame) and the cube (`object_pos`, world frame). On the SO-101 the
+/// operator's right is base −x and forward is base −y; the base sits 5 cm above the world's zero.
+final class GraspHintsModelTests: XCTestCase {
+    private var model: AppModel!
+    private var wire: GraspTransport!
+    private var speech: SpySpeech!
+    private var clock = 10_000
+    private var saved: [String: Any] = [:]
+    private var savedLanguage = L10n.language
+    private let keys = [AppModel.controlModeKey, AppModel.taskAidKey, AppModel.assistKey, AppModel.lockChoiceKey]
+
+    /// The cube's centre in the base frame, resting on the table.
+    private let cube = SIMD3<Double>(0, -0.20, 0.0125)
+
+    override func setUp() {
+        super.setUp()
+        savedLanguage = L10n.language
+        L10n.language = .en
+        for key in keys { saved[key] = UserDefaults.standard.object(forKey: key) }
+    }
+
+    override func tearDown() {
+        model = nil
+        for key in keys { UserDefaults.standard.set(saved[key], forKey: key) }
+        L10n.language = savedLanguage
+        super.tearDown()
+    }
+
+    private func bringUp(aids: Bool = true, mode: ControlMode = .screenTurns) {
+        clock = 10_000
+        UserDefaults.standard.set(true, forKey: AppModel.taskAidKey)
+        wire = GraspTransport()
+        wire.now = { [unowned self] in clock }
+        speech = SpySpeech()
+        model = AppModel(
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech,
+            pose: { TestPose.portrait }, liveLink: true,
+            makeTransport: { [unowned self] _ in wire }, makeObserverTransport: { _ in GraspTransport() },
+            nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
+            assistOn: aids, lockChoice: .off)
+        model.controlMode = mode
+        model.session.state.setSmoothing(0)
+        model.session.state.serverAddress = "127.0.0.1:8765"
+        model.connect()
+        wire.receive("welcome", ["control_points": ["link_origin"]])
+        model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
+        state(pinch: cube + SIMD3(0, 0, 0.03), jaws: "open", degrees: 90)
+        if mode != .buttons { model.setPrecisionPanelOpen(true) }
+        XCTAssertTrue(mode == .buttons || model.operating.precisionPanelOpen, "the pad's gripper buttons are reachable")
+    }
+
+    /// One state: the pinch point and the cube in the base frame (the cube is sent in the world frame).
+    private func state(
+        pinch: SIMD3<Double>, object: SIMD3<Double>? = nil, jaws: String, degrees: Double, ik: String = "ok",
+        estop: Bool = false
+    ) {
+        clock += 50
+        let thing = object ?? cube
+        wire.receive(
+            "state",
+            [
+                "estop": estop, "ik": ik, "episode": 1, "gripper": jaws, "gripper_deg": degrees,
+                "ee_pos": [pinch.x, pinch.y, pinch.z + 0.09], "tool_pos": [pinch.x, pinch.y, pinch.z],
+                "object_pos": [thing.x, thing.y, thing.z + 0.05], "goal_pos": [0.075, -0.2, 0.1035],
+            ])
+    }
+
+    /// The close button pressed and released with the pinch point at `pinch`, then the state the close ends with.
+    private func close(at pinch: SIMD3<Double>, endingWith ik: String = "ok", degrees: Double = 20) {
+        model.buttonDown(.close)
+        state(pinch: pinch, jaws: "close", degrees: 60, ik: "gripper_jogging")
+        model.buttonUp(.close)
+        if let seq = wire.messages("gripper_jog_start").last?["seq"] as? Int {
+            wire.receive("ack", ["seq": seq, "status": "ok", "reason": "gripper_jog_stopped"])
+        }
+        state(pinch: pinch, jaws: "close", degrees: degrees, ik: ik)
+    }
+
+    private func open(at pinch: SIMD3<Double>) {
+        model.buttonDown(.open)
+        state(pinch: pinch, jaws: "open", degrees: 60, ik: "gripper_jogging")
+        model.buttonUp(.open)
+        if let seq = wire.messages("gripper_jog_start").last?["seq"] as? Int {
+            wire.receive("ack", ["seq": seq, "status": "ok", "reason": "gripper_jog_stopped"])
+        }
+        state(pinch: pinch, jaws: "open", degrees: 90)
+    }
+
+    private var graspCues: [CueKey] {
+        model.cueLog.map(\.event).filter { if case .grasp = $0 { return true } else { return false } }
+    }
+
+    func testACloseBesideTheCubeSaysWhichWayAndShowsIt() {
+        bringUp()
+        // 2 cm left of the cube (base +x) and 1 cm behind it (base +y, toward the base).
+        let beside = cube + SIMD3(0.02, 0.01, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        model.buttonDown(.close)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, .forward))])
+        XCTAssertTrue(speech.spoken.contains("Off target. 2 cm to the right. 1 cm forward."), "\(speech.spoken)")
+        XCTAssertEqual(model.operating.graspAim, GraspAim(first: .right, firstCm: 2, second: .forward, secondCm: 1))
+        XCTAssertTrue(
+            OperatingWords.look(model.operating).details.contains("Off target. 2 cm to the right. 1 cm forward."))
+        L10n.language = .zhHant
+        XCTAssertTrue(OperatingWords.look(model.operating).details.contains("偏了。往右 2 公分。往前 1 公分。"))
+        model.buttonUp(.close)
+        clock += OperatingRules.graspAimShownMs
+        state(pinch: beside, jaws: "close", degrees: 30)
+        XCTAssertNil(model.operating.graspAim, "shown for a while")
+    }
+
+    func testACloseOnTheCubeThatEndsWithoutContactSaysToHoldOnce() {
+        bringUp()
+        let on = cube + SIMD3(0.004, 0, 0)
+        state(pinch: on, jaws: "open", degrees: 90)
+        close(at: on)
+        XCTAssertEqual(graspCues, [.grasp(.noContactYet)])
+        XCTAssertTrue(speech.spoken.contains("No grip reported yet. Hold until two strong pulses."))
+        close(at: on)
+        XCTAssertEqual(graspCues, [.grasp(.noContactYet)], "once per attempt")
+        XCTAssertNil(model.operating.graspAim, "only the off-target hint is written")
+    }
+
+    func testACloseThatEndsInContactSaysNothingNew() {
+        bringUp()
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube, endingWith: "gripper_contact", degrees: 14)
+        XCTAssertEqual(graspCues, [])
+        XCTAssertTrue(model.cueLog.contains { $0.event == .contact })
+    }
+
+    func testLiftingTellsHeldThenDropped() {
+        bringUp()
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube, endingWith: "gripper_contact", degrees: 14)
+        state(pinch: cube + SIMD3(0, 0, 0.006), object: cube + SIMD3(0, 0, 0.005), jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [], "not yet 1 cm up")
+        state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [.grasp(.held)])
+        XCTAssertTrue(speech.spoken.contains("Held."))
+        state(pinch: cube + SIMD3(0, 0, 0.05), jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [.grasp(.held), .grasp(.dropped)])
+        XCTAssertTrue(speech.spoken.contains("Dropped."))
+    }
+
+    func testLiftingWithoutTheCubeTellsNotLifted() {
+        bringUp()
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube, endingWith: "gripper_contact", degrees: 20)
+        state(pinch: cube + SIMD3(0, 0, 0.013), object: cube + SIMD3(0, 0, 0.002), jaws: "close", degrees: 20)
+        XCTAssertEqual(graspCues, [.grasp(.notLifted)])
+        XCTAssertTrue(speech.spoken.contains("Not lifted."))
+    }
+
+    func testOpeningBeginsANewAttempt() {
+        bringUp()
+        let beside = cube + SIMD3(-0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        close(at: beside)
+        let starts = wire.messages("gripper_jog_start").count
+        open(at: beside)
+        XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 1, "the open went out")
+        close(at: beside)
+        XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 2, "the second close went out")
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.left, nil)), .grasp(.offTarget(.left, nil))])
+    }
+
+    func testWithTheAidsOffNothingIsSaid() {
+        bringUp(aids: false)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        close(at: beside)
+        state(pinch: beside + SIMD3(0, 0, 0.02), jaws: "close", degrees: 20)
+        XCTAssertEqual(graspCues, [])
+    }
+
+    func testDuringAStopNothingIsSaid() {
+        bringUp()
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90, estop: true)
+        model.buttonDown(.close)
+        model.buttonUp(.close)
+        XCTAssertEqual(graspCues, [])
+    }
+
+    func testInButtonsModeTheHintIsSpokenButNotWritten() {
+        bringUp(mode: .buttons)
+        // 3 cm left of the cube: go right.
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        model.buttonDown(.close)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil))])
+        XCTAssertFalse(OperatingWords.look(model.operating).details.contains { $0.contains("Off target") })
+        model.buttonUp(.close)
+    }
+
+    /// The words are written under the states a close and what follows it leave on the screen, never over a stop,
+    /// a stalled simulator or a refusal.
+    func testTheWrittenHintNeverCoversAStopAStallOrARefusal() {
+        var facts = OperatingFacts()
+        facts.connected = true
+        facts.lastGraspAim = (GraspAim(first: .right, firstCm: 2), 1000)
+        facts.nowMs = 1100
+        XCTAssertNotNil(OperatingRules.graspAim(facts))
+        facts.engaged = .gripper(.closed)
+        XCTAssertNotNil(OperatingRules.graspAim(facts))
+        var stopped = facts
+        stopped.emergencyStop = true
+        XCTAssertNil(OperatingRules.graspAim(stopped))
+        var stalled = facts
+        stalled.simulatorStalled = true
+        XCTAssertNil(OperatingRules.graspAim(stalled))
+        var refused = facts
+        refused.engaged = nil
+        refused.lastRefusal = (.noLink, 1050)
+        XCTAssertNil(OperatingRules.graspAim(refused))
+        var late = facts
+        late.nowMs = 1000 + OperatingRules.graspAimShownMs
+        XCTAssertNil(OperatingRules.graspAim(late))
+    }
+}

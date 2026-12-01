@@ -87,6 +87,15 @@ What the app does at version 1.4.0, what is known not to work, and what version 
     the guide; an arm that cannot go lower says "Can't go lower." and the guide marks the lowest height; a shadow
     under the jaws; Forward and Up arrows on the two views.
   - A hold the operator keeps down that a slow link stops lets go with a double long buzz and says "Slow link.".
+  - The grasp hints, on the real server with the task aid on: the first close of an attempt with the jaws beside
+    the object says "Off target." and which way to go in whole centimetres, and shows the same words under the state
+    for 4 s in the phone modes; a close on the object that ends with neither contact nor empty jaws says to hold until
+    the two strong pulses, once per attempt; the first time the jaws are 1 cm above where a close was let go, "Held."
+    when the object rose three quarters of that or more, else NO and "Not lifted."; and after "Held.", "Dropped." when
+    the object leaves the closed jaws. Nothing is said during a stop or while the jaws' position is a rough estimate.
+    The scripted runs check that a clean pick and place is told "Held." once and nothing else, in all three modes and
+    on bench arm B, and that a close 4 cm behind the cube is told "4 cm forward.", its lift "Not lifted.", and the grasp
+    after it "Held.".
 
 ## Only a person can check
 
@@ -124,6 +133,9 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
 
 ## Known not to work
 
+- With a server that reports no pinch point, the lift is not judged in the scripted runs: the estimate is rough away
+  from the grasp point, and the grasp hints keep quiet then. The thresholds of the grasp hints come from one operator's
+  30 attempts on the simulator; they are in the profile so they can be set again from more people's records.
 - A new arm still needs code for: a third wrist direction, a base mounted at an angle that is not a quarter turn,
   grippers that are not two jaws, objects that are not a box, and tasks that are not pick and place. The loader refuses
   a direction file the app cannot express with a sentence that says so.

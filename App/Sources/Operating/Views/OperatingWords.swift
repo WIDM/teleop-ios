@@ -17,6 +17,10 @@ enum OperatingWords {
         var look = stateLook(display)
         // Only a translation's state carries it (`OperatingRules.showsOpenJawsFirst`); last, under its own lines.
         if display.openJawsFirst { look.details.append(L10n.string("detail.open_jaws_first")) }
+        // The off-target hint, in the words it was spoken in, in the phone modes, where the guide is drawn.
+        if let aim = display.graspAim, display.mode != .buttons {
+            look.details.append(SpeechText.string(CueTable.phrases(for: .grasp(.offTarget(aim)))))
+        }
         if display.practice, look.details.isEmpty { look.details = [L10n.string("detail.no_robot")] }
         look.note = aidsOffNote(display)
         return look

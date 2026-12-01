@@ -1401,6 +1401,9 @@ final class LiveLinkController {
         if kind == .gripper(.open) { objectHold.apply(.openSent) }
     }
 
+    /// How the last released close ended, and how many have ended on this link's monitor: a new count is a new outcome.
+    var closeOutcome: (count: Int, outcome: CloseOutcome)? { monitor.closeOutcome }
+
     /// What the reminder says still holds: the newest state shows the jaws closed, and they hold nothing.
     var jawsClosedWithNothingHeld: Bool {
         !objectHold.holding && !monitor.gripping

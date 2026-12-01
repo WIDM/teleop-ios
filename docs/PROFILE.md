@@ -47,7 +47,7 @@ through `TestProfiles` in `Tests/TeleopTests`.
   "server":   { "link_signs": [ ... ], "stop_distance_m": ..., "resync": { ... }, ... },
   "scene":    { ..., "base_axes_in_world": { ... }, "tool_offset": { ..., "error_bound": { ... } } },
   "response": { "directional_blocked_feedback": ..., "blocked": { ... }, "lowest": { ... } },
-  "assist":   { "lock": ..., "go_to": { ..., "pacing": { ... } }, "guide": ..., "explain": ..., "views": ... }
+  "assist":   { "lock": ..., "go_to": { ..., "pacing": { ... } }, "guide": ..., "explain": ..., "views": ..., "grasp": ... }
 }
 ```
 
@@ -123,7 +123,9 @@ reports all of them at once. A profile is refused when:
   zero, and `pace_change_share` between 0 and 1;
 - `assist.views` has a height that is not above zero or is below the travel height, a move limit that is not above
   zero, or is given without `assist.go_to`;
-- `assist.explain` is given without `assist.guide`.
+- `assist.explain` is given without `assist.guide`;
+- `assist.grasp.near_m` or `assist.grasp.lift_rise_m` is not above zero, or `assist.grasp.follow_share` is not above 0
+  and at most 1.
 
 ## Before the first move on a new arm
 
@@ -535,8 +537,8 @@ What goes wrong when a value is wrong:
 
 ### `assist`
 
-Which hands-free aids the robot allows, with their numbers. Each of the five is an object or `null`; `null` means
-the robot does not allow that aid. With all five `null` the robot allows none and needs no code path of its own.
+Which hands-free aids the robot allows, with their numbers. Each of the six is an object or `null`; `null` means
+the robot does not allow that aid. With all six `null` the robot allows none and needs no code path of its own.
 
 | Key | Unit | What it does | SO-101 |
 |---|---|---|---|
@@ -560,6 +562,10 @@ the robot does not allow that aid. With all five `null` the robot allows none an
 | `explain.slow_link_let_go` | yes/no | a hold the operator holds that a slow link stops lets go with "Slow link."; a robot that gives `explain` also gives `guide` | true |
 | `views.behind_top_above_table_m` | m | the fixed aiming views: how high above the table the rear view's top lies; at least the travel height | 0.09: keeps the heights used for positioning visible without spending space on the upper workspace |
 | `views.max_retargeted_move_s` | s, or null | how long a retargeted move may run | 30 |
+| `grasp.off_target`, `grasp.no_contact`, `grasp.lift_check` | yes/no each | which grasp hints run: at the first close of an attempt, the pinch point beside the target says which way and how far to go; a close on the target that ends with neither contact nor empty jaws says to hold until the contact cue; a lift after a close says whether the target came along, then whether it fell out | all true |
+| `grasp.near_m` | m | a close farther than this across the table from the target is not taken as aimed at it, and is not told off target | 0.1 |
+| `grasp.lift_rise_m` | m | how far the pinch point rises after a close before the lift is judged | 0.01: in 30 recorded grasp attempts on the simulator (2026-11-30 and 2026-12-01), 21 lifts after a close rose 10 mm or more before the next jaw command |
+| `grasp.follow_share` | share | the target counts as held when it rose this share of the pinch point's rise | 0.75: in the same records the 10 lifts that held rose 86% or more of the pinch point's rise and the 11 others 63% or less |
 
 How to measure on a new arm: the SO-101's numbers are a safe start; nearly all of them are tuned, and few were measured.
 Measure these, and tune the rest while watching tap-to-go reach a point:
@@ -572,6 +578,9 @@ Measure these, and tune the rest while watching tap-to-go reach a point:
 - `go_to.arm_data_timeout_s`: more than the longest the server goes without a state on the network used (about 0.2 s
   between states on the SO-101's, and up to 1.8 s measured on an ordinary wireless network).
 - `guide`, `explain`, `views`, `lock`: choices, not measurements; give `null` for an aid the robot should not allow.
+- `grasp.follow_share` and `grasp.lift_rise_m`: lift the target 2 cm after a good grip and after an empty close, a few
+  times each, and read how far it rose against the pinch point's rise in the server's states; put the share between
+  the two groups. `grasp.near_m`: how far beside the target a close can still be aimed at it.
 
 What goes wrong in `assist` when a value is wrong: a speed above what the arm follows makes the move stall and end
 short; an arrival tolerance under what the arm settles to never arrives; a timeout under the network's longest quiet
@@ -765,6 +774,14 @@ this copy and the file differ.
     "views": {
       "behind_top_above_table_m": 0.09,
       "max_retargeted_move_s": 30
+    },
+    "grasp": {
+      "off_target": true,
+      "no_contact": true,
+      "lift_check": true,
+      "near_m": 0.1,
+      "lift_rise_m": 0.01,
+      "follow_share": 0.75
     }
   }
 }
