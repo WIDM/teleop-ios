@@ -1314,6 +1314,8 @@ final class AppModel {
 
     private func graspCloseReleased() {
         guard session.state.liveLink else { return }
+        // A close that waited and went out since, with no state in between to count it: it counts now.
+        if let waiting = graspCloseWaiting, !link.startWaiting, !graspStopped { closeWentOut(waiting) }
         graspCloseWaiting = nil
         // A close let go of before it went on the wire never closed the jaws: nothing to watch.
         guard !link.startWaiting, let look = graspLook else {

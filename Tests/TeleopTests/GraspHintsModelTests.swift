@@ -292,6 +292,25 @@ final class GraspHintsModelTests: XCTestCase {
         model.buttonUp(.close)
     }
 
+    /// A waiting close that goes out and is let go of before any state counts all the same: it is told, and its lift
+    /// is watched.
+    func testACloseLetGoOfRightAfterItWentOutStillCounts() throws {
+        bringUp(mode: .buttons)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        let open = try stopAnOpenWithoutItsAnswer(at: beside)
+        model.buttonDown(.close)
+        XCTAssertTrue(model.link.startWaiting)
+        wire.receive("ack", ["seq": open, "status": "ok", "reason": "gripper_jog_stopped"])
+        model.buttonUp(.close)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil))], "told at the release")
+        let close = try XCTUnwrap(wire.messages("gripper_jog_start").last?["seq"] as? Int)
+        wire.receive("ack", ["seq": close, "status": "ok", "reason": "gripper_jog_stopped"])
+        state(pinch: beside, jaws: "close", degrees: 20)
+        state(pinch: beside + SIMD3(0, 0, 0.013), jaws: "close", degrees: 20)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.notLifted)], "the lift is watched")
+    }
+
     /// An open pressed and let go of, then a state from after its stop, with the stop's answer not yet come: the seq of
     /// the open's start.
     private func stopAnOpenWithoutItsAnswer(at pinch: SIMD3<Double>) throws -> Int {
