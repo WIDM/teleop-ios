@@ -254,11 +254,17 @@ public struct CueScheduler {
 
     /// Drops the grasp hints still waiting for the voice, and stops one being spoken when `stopSpeaking`: after a stop,
     /// a lost link, a reset, an open of the jaws or the hints turned off, a hint about the attempt before is untrue.
-    /// `only`: drop just this hint.
-    public mutating func dropGraspHints(at now: Int, stopSpeaking: Bool = true, only: CueKey? = nil) -> [CueOutput] {
+    /// `only`: drop just this hint. `keepOffTarget`: an off-target hint stays, waiting or spoken: after an open of the
+    /// jaws the pinch point has not moved, so the way to the target it names is still true.
+    public mutating func dropGraspHints(
+        at now: Int, stopSpeaking: Bool = true, only: CueKey? = nil, keepOffTarget: Bool = false
+    ) -> [CueOutput] {
         func matches(_ key: CueKey) -> Bool {
             if let only { return key == only }
-            if case .grasp = key { return true }
+            if case .grasp(let hint) = key {
+                if keepOffTarget, case .offTarget = hint { return false }
+                return true
+            }
             return false
         }
         let dropped = queued.filter { matches($0.event) }

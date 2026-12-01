@@ -421,6 +421,8 @@ final class AppModel {
         link.onServerStop = { [weak self] in self?.pendingServerCause = StopCause(serverReason: $0) }
         link.onStopSeen = { [weak self] in self?.stopEpoch += 1 }
         link.onWristStartSent = { [weak self] in self?.controller.wristStartSent() }
+        // A close that waited and never went out closed nothing: it is neither told nor watched.
+        link.onGripperStartDropped = { [weak self] in if $0 == .closed { self?.graspCloseWaiting = nil } }
         link.onSimulatorLevel = { [weak self] in self?.simulatorLevelChanged(from: $0, to: $1) }
         controller = OperatingController(
             model: self, mode: mode, hand: hand, constants: profile.inputConstants, assist: assist, now: inputClock
@@ -1116,7 +1118,10 @@ final class AppModel {
     /// A `state` from either connection.
     private func stateArrived(_ state: ServerState) {
         statesSeen += 1
+        let wasResetting = serverState?.activity == .resetting
         if serverState != state { serverState = state }
+        // A reset the server runs by itself, as after a success on a server that counts no episodes, ends the attempt.
+        if state.activity == .resetting, !wasResetting { graspSceneReset() }
         // Only a state the server wrote after reading this STOP's `estop` confirms it, never one from before the press.
         // Once a reset has been asked for from the stop, which clears the server's stop even when refused, none does:
         // only a new STOP can be confirmed again.
@@ -1291,8 +1296,9 @@ final class AppModel {
         guard session.state.liveLink else { return }
         if target == .open {
             graspHints?.openPressed()
-            lastGraspAim = nil
-            cues.dropGraspHints()
+            graspCloseWaiting = nil
+            // The way to the target an off-target hint names is still true after the open; the rest is about the close.
+            cues.dropGraspHints(keepingOffTarget: true)
             return
         }
         guard let look = graspLook, !graspStopped else { return }
@@ -1318,7 +1324,8 @@ final class AppModel {
         if let waiting = graspCloseWaiting, !link.startWaiting, !graspStopped { closeWentOut(waiting) }
         graspCloseWaiting = nil
         // A close let go of before it went on the wire never closed the jaws: nothing to watch.
-        guard !link.startWaiting, let look = graspLook else {
+        // A stop during the close leaves nothing to judge a lift from.
+        guard !link.startWaiting, !graspStopped, let look = graspLook else {
             graspHints?.closeCancelled()
             return
         }

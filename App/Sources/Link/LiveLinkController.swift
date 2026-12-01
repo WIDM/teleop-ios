@@ -57,6 +57,8 @@ final class LiveLinkController {
     var onGripping: ((Bool) -> Void)?
     /// A wrist hold's `orient_start` has just gone on the wire, perhaps after waiting behind a finishing hold.
     var onWristStartSent: (() -> Void)?
+    /// A gripper start that waited behind a finishing control was kept off the wire: the jaws never moved for it.
+    var onGripperStartDropped: ((GripperState) -> Void)?
     /// The running wrist hold takes its angle from the fine panel's wrist buttons, not the phone's rotation.
     private var wristFromPad = false
     /// The simulator's level changed, from the first to the second, as `SimStallDetector` decides.
@@ -1369,6 +1371,7 @@ final class LiveLinkController {
                 onAction?(.holdArmEnd)
             case .start(.gripper(let target)):
                 if target == .open { objectHold.apply(.openRefused) }
+                onGripperStartDropped?(target)
                 emit(stalledRefusal())
                 onAction?(.gripperEnd)
             case .start(.wrist):

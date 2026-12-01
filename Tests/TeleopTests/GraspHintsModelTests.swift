@@ -79,7 +79,7 @@ final class GraspHintsModelTests: XCTestCase {
 
     private func state(
         pinch: SIMD3<Double>, object: SIMD3<Double>? = nil, jaws: String, degrees: Double, ik: String = "ok",
-        estop: Bool = false
+        estop: Bool = false, extra: [String: Any] = [:]
     ) {
         clock += 50
         let thing = object ?? cube
@@ -89,6 +89,7 @@ final class GraspHintsModelTests: XCTestCase {
             "object_pos": [thing.x, thing.y, thing.z + 0.05], "goal_pos": [0.075, -0.2, 0.1035],
         ]
         if countsEpisodes { payload["episode"] = 1 }
+        payload.merge(extra) { $1 }
         wire.receive("state", payload)
     }
 
@@ -190,6 +191,33 @@ final class GraspHintsModelTests: XCTestCase {
         close(at: beside)
         XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 2, "the second close went out")
         XCTAssertEqual(graspCues, [.grasp(.offTarget(.left, nil)), .grasp(.offTarget(.left, nil))])
+    }
+
+    /// Opening to aim again keeps the way to the cube written: the pinch point has not moved, so it is still true.
+    func testAnOpenAfterAnOffTargetCloseKeepsTheWayWritten() {
+        bringUp()
+        let beside = cube + SIMD3(-0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        close(at: beside)
+        XCTAssertNotNil(model.operating.graspAim)
+        open(at: beside)
+        XCTAssertNotNil(model.operating.graspAim, "the way to the cube is still written once the jaws are open")
+    }
+
+    /// A server that counts no episodes resets the scene by itself after a success: the attempt is over, so the cube
+    /// back at its start is not taken for one that fell out of the jaws.
+    func testTheServersOwnResetAfterASuccessIsNotADrop() {
+        bringUp(episodes: false)
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube, endingWith: "gripper_contact", degrees: 14)
+        let up = SIMD3<Double>(0, 0, 0.012)
+        state(pinch: cube + up, object: cube + up, jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [.grasp(.held)])
+        let goal = SIMD3<Double>(0.075, -0.2, 0.0535)
+        state(pinch: goal, object: goal, jaws: "close", degrees: 14, ik: "task_success")
+        state(pinch: goal, object: goal, jaws: "close", degrees: 14, ik: "resetting")
+        state(pinch: cube + SIMD3(0, 0, 0.1), jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [.grasp(.held)], "no drop after the server's own reset")
     }
 
     /// A close pressed and let go of with no state between: the jaws last seen open must not cancel the lift's watch.
@@ -309,6 +337,26 @@ final class GraspHintsModelTests: XCTestCase {
         state(pinch: beside, jaws: "close", degrees: 20)
         state(pinch: beside + SIMD3(0, 0, 0.013), jaws: "close", degrees: 20)
         XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.notLifted)], "the lift is watched")
+    }
+
+    /// A close that waits behind a stop and is then kept off the wire because the simulator stopped closed nothing: it
+    /// is neither told nor watched.
+    func testAWaitingCloseKeptOffTheWireIsNeitherToldNorWatched() throws {
+        bringUp(mode: .buttons)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        let open = try stopAnOpenWithoutItsAnswer(at: beside)
+        let starts = wire.messages("gripper_jog_start").count
+        model.buttonDown(.close)
+        XCTAssertTrue(model.link.startWaiting)
+        state(pinch: beside, jaws: "open", degrees: 90, extra: ["sim_stalled": true])
+        wire.receive("ack", ["seq": open, "status": "ok", "reason": "gripper_jog_stopped"])
+        XCTAssertFalse(model.link.startWaiting)
+        XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "kept off the wire")
+        model.buttonUp(.close)
+        state(pinch: beside, jaws: "open", degrees: 90, extra: ["sim_stalled": false])
+        state(pinch: beside + SIMD3(0, 0, 0.013), jaws: "open", degrees: 90, extra: ["sim_stalled": false])
+        XCTAssertEqual(graspCues, [], "nothing told, nothing watched")
     }
 
     /// An open pressed and let go of, then a state from after its stop, with the stop's answer not yet come: the seq of

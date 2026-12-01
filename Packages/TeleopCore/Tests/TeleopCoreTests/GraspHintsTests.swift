@@ -403,6 +403,21 @@ final class GraspHintsTests: XCTestCase {
         _ = scheduler.raise(.grasp(.held), at: 10, currentHold: nil)
         _ = scheduler.dropGraspHints(at: 20)
         XCTAssertEqual(spoken(scheduler.speechFinished(id: first ?? -1, at: 1000)), [], "the attempt ended")
+
+        let aim = GraspAim(first: .right, firstCm: 2)
+        scheduler = CueScheduler()
+        first = speakingID(scheduler.raise(.notReset, at: 0, currentHold: nil))
+        _ = scheduler.raise(.grasp(.offTarget(aim)), at: 10, currentHold: nil)
+        XCTAssertTrue(scheduler.dropGraspHints(at: 20, keepOffTarget: true).isEmpty)
+        XCTAssertEqual(
+            spoken(scheduler.speechFinished(id: first ?? -1, at: 1000)),
+            [CueTable.phrases(for: .grasp(.offTarget(aim)))],
+            "an open keeps a waiting off-target hint")
+
+        scheduler = CueScheduler()
+        XCTAssertNotNil(speakingID(scheduler.raise(.grasp(.offTarget(aim)), at: 0, currentHold: nil)))
+        XCTAssertTrue(scheduler.dropGraspHints(at: 10, keepOffTarget: true).isEmpty, "an open does not cut it off")
+        XCTAssertFalse(scheduler.dropGraspHints(at: 20).isEmpty, "a reset does")
     }
 
     func testEveryHintIsSpokenAndTheOffTargetWordsCarryTheirCentimetres() {
