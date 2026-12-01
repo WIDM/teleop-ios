@@ -225,8 +225,18 @@ final class GraspHintsTests: XCTestCase {
         _ = rule.closePressed(look(jawsOpen: true))
         rule.closeReleased(look(approximate: true))
         XCTAssertNil(rule.observe(look(SIMD3(0, 0, 0.02))))
+        _ = rule.closePressed(look())
         rule.closeReleased(look())
-        XCTAssertNil(rule.observe(look(SIMD3(0, 0, 0.02), noTarget: true)))
+        XCTAssertNil(rule.observe(look(SIMD3(0, 0, 0.02), noTarget: true)), "a watch is running, but no target")
+        XCTAssertEqual(rule.observe(look(SIMD3(0, 0, 0.02))), .notLifted, "the same watch, judged once a target shows")
+    }
+
+    func testACloseCancelledBeforeItWentOutStartsNoWatch() {
+        var rule = hints()
+        _ = rule.closePressed(look(jawsOpen: true))
+        rule.closeCancelled()
+        rule.closeReleased(look())
+        XCTAssertNil(rule.observe(look(SIMD3(0, 0, 0.02))))
     }
 
     func testAReleaseWithoutAPressStartsNoWatch() {
@@ -362,6 +372,12 @@ final class GraspHintsTests: XCTestCase {
         XCTAssertEqual(
             spoken(scheduler.speechFinished(id: first ?? -1, at: 1000)), [[Phrase(.graspHeld)]],
             "the newer hint replaces the waiting one")
+
+        scheduler = CueScheduler()
+        first = speakingID(scheduler.raise(.notReset, at: 0, currentHold: nil))
+        _ = scheduler.raise(.grasp(.noContactYet), at: 10, currentHold: nil)
+        _ = scheduler.raise(.contact, at: 20, currentHold: nil)
+        XCTAssertEqual(spoken(scheduler.speechFinished(id: first ?? -1, at: 1000)), [], "contact came: untrue now")
 
         scheduler = CueScheduler()
         first = speakingID(scheduler.raise(.notReset, at: 0, currentHold: nil))

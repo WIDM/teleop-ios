@@ -1401,6 +1401,9 @@ final class LiveLinkController {
         if kind == .gripper(.open) { objectHold.apply(.openSent) }
     }
 
+    /// A start is waiting for the server's answer to the last stop and has not gone on the wire yet.
+    var startWaiting: Bool { link?.startHeldBack == true }
+
     /// How the last released close ended, and how many have ended on this link's monitor: a new count is a new outcome.
     var closeOutcome: (count: Int, outcome: CloseOutcome)? { monitor.closeOutcome }
 

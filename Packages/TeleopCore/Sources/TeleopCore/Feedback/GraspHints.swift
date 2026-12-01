@@ -103,8 +103,8 @@ public enum CloseOutcome: Equatable, Sendable {
 ///   point.
 public struct GraspHints: Equatable, Sendable {
     /// Room for rounding when a distance, a rise or a share is compared with its threshold, metres: the guide's
-    /// positions pass through single precision, good to about a micrometre at arm's length.
-    static let slack = 1e-6
+    /// positions pass through single precision, good to a few hundredths of a micrometre at arm's length.
+    static let slack = 1e-7
 
     /// What the guide shows at one moment, in the operator's frame (right, forward, up), metres.
     public struct Look: Equatable, Sendable {
@@ -196,6 +196,9 @@ public struct GraspHints: Equatable, Sendable {
         attempt = current
         return .noContactYet
     }
+
+    /// The close key was let go before its start went on the wire: the jaws never closed.
+    public mutating func closeCancelled() { closeHeld = false }
 
     /// An open went on the wire: the attempt is over.
     public mutating func openPressed() {

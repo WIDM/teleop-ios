@@ -274,13 +274,16 @@ public struct FeedbackMonitor {
         }
         // The outcome of the close let go of, told before whatever the hold engaged since makes of this state.
         var closeEvents: [FeedbackEvent] = []
+        // Only a state from a running simulator, not stopped and not resetting, answers how a close ended for the grasp
+        // hints; the cues below keep their own rules.
+        let answers = !state.estop && !state.simBusy && state.activity != .resetting
         if releasedClose {
             switch state.activity {
             case .gripperContact? where !state.estop:
                 releasedClose = false
                 gripping = true
                 closeEvents = [.contact]
-                settle(.contact)
+                if answers { settle(.contact) }
             // The server has not handled the stop yet: the jaws are still closing.
             case .gripperJogging? where !state.estop: break
             default:
@@ -289,9 +292,8 @@ public struct FeedbackMonitor {
                 releasedClose = false
                 if !state.estop, let angle = state.gripperDeg, angle <= limits.emptyAt {
                     closeEvents = [.limit(.empty)]
-                    settle(.empty)
-                } else if !state.estop, !state.simBusy, state.activity != .resetting {
-                    // A paused simulator or a reset beginning is no answer about the grip.
+                    if answers { settle(.empty) }
+                } else if answers {
                     settle(.unconfirmed)
                 }
             }

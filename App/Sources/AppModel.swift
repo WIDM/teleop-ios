@@ -1237,7 +1237,8 @@ final class AppModel {
             graspLook = nil
             return
         }
-        guard let reading = display.arm else {
+        // While a reset runs the guide may still show the scene before it: nothing is judged from it.
+        guard let reading = display.arm, !link.resetPending, serverState?.activity != .resetting else {
             graspLook = nil
             return
         }
@@ -1282,7 +1283,12 @@ final class AppModel {
     }
 
     private func graspCloseReleased() {
-        guard session.state.liveLink, let look = graspLook else { return }
+        guard session.state.liveLink else { return }
+        // A close let go of before it went on the wire never closed the jaws: nothing to watch.
+        guard !link.startWaiting, let look = graspLook else {
+            graspHints?.closeCancelled()
+            return
+        }
         graspHints?.closeReleased(look)
     }
 
@@ -1352,7 +1358,8 @@ final class AppModel {
         facts.lastSaved = lastSaved
         // The line is taken down as soon as it is no longer true: the jaws opened, or they hold something.
         facts.lastOpenJawsFirstAtMs = link.jawsClosedWithNothingHeld ? lastOpenJawsFirstAtMs : nil
-        facts.lastGraspAim = lastGraspAim
+        // The words show only while the hints can run: on the real server with the target shown and the hints on.
+        facts.lastGraspAim = s.liveLink && taskAidSetting && assist.grasp != nil ? lastGraspAim : nil
         facts.nowMs = nowMs()
         return facts
     }
@@ -1630,7 +1637,7 @@ final class AppModel {
         }
         switch action {
         case .resetScene where before.connected && !before.emergencyStop:
-            link.resetScene()
+            if link.resetScene() { forgetGraspAttempt() }
         case .disconnect:
             experimentTiming.reset()
             timingWelcome = nil

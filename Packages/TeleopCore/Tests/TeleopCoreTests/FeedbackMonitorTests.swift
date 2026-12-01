@@ -276,6 +276,15 @@ final class FeedbackMonitorTests: XCTestCase {
         monitor.startSent(.gripper(.open), restart: false, at: 1900)
         monitor.released(.gripper(.open))
         _ = monitor.observe(state(.ok, jaw: 60), at: 2000)
+        // A close ended while the success shows or as a reset begins answers nothing, whatever it shows.
+        var busy = state(.gripperContact, jaw: 18)
+        busy.taskSuccess = true
+        monitor.startSent(.gripper(.closed), restart: false, at: 2010)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(busy, at: 2020)
+        monitor.startSent(.gripper(.closed), restart: false, at: 2030)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(state(.resetting, jaw: 0.4), at: 2040)
         // A close the app ended, a new jog, or a lost link before the ending state.
         monitor.startSent(.gripper(.closed), restart: false, at: 2100)
         monitor.released()
