@@ -76,7 +76,11 @@ final class ProfileFormatTests: XCTestCase {
               "wider_on_target": true
             },
             "explain": { "slow_link_let_go": true },
-            "views": { "behind_top_above_table_m": 0.08, "max_retargeted_move_s": 20 }
+            "views": { "behind_top_above_table_m": 0.08, "max_retargeted_move_s": 20 },
+            "grasp": {
+              "off_target": true, "no_contact": false, "lift_check": true, "near_m": 0.08, "lift_rise_m": 0.012,
+              "follow_share": 0.7
+            }
           }
         }
         """
@@ -147,6 +151,10 @@ final class ProfileFormatTests: XCTestCase {
         XCTAssertEqual(profile.baseInWorld, SIMD3<Float>(0.1, 0.2, 0.3))
         XCTAssertEqual(profile.assist.goTo?.corrections, 1)
         XCTAssertEqual(profile.assist.views?.maxRetargetedMoveS, 20)
+        XCTAssertEqual(
+            profile.assist.grasp,
+            GraspHintRules(
+                offTarget: true, noContact: false, liftCheck: true, nearM: 0.08, liftRiseM: 0.012, followShare: 0.7))
         XCTAssertEqual(profile.validate(), [])
     }
 
@@ -201,7 +209,7 @@ final class ProfileFormatTests: XCTestCase {
         let noneAtAll = changing(sample, at: ["assist"]) {
             $0["assist"] = [
                 "lock": NSNull(), "go_to": NSNull(), "guide": NSNull(), "explain": NSNull(),
-                "views": NSNull(),
+                "views": NSNull(), "grasp": NSNull(),
             ]
         }
         XCTAssertEqual(try decode(noneAtAll).assist, .none)
@@ -652,6 +660,10 @@ final class ProfileFormatTests: XCTestCase {
             ),
             ("assist.views needs assist.go_to; without it the views are unused.", { $0.assist.goTo = nil }),
             ("assist.explain is set, so assist.guide must be set too.", { $0.assist.guide = nil }),
+            ("assist.grasp.near_m must be above zero.", { $0.assist.grasp?.nearM = 0 }),
+            ("assist.grasp.lift_rise_m must be above zero.", { $0.assist.grasp?.liftRiseM = -0.01 }),
+            ("assist.grasp.follow_share must be above 0 and at most 1.", { $0.assist.grasp?.followShare = 1.2 }),
+            ("assist.grasp.follow_share must be above 0 and at most 1.", { $0.assist.grasp?.followShare = 0 }),
         ]
         for (sentence, fault) in cases {
             var profile = valid

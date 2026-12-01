@@ -85,6 +85,7 @@ final class RobotProfileAssistTests: XCTestCase {
         var file = try XCTUnwrap(written as? [String: Any])
         file["assist"] = [
             "lock": NSNull(), "go_to": NSNull(), "guide": NSNull(), "explain": NSNull(), "views": NSNull(),
+            "grasp": NSNull(),
         ]
         var scene = try XCTUnwrap(file["scene"] as? [String: Any])
         scene["on_target_window_m"] = NSNull()

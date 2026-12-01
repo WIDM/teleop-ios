@@ -296,10 +296,10 @@ extension EstimateBound: Codable {
 
 extension AssistProfile: Codable {
     public init(from decoder: Decoder) throws {
-        let c = try decoder.strictContainer(["lock", "go_to", "guide", "explain", "views"])
+        let c = try decoder.strictContainer(["lock", "go_to", "guide", "explain", "views", "grasp"])
         self.init(
             lock: try c.optional("lock"), goTo: try c.optional("go_to"), guide: try c.optional("guide"),
-            explain: try c.optional("explain"), views: try c.optional("views"))
+            explain: try c.optional("explain"), views: try c.optional("views"), grasp: try c.optional("grasp"))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -309,6 +309,29 @@ extension AssistProfile: Codable {
         try c.encode(guide, forKey: "guide")
         try c.encode(explain, forKey: "explain")
         try c.encode(views, forKey: "views")
+        try c.encode(grasp, forKey: "grasp")
+    }
+}
+
+extension GraspHintRules: Codable {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.strictContainer([
+            "off_target", "no_contact", "lift_check", "near_m", "lift_rise_m", "follow_share",
+        ])
+        self.init(
+            offTarget: try c.value("off_target"), noContact: try c.value("no_contact"),
+            liftCheck: try c.value("lift_check"), nearM: try c.value("near_m"), liftRiseM: try c.value("lift_rise_m"),
+            followShare: try c.value("follow_share"))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: ProfileKey.self)
+        try c.encode(offTarget, forKey: "off_target")
+        try c.encode(noContact, forKey: "no_contact")
+        try c.encode(liftCheck, forKey: "lift_check")
+        try c.encode(nearM, forKey: "near_m")
+        try c.encode(liftRiseM, forKey: "lift_rise_m")
+        try c.encode(followShare, forKey: "follow_share")
     }
 }
 

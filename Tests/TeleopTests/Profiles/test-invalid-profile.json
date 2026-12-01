@@ -168,6 +168,14 @@
     "views": {
       "behind_top_above_table_m": 0.09,
       "max_retargeted_move_s": 30
+    },
+    "grasp": {
+      "off_target": true,
+      "no_contact": true,
+      "lift_check": true,
+      "near_m": 0.1,
+      "lift_rise_m": 0.01,
+      "follow_share": 0.75
     }
   }
 }
