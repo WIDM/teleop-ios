@@ -105,9 +105,6 @@ enum OperatingRules {
         return .ready
     }
 
-    /// The reminder to open the jaws shows under a translation's state (moving, locked, going) for a while after the
-    /// move that raised it started. Every other state keeps its own lines: a stop, a stalled simulator, a lost link or
-    /// a refusal is never covered by it.
     /// The off-target hint's words show for a while after it was told, under the states a close and what follows it
     /// leave on the screen (closing, ready, a move). A stop, a stalled simulator, a lost link or a refusal is never
     /// covered by them.
@@ -119,6 +116,9 @@ enum OperatingRules {
         }
     }
 
+    /// The reminder to open the jaws shows under a translation's state (moving, locked, going) for a while after the
+    /// move that raised it started. Every other state keeps its own lines: a stop, a stalled simulator, a lost link or
+    /// a refusal is never covered by it.
     static func showsOpenJawsFirst(_ f: OperatingFacts) -> Bool {
         guard let shown = f.lastOpenJawsFirstAtMs, f.nowMs - shown < openJawsFirstShownMs else { return false }
         switch state(f) {

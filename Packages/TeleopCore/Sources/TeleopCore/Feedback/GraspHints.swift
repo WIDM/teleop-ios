@@ -102,8 +102,9 @@ public enum CloseOutcome: Equatable, Sendable {
 /// - Dropped: once after held, while the jaws are not seen open, when the target is more than its size from the pinch
 ///   point.
 public struct GraspHints: Equatable, Sendable {
-    /// Room for rounding when a rise or a share is compared with its threshold, metres.
-    static let slack = 1e-9
+    /// Room for rounding when a distance, a rise or a share is compared with its threshold, metres: the guide's
+    /// positions pass through single precision, good to about a micrometre at arm's length.
+    static let slack = 1e-6
 
     /// What the guide shows at one moment, in the operator's frame (right, forward, up), metres.
     public struct Look: Equatable, Sendable {
@@ -140,6 +141,8 @@ public struct GraspHints: Equatable, Sendable {
     /// The target's size across, metres (`RobotProfile.targetSize`).
     public let targetSize: Double
     private var attempt: Attempt?
+    /// A close press went on the wire and its release has not come yet.
+    private var closeHeld = false
     /// Where the pinch point and the target were at the last close's release, heights in metres.
     private var liftBase: LiftBase?
     /// "Held" was told and nothing has opened since.
@@ -157,6 +160,7 @@ public struct GraspHints: Equatable, Sendable {
     /// A close went on the wire. The hint to play now, if any.
     public mutating func closePressed(_ look: Look) -> GraspHint? {
         liftBase = nil
+        closeHeld = true
         guard attempt == nil else { return nil }
         guard let target = Self.usable(look) else {
             attempt = Attempt(onTarget: false)
@@ -164,8 +168,9 @@ public struct GraspHints: Equatable, Sendable {
         }
         let gap = SIMD2(target.x - look.pinch.x, target.y - look.pinch.y)
         let across = simd_length(gap)
-        attempt = Attempt(onTarget: across <= targetSize / 2)
-        guard rules.offTarget, across > targetSize / 2, across <= rules.nearM, let aim = GraspAim.from(gap) else {
+        let beside = across > targetSize / 2 + Self.slack
+        attempt = Attempt(onTarget: !beside)
+        guard rules.offTarget, beside, across <= rules.nearM + Self.slack, let aim = GraspAim.from(gap) else {
             return nil
         }
         return .offTarget(aim)
@@ -173,7 +178,10 @@ public struct GraspHints: Equatable, Sendable {
 
     /// The close key was let go: the lift is measured from here.
     public mutating func closeReleased(_ look: Look) {
-        guard attempt?.toldHeld != true, let target = Self.usable(look) else {
+        // A release with no close of its own (one refused, or a second release) changes nothing.
+        guard closeHeld else { return }
+        closeHeld = false
+        guard let current = attempt, !current.toldHeld, let target = Self.usable(look) else {
             liftBase = nil
             return
         }
@@ -192,6 +200,7 @@ public struct GraspHints: Equatable, Sendable {
     /// An open went on the wire: the attempt is over.
     public mutating func openPressed() {
         attempt = nil
+        closeHeld = false
         liftBase = nil
         watchingDrop = false
     }
@@ -207,7 +216,7 @@ public struct GraspHints: Equatable, Sendable {
             return nil
         }
         guard let target = Self.usable(look) else { return nil }
-        if watchingDrop, simd_distance(look.pinch, target) > targetSize {
+        if watchingDrop, simd_distance(look.pinch, target) > targetSize + Self.slack {
             watchingDrop = false
             return rules.liftCheck ? .dropped : nil
         }

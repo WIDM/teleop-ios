@@ -23,7 +23,9 @@ What a person using the app notices:
   "Held." or, with the NO vibration, "Not lifted." While the jaws stay closed after "Held.", an object that leaves them
   says "Dropped."
 - All three are part of the hands-free aids: the aids' switch turns them off with the rest. They run on the real
-  server with the task aid on, and say nothing during a stop or while the jaws' position is only a rough estimate.
+  server with the task aid on and say nothing during a stop; the off-target words and the lift's verdicts also keep
+  quiet while the jaws' position is only a rough estimate. A hint still waiting for the voice is dropped once it no
+  longer holds: after a stop, a lost link, a reset, an open of the jaws or a newer hint.
 
 What a maintainer needs to know:
 

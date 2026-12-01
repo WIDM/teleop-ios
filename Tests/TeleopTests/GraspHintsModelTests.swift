@@ -49,8 +49,9 @@ final class GraspHintsModelTests: XCTestCase {
         super.tearDown()
     }
 
-    private func bringUp(aids: Bool = true, mode: ControlMode = .screenTurns) {
+    private func bringUp(aids: Bool = true, mode: ControlMode = .screenTurns, episodes: Bool = true) {
         clock = 10_000
+        countsEpisodes = episodes
         UserDefaults.standard.set(true, forKey: AppModel.taskAidKey)
         wire = GraspTransport()
         wire.now = { [unowned self] in clock }
@@ -73,19 +74,22 @@ final class GraspHintsModelTests: XCTestCase {
     }
 
     /// One state: the pinch point and the cube in the base frame (the cube is sent in the world frame).
+    /// The server counts episodes unless `countsEpisodes` is false.
+    private var countsEpisodes = true
+
     private func state(
         pinch: SIMD3<Double>, object: SIMD3<Double>? = nil, jaws: String, degrees: Double, ik: String = "ok",
         estop: Bool = false
     ) {
         clock += 50
         let thing = object ?? cube
-        wire.receive(
-            "state",
-            [
-                "estop": estop, "ik": ik, "episode": 1, "gripper": jaws, "gripper_deg": degrees,
-                "ee_pos": [pinch.x, pinch.y, pinch.z + 0.09], "tool_pos": [pinch.x, pinch.y, pinch.z],
-                "object_pos": [thing.x, thing.y, thing.z + 0.05], "goal_pos": [0.075, -0.2, 0.1035],
-            ])
+        var payload: [String: Any] = [
+            "estop": estop, "ik": ik, "gripper": jaws, "gripper_deg": degrees,
+            "ee_pos": [pinch.x, pinch.y, pinch.z + 0.09], "tool_pos": [pinch.x, pinch.y, pinch.z],
+            "object_pos": [thing.x, thing.y, thing.z + 0.05], "goal_pos": [0.075, -0.2, 0.1035],
+        ]
+        if countsEpisodes { payload["episode"] = 1 }
+        wire.receive("state", payload)
     }
 
     /// The close button pressed and released with the pinch point at `pinch`, then the state the close ends with.
@@ -186,6 +190,89 @@ final class GraspHintsModelTests: XCTestCase {
         close(at: beside)
         XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 2, "the second close went out")
         XCTAssertEqual(graspCues, [.grasp(.offTarget(.left, nil)), .grasp(.offTarget(.left, nil))])
+    }
+
+    /// A close pressed and let go of with no state between: the jaws last seen open must not cancel the lift's watch.
+    func testAReleaseBeforeAnyNewStateStillWatchesTheLift() {
+        bringUp()
+        state(pinch: cube, jaws: "open", degrees: 90)
+        model.buttonDown(.close)
+        model.buttonUp(.close)
+        state(pinch: cube, jaws: "close", degrees: 20, ik: "gripper_contact")
+        state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 20)
+        XCTAssertEqual(graspCues, [.grasp(.held)])
+    }
+
+    /// A server that counts no episodes says a reset only by its answer: the attempt before it is over.
+    func testAResetOnAServerWithoutEpisodesEndsTheAttempt() throws {
+        bringUp(episodes: false)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        close(at: beside)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil))])
+        XCTAssertTrue(model.link.resetScene())
+        let reset = try XCTUnwrap(wire.messages("reset_scene").last?["seq"] as? Int)
+        wire.receive("ack", ["seq": reset, "status": "ok", "reason": "scene_reset"])
+        state(pinch: beside, jaws: "open", degrees: 90)
+        XCTAssertNil(model.operating.graspAim, "the words of the attempt before are taken down")
+        model.setPrecisionPanelOpen(true)
+        close(at: beside)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.offTarget(.right, nil))])
+    }
+
+    /// With the task aid off the target is hidden: nothing is said, and the attempt is not carried over.
+    func testWithTheTaskAidOffNothingIsSaidAndNothingIsCarriedOver() {
+        bringUp()
+        let on = cube + SIMD3(0.004, 0, 0)
+        state(pinch: on, jaws: "open", degrees: 90)
+        model.buttonDown(.close)
+        model.taskAid = false
+        state(pinch: on, jaws: "close", degrees: 60, ik: "gripper_jogging")
+        model.buttonUp(.close)
+        state(pinch: on, jaws: "close", degrees: 20)
+        state(pinch: on + SIMD3(0, 0, 0.02), jaws: "close", degrees: 20)
+        model.taskAid = true
+        state(pinch: on + SIMD3(0, 0, 0.03), jaws: "close", degrees: 20)
+        XCTAssertEqual(graspCues, [])
+    }
+
+    func testTurningTheAidsOffTakesTheWordsDown() {
+        bringUp()
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        model.buttonDown(.close)
+        XCTAssertNotNil(model.operating.graspAim)
+        model.buttonUp(.close)
+        state(pinch: beside, jaws: "close", degrees: 20)
+        model.assistOn = false
+        state(pinch: beside, jaws: "close", degrees: 20)
+        XCTAssertNil(model.operating.graspAim)
+    }
+
+    /// A new connection in the middle of an attempt: the next close is the first of a new one.
+    func testAReconnectEndsTheAttempt() {
+        bringUp()
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        close(at: beside)
+        model.link.closeQuietly()
+        model.connect()
+        wire.receive("welcome", ["control_points": ["link_origin"]])
+        state(pinch: beside, jaws: "close", degrees: 20)
+        XCTAssertNil(model.operating.graspAim)
+        model.setPrecisionPanelOpen(true)
+        close(at: beside)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.offTarget(.right, nil))])
+    }
+
+    /// A stop latched while the jaws rise: the lift is not told.
+    func testAStopDuringTheLiftSaysNothing() {
+        bringUp()
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube, endingWith: "gripper_contact", degrees: 14)
+        state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14,
+            estop: true)
+        XCTAssertEqual(graspCues, [])
     }
 
     func testWithTheAidsOffNothingIsSaid() {

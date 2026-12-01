@@ -90,8 +90,12 @@ public struct CueScheduler {
         switch event {
         case .emergencyStop, .linkLost:
             outputs += invalidateLatch(at: now)
+            outputs += dropGraspHints(at: now)
         case .drive(let drive) where drive != .latched:
             outputs += invalidateLatch(at: now)
+        // A newer grasp hint replaces one still waiting for the voice: the older one is about a press already past.
+        case .grasp:
+            outputs += dropGraspHints(at: now, stopSpeaking: false)
         default: break
         }
         if let haptic = row.haptic {
@@ -243,6 +247,19 @@ public struct CueScheduler {
         nextUtterance += 1
         speaking = (id, now, pending.event, pending.decidedAtMs)
         return .speak(pending.phrases, interrupt: interrupt, id: id)
+    }
+
+    /// Drops the grasp hints still waiting for the voice, and stops one being spoken when `stopSpeaking`: after a stop,
+    /// a lost link, a reset, an open of the jaws or the hints turned off, a hint about the attempt before is untrue.
+    public mutating func dropGraspHints(at now: Int, stopSpeaking: Bool = true) -> [CueOutput] {
+        let dropped = queued.filter { if case .grasp = $0.event { true } else { false } }
+        queued.removeAll { if case .grasp = $0.event { true } else { false } }
+        for entry in dropped {
+            record(CueLogEntry(atMs: now, event: entry.event, haptic: nil, sound: nil, speech: [], dropped: true))
+        }
+        guard stopSpeaking, let current = speaking, case .grasp = current.event else { return [] }
+        speaking = nil
+        return [.stopSpeech(id: current.id)]
     }
 
     private mutating func invalidateLatch(at now: Int) -> [CueOutput] {

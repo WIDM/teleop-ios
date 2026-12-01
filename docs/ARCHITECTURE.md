@@ -724,8 +724,9 @@ that way. Without it, such a hold ends and the screen shows the slow link, and n
 `Assist.grasp` is a `GraspHintRules`, the profile's `assist.grasp`: a switch for each hint and three numbers. `AppModel`
 keeps one `GraspHints`, a pure rule judged in the operator's frame (right, forward, up) from the same reading the guide
 draws, and plays what it returns as `FeedbackEvent.grasp`. It runs only on the real server, with the task aid on (the
-target is shown), and says nothing while the stop is latched or the server reports one, or while the pinch point is
-only roughly estimated (`PinchSource` approximate), the same condition that keeps the on-target cue silent.
+target is shown), and says nothing while the stop is latched or the server reports one. Off target and the lift's
+verdicts also keep quiet while the pinch point is only roughly estimated (`PinchSource` approximate), the condition
+that keeps the on-target cue silent; no contact yet depends only on the first close's place and the close's outcome.
 
 An attempt runs from a close press with none running to the next open press, scene reset or new connection.
 
@@ -743,7 +744,9 @@ An attempt runs from a close press with none running to the next open press, sce
   `followShare` of the pinch point's rise, else NO and "Not lifted.". After "Held." no other verdict comes in the
   attempt; while the jaws stay closed, a target that leaves the pinch point by more than its size says "Dropped.".
 
-The hints are spoken at P2, queued and never dropped. Each phrase that carries a number takes the event's next one
+The hints are spoken at P2 and queued while they still hold: a newer hint, a stop, a lost link, a scene reset, a new
+connection, an open of the jaws or the hints turned off drops one still waiting (`CueScheduler.dropGraspHints`), and
+the off-target words come down with it. Each phrase that carries a number takes the event's next one
 (`FeedbackEvent.numbers`, `CueTable.phrases`).
 
 ## Practice

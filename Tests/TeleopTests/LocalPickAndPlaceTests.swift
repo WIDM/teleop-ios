@@ -89,11 +89,13 @@ final class LocalPickAndPlaceTests: XCTestCase {
         XCTAssertEqual(approximate, !toolPoint, "\(mode): the estimate is approximate away from the grasp")
         XCTAssertTrue(onTargetBeforeTheClose, "\(mode): the guide never said On target at the grasp")
         cues.assertOnceOnTheApproach(model, mode: mode)
-        // A clean run is not told it missed, and its lift is told held when the pinch point is known well enough.
+        // A clean run is not told it missed, and its lift is told held when the pinch point is known well enough. The
+        // hints are an aid: with the master switch off nothing is told.
         let grasp = Self.graspCues(model)
+        guard model.assistOn else { return XCTAssertEqual(grasp, [], "\(mode): the aids are off") }
         XCTAssertFalse(grasp.contains { if case .grasp(.offTarget) = $0 { true } else { false } }, "\(mode): \(grasp)")
         XCTAssertFalse(grasp.contains(.grasp(.notLifted)) || grasp.contains(.grasp(.dropped)), "\(mode): \(grasp)")
-        if toolPoint { XCTAssertEqual(grasp.filter { $0 == .grasp(.held) }.count, 1, "\(mode): \(grasp)") }
+        if toolPoint { XCTAssertEqual(grasp, [.grasp(.held)], "\(mode): told held once and nothing else") }
         print("GRASP HINTS (\(mode.rawValue), tool point \(toolPoint)): \(grasp)")
         print(
             "ON TARGET (\(mode.rawValue), tool point \(toolPoint)): \(cues.beforeTheGrasp.count) on the approach, "
@@ -111,6 +113,7 @@ final class LocalPickAndPlaceTests: XCTestCase {
         XCTAssertTrue(hand.missThenGrasp())
         let grasp = Self.graspCues(hand.model)
         print("GRASP HINTS, miss then grasp (\(mode.rawValue)): \(grasp)")
+        guard hand.model.assistOn else { return XCTAssertEqual(grasp, [], "\(mode): the aids are off") }
         let told = grasp.filter { $0 != .grasp(.noContactYet) }
         XCTAssertEqual(told, [.grasp(.offTarget(.forward, nil)), .grasp(.notLifted), .grasp(.held)], "\(mode)")
         XCTAssertTrue(

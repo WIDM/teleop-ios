@@ -276,6 +276,18 @@ final class FeedbackMonitorTests: XCTestCase {
         monitor.startSent(.gripper(.open), restart: false, at: 1900)
         monitor.released(.gripper(.open))
         _ = monitor.observe(state(.ok, jaw: 60), at: 2000)
+        // A close the app ended, a new jog, or a lost link before the ending state.
+        monitor.startSent(.gripper(.closed), restart: false, at: 2100)
+        monitor.released()
+        _ = monitor.observe(state(.ok, jaw: 30), at: 2200)
+        monitor.startSent(.gripper(.closed), restart: false, at: 2300)
+        monitor.released(.gripper(.closed))
+        monitor.startSent(.gripper(.open), restart: false, at: 2350)
+        _ = monitor.observe(state(.ok, jaw: 30), at: 2400)
+        monitor.startSent(.gripper(.closed), restart: false, at: 2500)
+        monitor.released(.gripper(.closed))
+        monitor.linkClosed()
+        _ = monitor.observe(state(.ok, jaw: 30), at: 2600)
         XCTAssertEqual(monitor.closeOutcome?.count, 4, "nothing ended")
     }
 

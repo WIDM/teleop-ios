@@ -183,9 +183,10 @@ final class BenchArmBTests: XCTestCase {
         cues.assertOnceOnTheApproach(model, mode: mode)
         // The grasp hints run on B's numbers too: a clean run is never told it missed or dropped.
         let grasp = model.cueLog.map(\.event).filter { if case .grasp = $0 { true } else { false } }
+        guard model.assistOn else { return XCTAssertEqual(grasp, [], "\(mode): the aids are off") }
         XCTAssertFalse(grasp.contains { if case .grasp(.offTarget) = $0 { true } else { false } }, "\(mode): \(grasp)")
         XCTAssertFalse(grasp.contains(.grasp(.notLifted)) || grasp.contains(.grasp(.dropped)), "\(mode): \(grasp)")
-        if toolPoint { XCTAssertEqual(grasp.filter { $0 == .grasp(.held) }.count, 1, "\(mode): \(grasp)") }
+        if toolPoint { XCTAssertEqual(grasp, [.grasp(.held)], "\(mode): told held once and nothing else") }
     }
 
     /// B's numbers tell a miss and a grasp as the SO-101's do.
@@ -195,6 +196,7 @@ final class BenchArmBTests: XCTestCase {
         let grasp = hand.model.cueLog.map(\.event).filter {
             if case .grasp = $0, $0 != .grasp(.noContactYet) { true } else { false }
         }
+        guard hand.model.assistOn else { return XCTAssertEqual(grasp, [], "the aids are off") }
         XCTAssertEqual(grasp, [.grasp(.offTarget(.forward, nil)), .grasp(.notLifted), .grasp(.held)])
     }
 

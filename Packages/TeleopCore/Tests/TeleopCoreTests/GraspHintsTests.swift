@@ -36,6 +36,24 @@ final class GraspHintsTests: XCTestCase {
         var rule = hints()
         let hint = rule.closePressed(look(SIMD3(0.004, 0.031, 0), jawsOpen: true))
         XCTAssertEqual(hint, .offTarget(GraspAim(first: .back, firstCm: 3)), "4 mm across rounds to 0 cm: not said")
+        rule = hints()
+        XCTAssertEqual(
+            rule.closePressed(look(SIMD3(-0.012, 0.031, 0), jawsOpen: true)),
+            .offTarget(GraspAim(first: .back, firstCm: 3, second: .right, secondCm: 1)), "forward-back is larger here")
+    }
+
+    /// Exactly at a threshold, as the guide's single-precision positions deliver it.
+    func testTheThresholdsHoldThroughSinglePrecision() {
+        func across(_ metres: Double) -> GraspHint? {
+            var rule = hints()
+            let pinch = SIMD3<Double>(SIMD3<Float>(SIMD3(target.x - metres, target.y, target.z)))
+            let thing = SIMD3<Double>(SIMD3<Float>(target))
+            return rule.closePressed(GraspHints.Look(pinch: pinch, target: thing, approximate: false, jawsOpen: true))
+        }
+        XCTAssertNil(across(0.0125), "half the size: still on the target")
+        XCTAssertNotNil(across(0.0126))
+        XCTAssertNotNil(across(0.10), "exactly near: still aimed at it")
+        XCTAssertNil(across(0.1001))
     }
 
     func testWithinHalfTheTargetsSizeNothingIsSaid() {
@@ -91,6 +109,21 @@ final class GraspHintsTests: XCTestCase {
     }
 
     // MARK: no contact yet
+
+    /// The attempt's first close decides: one begun beside the target leaves it to the off-target hint even after the
+    /// jaws are moved onto it, and one begun on it is told even if a later close is beside it.
+    func testTheFirstCloseOfTheAttemptDecides() {
+        var rule = hints()
+        XCTAssertNotNil(rule.closePressed(look(SIMD3(0.03, 0, 0), jawsOpen: true)))
+        rule.closeReleased(look(SIMD3(0.03, 0, 0)))
+        XCTAssertNil(rule.closePressed(look()))
+        XCTAssertNil(rule.closeEnded(.unconfirmed))
+        rule = hints()
+        XCTAssertNil(rule.closePressed(look(jawsOpen: true)))
+        rule.closeReleased(look())
+        XCTAssertNil(rule.closePressed(look(SIMD3(0.03, 0, 0))))
+        XCTAssertEqual(rule.closeEnded(.unconfirmed), .noContactYet)
+    }
 
     func testACloseOnTheTargetEndingUnconfirmedSaysToHoldOnce() {
         var rule = hints()
@@ -196,6 +229,23 @@ final class GraspHintsTests: XCTestCase {
         XCTAssertNil(rule.observe(look(SIMD3(0, 0, 0.02), noTarget: true)))
     }
 
+    func testAReleaseWithoutAPressStartsNoWatch() {
+        var rule = hints()
+        rule.closeReleased(look())
+        XCTAssertNil(rule.observe(look(SIMD3(0, 0, 0.02))), "no close went out")
+        _ = rule.closePressed(look(jawsOpen: true))
+        rule.closeReleased(look())
+        rule.closeReleased(look())
+        XCTAssertEqual(rule.observe(look(SIMD3(0, 0, 0.02))), .notLifted, "a second release changes nothing")
+    }
+
+    func testEachAttemptIsToldHeldAgain() {
+        var rule = hints()
+        XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
+        rule.openPressed()
+        XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
+    }
+
     func testAfterHeldNoOtherVerdictComesInTheAttempt() {
         var rule = hints()
         XCTAssertEqual(lift(&rule, pinchRise: 0.012, targetRise: 0.012), .held)
@@ -217,6 +267,37 @@ final class GraspHintsTests: XCTestCase {
         XCTAssertNil(
             rule.observe(GraspHints.Look(pinch: pinch, target: target, approximate: false, jawsOpen: false)),
             "once")
+    }
+
+    func testADropIsJudgedAcrossTheTableToo() {
+        var rule = hints()
+        XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
+        let up = target + SIMD3(0, 0, 0.02)
+        XCTAssertNil(rule.observe(GraspHints.Look(pinch: up + SIMD3(0.025, 0, 0), target: up, approximate: false,
+            jawsOpen: false)), "exactly its size away")
+        XCTAssertEqual(
+            rule.observe(GraspHints.Look(pinch: up + SIMD3(0.026, 0, 0), target: up, approximate: false,
+                jawsOpen: false)), .dropped)
+    }
+
+    func testOneSwitchOffLeavesTheOtherTwo() {
+        var off = rules
+        off.offTarget = false
+        var rule = hints(off)
+        XCTAssertNil(rule.closePressed(look(SIMD3(0.005, 0, 0), jawsOpen: true)))
+        XCTAssertEqual(rule.closeEnded(.unconfirmed), .noContactYet)
+        rule.closeReleased(look(SIMD3(0.005, 0, 0)))
+        XCTAssertEqual(rule.observe(look(SIMD3(0.005, 0, 0.02))), .notLifted)
+    }
+
+    func testJawsSeenOpenAfterHeldEndTheDropWatch() {
+        var rule = hints()
+        XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
+        let pinch = target + SIMD3(0, 0, 0.05)
+        XCTAssertNil(rule.observe(GraspHints.Look(pinch: pinch, target: pinch, approximate: false, jawsOpen: true)))
+        XCTAssertNil(
+            rule.observe(GraspHints.Look(pinch: pinch, target: target, approximate: false, jawsOpen: false)),
+            "opened on purpose, then closed again away from it")
     }
 
     func testLettingGoOnPurposeIsNotDropped() {
@@ -254,6 +335,39 @@ final class GraspHintsTests: XCTestCase {
         }
         XCTAssertEqual(Assist.resolve(masterOn: true, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp, rules)
         XCTAssertNil(Assist.resolve(masterOn: false, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp)
+    }
+
+    /// A hint still waiting for the voice is dropped by a stop, a lost link, a newer hint or an attempt that ended, so it
+    /// is never said about a press already past.
+    func testAWaitingHintIsDroppedWhenItNoLongerHolds() {
+        func spoken(_ outputs: [CueOutput]) -> [[Phrase]] {
+            outputs.compactMap { if case .speak(let phrases, _, _) = $0 { phrases } else { nil } }
+        }
+        func speakingID(_ outputs: [CueOutput]) -> Int? {
+            outputs.compactMap { if case .speak(_, _, let id) = $0 { id } else { nil } }.first
+        }
+        // Each case starts with "Not reset." being spoken, so the hint waits behind it.
+        var scheduler = CueScheduler()
+        var first = speakingID(scheduler.raise(.notReset, at: 0, currentHold: nil))
+        _ = scheduler.raise(.grasp(.noContactYet), at: 10, currentHold: nil)
+        _ = scheduler.raise(.emergencyStop(.button, takeDiscarded: false), at: 20, currentHold: nil)
+        XCTAssertFalse(
+            spoken(scheduler.speechFinished(id: first ?? -1, at: 5000)).contains([Phrase(.graspNoContact)]),
+            "dropped by the stop")
+
+        scheduler = CueScheduler()
+        first = speakingID(scheduler.raise(.notReset, at: 0, currentHold: nil))
+        _ = scheduler.raise(.grasp(.noContactYet), at: 10, currentHold: nil)
+        _ = scheduler.raise(.grasp(.held), at: 20, currentHold: nil)
+        XCTAssertEqual(
+            spoken(scheduler.speechFinished(id: first ?? -1, at: 1000)), [[Phrase(.graspHeld)]],
+            "the newer hint replaces the waiting one")
+
+        scheduler = CueScheduler()
+        first = speakingID(scheduler.raise(.notReset, at: 0, currentHold: nil))
+        _ = scheduler.raise(.grasp(.held), at: 10, currentHold: nil)
+        _ = scheduler.dropGraspHints(at: 20)
+        XCTAssertEqual(spoken(scheduler.speechFinished(id: first ?? -1, at: 1000)), [], "the attempt ended")
     }
 
     func testEveryHintIsSpokenAndTheOffTargetWordsCarryTheirCentimetres() {

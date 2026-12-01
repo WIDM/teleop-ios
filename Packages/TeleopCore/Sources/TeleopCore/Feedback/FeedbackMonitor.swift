@@ -290,7 +290,8 @@ public struct FeedbackMonitor {
                 if !state.estop, let angle = state.gripperDeg, angle <= limits.emptyAt {
                     closeEvents = [.limit(.empty)]
                     settle(.empty)
-                } else if !state.estop {
+                } else if !state.estop, !state.simBusy, state.activity != .resetting {
+                    // A paused simulator or a reset beginning is no answer about the grip.
                     settle(.unconfirmed)
                 }
             }

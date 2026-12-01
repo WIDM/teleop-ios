@@ -105,7 +105,7 @@ public enum SpeechKey: String, CaseIterable, Sendable {
     case simulatorBack = "say.sim_back"
     /// The simulator paused and the server latched the stop itself; it runs again, so the stop may be released.
     case simulatorAutoStopped = "say.sim_auto_stopped"
-    /// "Off.": a close began beside the target; the way to go follows.
+    /// "Off target.": a close began beside the target; the way to go follows.
     case graspOff = "say.grasp.off"
     /// "N cm right." and the other three ways across the table, each with its centimetres.
     case graspRight = "say.grasp.right"
@@ -294,8 +294,9 @@ public enum CueTable {
         CueRow(.simulatorBack, say: [.simulatorBack], .p2),
         CueRow(.simulatorAutoStopped, say: [.simulatorAutoStopped], .p2),
 
-        // The grasp hints are spoken, queued, never dropped: each says what to do next, and the eyes stay on the arm.
-        // Not lifted also plays NO, the same as an input that did nothing.
+        // The grasp hints are spoken and queued while they still hold: each says what to do next, and the eyes stay on
+        // the arm. A newer hint, a stop, a lost link, a reset or an open drops one still waiting
+        // (`CueScheduler.dropGraspHints`). Not lifted also plays NO, the same as an input that did nothing.
         CueRow(.grasp(.noContactYet), say: [.graspNoContact], .p2),
         CueRow(.grasp(.held), say: [.graspHeld], .p2),
         CueRow(.grasp(.notLifted), .no, say: [.graspNotLifted], .p2),
@@ -376,7 +377,7 @@ public enum CueTable {
         }
     }
 
-    /// An off-target hint says "Off." and then each way to go, with its centimetres.
+    /// An off-target hint says "Off target." and then each way to go, with its centimetres.
     private static var offTargetRows: [CueRow] {
         GraspHintKey.all.compactMap { key in
             guard case .offTarget(let first, let second) = key, let way = SpeechKey.graspWay(first) else { return nil }
