@@ -745,8 +745,9 @@ An attempt runs from a close press with none running to the next open press, sce
   attempt; while the jaws stay closed, a target that leaves the pinch point by more than its size says "Dropped.".
 
 The hints are spoken at P2 and queued while they still hold: a newer hint, a stop, a lost link, a scene reset, a new
-connection, an open of the jaws or the hints turned off drops one still waiting (`CueScheduler.dropGraspHints`), and
-the off-target words come down with it. Each phrase that carries a number takes the event's next one
+connection or the hints turned off drops one still waiting or being spoken (`CueScheduler.dropGraspHints`), and the
+off-target words come down with it. An open of the jaws drops every hint but the off-target one, which it neither drops
+nor cuts off: the pinch point has not moved, so the way to the target it names still holds, and its words stay written. Each phrase that carries a number takes the event's next one
 (`FeedbackEvent.numbers`, `CueTable.phrases`).
 
 ## Practice

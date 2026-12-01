@@ -25,7 +25,8 @@ What a person using the app notices:
 - All three are part of the hands-free aids: the aids' switch turns them off with the rest. They run on the real
   server with the task aid on and say nothing during a stop; the off-target words and the lift's verdicts also keep
   quiet while the jaws' position is only a rough estimate. A hint still waiting for the voice is dropped once it no
-  longer holds: after a stop, a lost link, a reset, an open of the jaws or a newer hint.
+  longer holds: after a stop, a lost link, a reset or a newer hint. Opening the jaws drops all but the off-target hint,
+  which is still true then and is neither cut off nor taken off the screen.
 
 What a maintainer needs to know:
 
