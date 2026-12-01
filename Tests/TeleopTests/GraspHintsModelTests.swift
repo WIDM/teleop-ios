@@ -249,6 +249,59 @@ final class GraspHintsModelTests: XCTestCase {
         XCTAssertNil(model.operating.graspAim)
     }
 
+    /// After a reset's answer, a close before any state from after the reset takes nothing from the scene before it.
+    func testAfterAResetOnlyAStateFromAfterItIsLookedAt() throws {
+        bringUp(episodes: false)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        XCTAssertTrue(model.link.resetScene())
+        let reset = try XCTUnwrap(wire.messages("reset_scene").last?["seq"] as? Int)
+        wire.receive("ack", ["seq": reset, "status": "ok", "reason": "scene_reset"])
+        model.setPrecisionPanelOpen(true)
+        model.buttonDown(.close)
+        model.buttonUp(.close)
+        XCTAssertEqual(graspCues, [], "only the scene before the reset was seen")
+    }
+
+    /// A close pressed while the server has not answered the last stop waits; it is told once it goes out, and not at
+    /// all when it is let go of first. Only buttons mode lets a press through before that answer; the panel waits.
+    func testACloseThatWaitsIsToldOnlyOnceItGoesOut() throws {
+        bringUp(mode: .buttons)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        let open = try stopAnOpenWithoutItsAnswer(at: beside)
+        let starts = wire.messages("gripper_jog_start").count
+        model.buttonDown(.close)
+        XCTAssertTrue(model.link.startWaiting, "the close waits for the stop's answer")
+        XCTAssertEqual(wire.messages("gripper_jog_start").count, starts)
+        XCTAssertEqual(graspCues, [])
+        model.buttonUp(.close)
+        wire.receive("ack", ["seq": open, "status": "ok", "reason": "gripper_jog_stopped"])
+        state(pinch: beside, jaws: "open", degrees: 90)
+        XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "let go of before it went out")
+        XCTAssertEqual(graspCues, [])
+        let second = try stopAnOpenWithoutItsAnswer(at: beside)
+        model.buttonDown(.close)
+        XCTAssertTrue(model.link.startWaiting)
+        XCTAssertEqual(graspCues, [])
+        wire.receive("ack", ["seq": second, "status": "ok", "reason": "gripper_jog_stopped"])
+        XCTAssertEqual(
+            (wire.messages("gripper_jog_start").last?["payload"] as? [String: Any])?["action"] as? String, "close")
+        state(pinch: beside, jaws: "open", degrees: 90)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil))], "told once it went out")
+        model.buttonUp(.close)
+    }
+
+    /// An open pressed and let go of, then a state from after its stop, with the stop's answer not yet come: the seq of
+    /// the open's start.
+    private func stopAnOpenWithoutItsAnswer(at pinch: SIMD3<Double>) throws -> Int {
+        model.buttonDown(.open)
+        model.buttonUp(.open)
+        let seq = try XCTUnwrap(wire.messages("gripper_jog_start").last?["seq"] as? Int)
+        state(pinch: pinch, jaws: "open", degrees: 90)
+        return seq
+    }
+
     /// A new connection in the middle of an attempt: the next close is the first of a new one.
     func testAReconnectEndsTheAttempt() {
         bringUp()
@@ -270,7 +323,8 @@ final class GraspHintsModelTests: XCTestCase {
         bringUp()
         state(pinch: cube, jaws: "open", degrees: 90)
         close(at: cube, endingWith: "gripper_contact", degrees: 14)
-        state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14,
+        state(
+            pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14,
             estop: true)
         XCTAssertEqual(graspCues, [])
     }

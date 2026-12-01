@@ -193,11 +193,15 @@ final class GraspHintsTests: XCTestCase {
         var rule = hints()
         XCTAssertNil(lift(&rule, pinchRise: 0.009, targetRise: 0))
         XCTAssertEqual(
-            rule.observe(GraspHints.Look(pinch: target + SIMD3(0, 0, 0.011), target: target, approximate: false,
-                jawsOpen: false)), .notLifted, "judged at the first look past the rise")
+            rule.observe(
+                GraspHints.Look(
+                    pinch: target + SIMD3(0, 0, 0.011), target: target, approximate: false,
+                    jawsOpen: false)), .notLifted, "judged at the first look past the rise")
         XCTAssertNil(
-            rule.observe(GraspHints.Look(pinch: target + SIMD3(0, 0, 0.03), target: target, approximate: false,
-                jawsOpen: false)), "judged once per close")
+            rule.observe(
+                GraspHints.Look(
+                    pinch: target + SIMD3(0, 0, 0.03), target: target, approximate: false,
+                    jawsOpen: false)), "judged once per close")
     }
 
     func testTheLiftIsMeasuredFromTheRelease() {
@@ -269,8 +273,11 @@ final class GraspHintsTests: XCTestCase {
         var rule = hints()
         XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
         let pinch = target + SIMD3(0, 0, 0.05)
-        XCTAssertNil(rule.observe(GraspHints.Look(pinch: pinch, target: pinch + SIMD3(0, 0, -0.024),
-            approximate: false, jawsOpen: false)))
+        XCTAssertNil(
+            rule.observe(
+                GraspHints.Look(
+                    pinch: pinch, target: pinch + SIMD3(0, 0, -0.024),
+                    approximate: false, jawsOpen: false)))
         XCTAssertEqual(
             rule.observe(GraspHints.Look(pinch: pinch, target: target, approximate: false, jawsOpen: false)),
             .dropped)
@@ -283,11 +290,16 @@ final class GraspHintsTests: XCTestCase {
         var rule = hints()
         XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
         let up = target + SIMD3(0, 0, 0.02)
-        XCTAssertNil(rule.observe(GraspHints.Look(pinch: up + SIMD3(0.025, 0, 0), target: up, approximate: false,
-            jawsOpen: false)), "exactly its size away")
+        XCTAssertNil(
+            rule.observe(
+                GraspHints.Look(
+                    pinch: up + SIMD3(0.025, 0, 0), target: up, approximate: false,
+                    jawsOpen: false)), "exactly its size away")
         XCTAssertEqual(
-            rule.observe(GraspHints.Look(pinch: up + SIMD3(0.026, 0, 0), target: up, approximate: false,
-                jawsOpen: false)), .dropped)
+            rule.observe(
+                GraspHints.Look(
+                    pinch: up + SIMD3(0.026, 0, 0), target: up, approximate: false,
+                    jawsOpen: false)), .dropped)
     }
 
     func testOneSwitchOffLeavesTheOtherTwo() {
@@ -314,8 +326,11 @@ final class GraspHintsTests: XCTestCase {
         var rule = hints()
         XCTAssertEqual(lift(&rule, pinchRise: 0.02, targetRise: 0.02), .held)
         rule.openPressed()
-        XCTAssertNil(rule.observe(GraspHints.Look(pinch: target + SIMD3(0, 0, 0.05), target: target,
-            approximate: false, jawsOpen: false)))
+        XCTAssertNil(
+            rule.observe(
+                GraspHints.Look(
+                    pinch: target + SIMD3(0, 0, 0.05), target: target,
+                    approximate: false, jawsOpen: false)))
     }
 
     func testTheLiftSwitchSilencesHeldNotLiftedAndDropped() {
@@ -323,8 +338,11 @@ final class GraspHintsTests: XCTestCase {
         off.liftCheck = false
         var rule = hints(off)
         XCTAssertNil(lift(&rule, pinchRise: 0.02, targetRise: 0.02))
-        XCTAssertNil(rule.observe(GraspHints.Look(pinch: target + SIMD3(0, 0, 0.05), target: target,
-            approximate: false, jawsOpen: false)))
+        XCTAssertNil(
+            rule.observe(
+                GraspHints.Look(
+                    pinch: target + SIMD3(0, 0, 0.05), target: target,
+                    approximate: false, jawsOpen: false)))
         rule = hints(off)
         XCTAssertNil(lift(&rule, pinchRise: 0.02, targetRise: 0))
     }
@@ -343,7 +361,8 @@ final class GraspHintsTests: XCTestCase {
             XCTAssertNil(
                 Assist.resolve(masterOn: true, lockChoice: .off, profile: AssistProfile(grasp: r)).grasp)
         }
-        XCTAssertEqual(Assist.resolve(masterOn: true, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp, rules)
+        XCTAssertEqual(
+            Assist.resolve(masterOn: true, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp, rules)
         XCTAssertNil(Assist.resolve(masterOn: false, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp)
     }
 
