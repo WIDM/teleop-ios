@@ -14,6 +14,7 @@ O5	Turning · key turns	317:173	317:223	317:273
 O6	Tilting · estimated	317:323	317:372	317:421
 O7	Opening · on target	317:470	317:521	317:572
 O8	Closing · gripped · key turns	317:623	317:679	317:735
+O8a	Closing · off target	399:245	399:301	399:357
 O9	Wait · saving	318:47	318:98	318:149
 O10	Camera stopped	318:200	318:251	318:302
 O11	Refused	318:353	318:398	318:443
