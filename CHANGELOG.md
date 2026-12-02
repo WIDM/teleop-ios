@@ -9,6 +9,8 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+## 1.5.0 (2026-12-02)
+
 The phone now says when a grasp went wrong, so the operator does not have to look closely to find out.
 
 What a person using the app notices:
