@@ -726,10 +726,12 @@ keeps one `GraspHints`, a pure rule judged in the operator's frame (right, forwa
 draws, and plays what it returns as `FeedbackEvent.grasp`. It runs only on the real server, with the task aid on (the
 target is shown), and says nothing while the stop is latched or the server reports one. Off target and the lift's
 verdicts also keep quiet while the pinch point is only roughly estimated (`PinchSource` approximate), the condition
-that keeps the on-target cue silent. No contact yet needs the same at the attempt's first close, which decides whether
-the attempt began on the target; after that it depends only on how each close ended.
+that keeps the on-target cue silent. No contact yet needs a reported target and a pinch point that is not approximate at
+the attempt's first close, which decides whether the attempt began on the target; after that the estimate no longer
+matters.
 
-An attempt runs from a close press with none running to the next open press, scene reset or new connection.
+An attempt runs from a close press with none running to the next open press, scene reset or new connection, or until
+the hints can no longer run (off the real server, the task aid off, or new grasp rules).
 
 - **Off target** (`offTarget`). At an attempt's first close, the pinch point more than half the target's size
   (`RobotProfile.targetSize`) from the target's centre across the table, and within `nearM`: it says "Off target." and
@@ -745,13 +747,13 @@ An attempt runs from a close press with none running to the next open press, sce
   `followShare` of the pinch point's rise, else NO and "Not lifted.". After "Held." no other verdict comes in the
   attempt; while the jaws stay closed, a target that leaves the pinch point by more than its size says "Dropped.".
 
-The hints are spoken at P2 and queued while they still hold. A newer hint drops one still waiting for the voice and lets
-one being spoken finish; a stop, a lost link, a scene reset, a new connection or the hints turned off drops one waiting
-or being spoken (`CueScheduler.dropGraspHints`), and the off-target words come down with it. The contact cue drops a "No
-grip reported yet." waiting or being spoken. An open of the jaws drops every hint but the off-target one, which it
-neither drops nor cuts off: the pinch point has not moved, so the way to the target it names still holds, and its words
-stay written. Each phrase that carries a number takes the event's next one (`FeedbackEvent.numbers`,
-`CueTable.phrases`).
+The hints are spoken at voice level P2 (`SpeechLevel.p2`: queued, never cutting in), kept while they still hold. A newer
+hint drops one still waiting for the voice and lets one being spoken finish; a stop, a lost link, a scene reset, a new
+connection or the hints turned off drops one waiting or being spoken (`CueScheduler.dropGraspHints`), and the off-target
+words come down with it. The contact cue drops the no-contact hint, waiting or being spoken. An open of the jaws drops
+every hint but the off-target one, which it neither drops nor cuts off: the pinch point has not moved, so the way to the
+target it names still holds, and its words stay written. Each phrase that carries a number takes the event's next one
+(`FeedbackEvent.numbers`, `CueTable.phrases`).
 
 ## Practice
 
