@@ -139,8 +139,7 @@ final class AppModelTests: XCTestCase {
     /// The grasp hints stay with the aids switch off, but the link takes a hold's start point as in 1.0.1 then: only the
     /// switch decides that.
     func testTheAidsSwitchAloneDecidesHowTheLinkTakesAHoldsStart() {
-        let saved = UserDefaults.standard.object(forKey: AppModel.assistKey)
-        defer { UserDefaults.standard.set(saved, forKey: AppModel.assistKey) }
+        defer { UserDefaults.standard.removeObject(forKey: AppModel.assistKey) }
         let model = AppModel(
             start: .p4, haptics: SpyHaptics(), liveLink: false, profile: TestProfiles.so101, assistOn: false)
         XCTAssertNotNil(model.assist.grasp, "the grasp hints run with the switch off")
