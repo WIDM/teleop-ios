@@ -132,7 +132,7 @@ final class AppModelTests: XCTestCase {
         let model = AppModel(start: .p4, haptics: spy, speech: speech, liveLink: false)
         model.raise(.limit(.alreadyGripping))
         XCTAssertEqual(spy.felt, [.play(.end)])
-        XCTAssertEqual(speech.spoken, ["Already gripping."])
+        XCTAssertEqual(speech.spoken, ["Already touching. Lift to check."])
         XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping))
     }
 
