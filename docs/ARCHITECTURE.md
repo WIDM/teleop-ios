@@ -746,8 +746,9 @@ the hints can no longer run (off the real server, the link lost, or new grasp ru
   ends with neither the GRIP cue nor "Empty." (`FeedbackMonitor.closeOutcome`, `unconfirmed`): "No grip reported yet.
   Hold until two strong pulses." It says nothing about the grip itself: the server's contact report misses some grips.
 - **Held, not lifted, dropped** (`liftCheck`). After each close is released, until the next gripper press, at the first
-  look where the pinch point is `liftRiseM` above where it was at the release: "Held." when the target rose
-  `followShare` of the pinch point's rise, else NO and "Not lifted.". After "Held." no other verdict comes in the
+  look where the pinch point is `liftRiseM` above where it was at the release: GRIP (the contact cue's two strong
+  pulses, since the server's contact report misses some real grips) and "Held." when the target rose `followShare` of
+  the pinch point's rise, else NO and "Not lifted.". After "Held." no other verdict comes in the
   attempt; while the jaws stay closed, a target that leaves the pinch point by more than its size says "Dropped.".
 
 The hints are spoken at voice level P2 (`SpeechLevel.p2`: queued, never cutting in), kept while they still hold. A newer

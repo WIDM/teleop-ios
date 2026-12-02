@@ -437,4 +437,20 @@ final class GraspHintsTests: XCTestCase {
         XCTAssertEqual(CueTable.row(for: .grasp(.notLifted)).speech, [.graspNotLifted])
         for key in GraspHintKey.all { XCTAssertEqual(CueTable.row(for: .grasp(key)).level, .p2, "\(key)") }
     }
+
+    /// The server's contact report misses some real grips, so "Held." brings the two strong pulses of contact with it;
+    /// contact itself is felt as before, with no words.
+    func testHeldIsFeltAsContactIs() {
+        let contact = CueTable.row(for: .contact)
+        let held = CueTable.row(for: .grasp(.held))
+        XCTAssertEqual(contact.haptic, .grip)
+        XCTAssertEqual(contact.speech, [])
+        XCTAssertEqual(held.haptic, contact.haptic)
+        XCTAssertEqual(held.sound, contact.sound)
+        XCTAssertEqual(held.speech, [.graspHeld])
+        var scheduler = CueScheduler()
+        let outputs = scheduler.raise(.grasp(.held), at: 0, currentHold: nil)
+        XCTAssertTrue(outputs.contains(.haptic(.grip)), "\(outputs)")
+        XCTAssertTrue(outputs.contains { if case .speak([Phrase(.graspHeld)], _, _) = $0 { true } else { false } })
+    }
 }
