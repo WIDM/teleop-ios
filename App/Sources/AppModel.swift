@@ -116,6 +116,23 @@ final class AppModel {
     /// A reset's answer came from a server that reports no episode, or a new server run said welcome; the next `state`
     /// from after it arms the on-target cue again.
     @ObservationIgnored private var onTargetRearmOwed = false
+    /// The grasp hints, made from the aids in force: nil with the aids off or no grasp numbers for this robot.
+    @ObservationIgnored private var graspHints: GraspHints?
+    /// What the guide showed at the newest refresh, for the grasp hints' presses and releases; nil without one.
+    @ObservationIgnored private var graspLook: GraspHints.Look?
+    /// The count of the newest close outcome handed to the grasp hints (`LiveLinkController.closeOutcome`).
+    @ObservationIgnored private var closeOutcomeSeen = 0
+    /// States arrived so far, and the count when the grasp hints last looked: a redraw without a new state is not a
+    /// new look, so the jaws seen open before a close cannot cancel the lift watch its release starts.
+    @ObservationIgnored private var statesSeen = 0
+    @ObservationIgnored private var graspLookedAt = -1
+    /// After a reset, the grasp hints take no look from a state that arrived before it: the count to wait past.
+    @ObservationIgnored private var graspFreshAfter = -1
+    /// A close pressed while its start waits for the server's answer to the last stop, with the look at the press: it
+    /// counts once the start goes out, and not at all if it is let go of first.
+    @ObservationIgnored private var graspCloseWaiting: GraspHints.Look?
+    /// The newest off-target hint, and when, for the words under the state.
+    @ObservationIgnored private(set) var lastGraspAim: (aim: GraspAim, atMs: Int)?
     /// Turns the keys, touches, the phone's attitude and the pad's buttons into commands.
     @ObservationIgnored private(set) var controller: OperatingController!
     /// The measured flex in the first state after the last reset, for the tilt window (I-8.3).
@@ -250,7 +267,17 @@ final class AppModel {
         // A cue keeps the window it was made with: a new window takes a new cue, armed as after a scene reset.
         let window = onTargetWindow
         if window != onTargetCue.window { onTargetCue = OnTargetCue(window: window) }
+        // New grasp rules start with no attempt, as after a scene reset.
+        let aids = assist
+        if aids.grasp != graspHints?.rules {
+            graspHints = Self.graspHints(aids, profile: profile)
+            forgetGraspAttempt()
+        }
         refreshOperating()
+    }
+
+    private static func graspHints(_ aids: Assist, profile: RobotProfile) -> GraspHints? {
+        aids.grasp.map { GraspHints(rules: $0, targetSize: Double(profile.targetSize)) }
     }
 
     /// The window "On target" is judged in now, by the guide and its cue alike.
@@ -330,6 +357,7 @@ final class AppModel {
         lockChoiceSetting = chosenLock
         let resolved = Assist.resolve(masterOn: masterOn, lockChoice: chosenLock, profile: profile.assist)
         onTargetCue = OnTargetCue(window: GuidePicture.onTargetWindow(profile, aids: resolved.guide))
+        graspHints = Self.graspHints(resolved, profile: profile)
         self.fixture = fixture
         operating =
             fixture
@@ -393,6 +421,8 @@ final class AppModel {
         link.onServerStop = { [weak self] in self?.pendingServerCause = StopCause(serverReason: $0) }
         link.onStopSeen = { [weak self] in self?.stopEpoch += 1 }
         link.onWristStartSent = { [weak self] in self?.controller.wristStartSent() }
+        // A close that waited and never went out closed nothing: it is neither told nor watched.
+        link.onGripperStartDropped = { [weak self] in if $0 == .closed { self?.graspCloseWaiting = nil } }
         link.onSimulatorLevel = { [weak self] in self?.simulatorLevelChanged(from: $0, to: $1) }
         controller = OperatingController(
             model: self, mode: mode, hand: hand, constants: profile.inputConstants, assist: assist, now: inputClock
@@ -1066,6 +1096,8 @@ final class AppModel {
         }
         if action == .stop, session.state.emergencyStop { return }
         if action == .sceneResetDone {
+            // A server that counts no episodes says a reset only here: the attempt before it is over.
+            graspSceneReset()
             // A stop that began after the reset was asked for is one the reset never meant to clear.
             if let asked = resetFromStopEpoch, asked != stopEpoch { session.state.resetClearsStop = false }
             resetFromStopEpoch = nil
@@ -1085,7 +1117,11 @@ final class AppModel {
 
     /// A `state` from either connection.
     private func stateArrived(_ state: ServerState) {
+        statesSeen += 1
+        let wasResetting = serverState?.activity == .resetting
         if serverState != state { serverState = state }
+        // A reset the server runs by itself, as after a success on a server that counts no episodes, ends the attempt.
+        if state.activity == .resetting, !wasResetting { graspSceneReset() }
         // Only a state the server wrote after reading this STOP's `estop` confirms it, never one from before the press.
         // Once a reset has been asked for from the stop, which clears the server's stop even when refused, none does:
         // only a new STOP can be confirmed again.
@@ -1102,6 +1138,11 @@ final class AppModel {
                 onTargetCue.rearm()
             }
             lastEpisode = episode
+        }
+        // A released close has ended: the grasp hints hear how.
+        if let close = link.closeOutcome, close.count != closeOutcomeSeen {
+            closeOutcomeSeen = close.count
+            if !graspStopped, taskAidSetting, let hint = graspHints?.closeEnded(close.outcome) { raise(.grasp(hint)) }
         }
         if flexAtResetOwed, !state.estop, !state.simBusy, let flex = state.wristFlexDeg {
             flexAtReset = flex
@@ -1124,6 +1165,8 @@ final class AppModel {
     /// reached no server before is announced, with the alarm.
     private func welcomed(session run: String?) {
         narrator.welcomed(session: run)
+        // A new connection knows nothing of the attempt before it.
+        forgetGraspAttempt()
         // A new server run starts from its own reset pose. A server that names no run cannot tell a reconnect from a
         // new run, so the tilt window keeps counting from the last reset seen (I-8.3).
         if let run, run != lastWelcomeSession {
@@ -1181,6 +1224,7 @@ final class AppModel {
             aidsOff: s.liveLink && !assistSetting && profile.assist != .none,
             precisionPanelOpen: controller.precisionPanelOpen,
             openJawsFirst: OperatingRules.showsOpenJawsFirst(facts),
+            graspAim: OperatingRules.graspAim(facts),
             dismissal: s.dismissal,
             panelPage: controller.panelPage,
             heldWrist: controller.wristRamp?.button
@@ -1191,6 +1235,101 @@ final class AppModel {
         }
         if operating != display { operating = display }
         feelOnTarget(display)
+        observeGrasp(display)
+    }
+
+    /// Keeps what the guide shows for the grasp hints and plays the lift's verdict or a drop when one comes. Only on
+    /// the real server, with the task aid on (the target is shown), and never during a stop.
+    private func observeGrasp(_ display: OperatingDisplay) {
+        guard session.state.liveLink, session.state.connected, display.taskAid else {
+            // Off the real server, or with the target hidden, nothing of an attempt is kept for later.
+            if graspLook != nil || lastGraspAim != nil { forgetGraspAttempt() }
+            graspLook = nil
+            return
+        }
+        // While a reset runs, and until a state from after it, the guide may still show the scene before it: nothing is
+        // judged from it.
+        guard let reading = display.arm, !link.resetPending, serverState?.activity != .resetting,
+            statesSeen > graspFreshAfter
+        else {
+            graspLook = nil
+            return
+        }
+        if let waiting = graspCloseWaiting, !link.startWaiting {
+            graspCloseWaiting = nil
+            if session.state.gripperMoving == .closed { closeWentOut(waiting) }
+        }
+        let frames = profile.frames
+        let closed = JawsClosedReminder.jawsClosed(
+            serverState?.gripper, degrees: serverState?.gripperDeg, limits: profile.gripperLimits)
+        let look = GraspHints.Look(
+            pinch: GuidePicture.operatorPoint(reading.pinchPoint, frames: frames),
+            target: reading.target.map { GuidePicture.operatorPoint($0, frames: frames) },
+            approximate: display.guide?.approximate ?? reading.pinchSource.isApproximate,
+            jawsOpen: closed.map { !$0 })
+        graspLook = look
+        guard statesSeen != graspLookedAt else { return }
+        graspLookedAt = statesSeen
+        guard !graspStopped, let hint = graspHints?.observe(look) else { return }
+        raise(.grasp(hint))
+    }
+
+    /// The attempt is over for every grasp hint: a reset, a new connection, new rules, or the hints out of reach.
+    private func forgetGraspAttempt() {
+        graspHints?.reset()
+        lastGraspAim = nil
+        graspCloseWaiting = nil
+        cues.dropGraspHints()
+    }
+
+    /// A reset was asked for or confirmed: the attempt is over, and only a state from after now is looked at.
+    private func graspSceneReset() {
+        forgetGraspAttempt()
+        graspFreshAfter = statesSeen
+    }
+
+    /// A stop latched here or reported by the server: the grasp hints say nothing then.
+    private var graspStopped: Bool { session.state.emergencyStop || serverState?.estop == true }
+
+    /// A gripper press went on the wire (`target`), or the close key was let go (nil after a close).
+    private func graspPressed(_ target: GripperState) {
+        guard session.state.liveLink else { return }
+        if target == .open {
+            graspHints?.openPressed()
+            graspCloseWaiting = nil
+            // The way to the target an off-target hint names is still true after the open; the rest is about the close.
+            cues.dropGraspHints(keepingOffTarget: true)
+            return
+        }
+        guard let look = graspLook, !graspStopped else { return }
+        // A start that waits for the server's answer to the last stop has not closed anything yet.
+        if link.startWaiting {
+            graspCloseWaiting = look
+            return
+        }
+        closeWentOut(look)
+    }
+
+    /// A close went on the wire with the guide showing `look` at its press.
+    private func closeWentOut(_ look: GraspHints.Look) {
+        guard let hint = graspHints?.closePressed(look) else { return }
+        if case .offTarget(let aim) = hint { lastGraspAim = (aim, nowMs()) }
+        raise(.grasp(hint))
+        refreshOperating()
+    }
+
+    private func graspCloseReleased() {
+        guard session.state.liveLink else { return }
+        // A close that waited and went out since, with no state in between to count it: it counts now.
+        if let waiting = graspCloseWaiting, !link.startWaiting, !graspStopped { closeWentOut(waiting) }
+        graspCloseWaiting = nil
+        // A close let go of before it went on the wire never closed the jaws: nothing to watch.
+        // A stop during the close leaves nothing to judge a lift from.
+        guard !link.startWaiting, !graspStopped, let look = graspLook else {
+            graspHints?.closeCancelled()
+            return
+        }
+        graspHints?.closeReleased(look)
     }
 
     /// Plays ON TARGET once as the guide's "On target" turns true with the jaws open, during a hold or after one.
@@ -1259,6 +1398,8 @@ final class AppModel {
         facts.lastSaved = lastSaved
         // The line is taken down as soon as it is no longer true: the jaws opened, or they hold something.
         facts.lastOpenJawsFirstAtMs = link.jawsClosedWithNothingHeld ? lastOpenJawsFirstAtMs : nil
+        // The words show only while the hints can run: on the real server with the target shown and the hints on.
+        facts.lastGraspAim = s.liveLink && taskAidSetting && assist.grasp != nil ? lastGraspAim : nil
         facts.nowMs = nowMs()
         return facts
     }
@@ -1273,6 +1414,7 @@ final class AppModel {
 
     /// A reset, a new episode or a new server run: the tilt window and the wrist lead start again.
     private func sceneWasReset() {
+        forgetGraspAttempt()
         flexAtReset = nil
         flexAtResetOwed = true
         link.sceneWasReset()
@@ -1525,14 +1667,17 @@ final class AppModel {
                     } else if link.resetPending {
                         raise(.refused(.notReady))
                     }
+                } else {
+                    graspPressed(target)
                 }
             } else {
+                if before.gripperMoving == .closed { graspCloseReleased() }
                 link.stopGripper()
             }
         }
         switch action {
         case .resetScene where before.connected && !before.emergencyStop:
-            link.resetScene()
+            if link.resetScene() { graspSceneReset() }
         case .disconnect:
             experimentTiming.reset()
             timingWelcome = nil

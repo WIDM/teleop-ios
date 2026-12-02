@@ -13,16 +13,19 @@ public struct Assist: Equatable, Sendable {
     /// the screen only, as in 1.0.1.
     public var explain: ExplainAids?
     public var views: ViewAim?
+    /// The grasp hints. Nil: a close, a release and a lift say nothing new, as in 1.4.0.
+    public var grasp: GraspHintRules?
 
     public init(
         lock: LockRule? = nil, goTo: GoToLimits? = nil, guide: GuideAids? = nil, explain: ExplainAids? = nil,
-        views: ViewAim? = nil
+        views: ViewAim? = nil, grasp: GraspHintRules? = nil
     ) {
         self.lock = lock
         self.goTo = goTo
         self.guide = guide
         self.explain = explain
         self.views = views
+        self.grasp = grasp
     }
 
     /// Version 1.0.1.
@@ -46,7 +49,9 @@ public struct Assist: Equatable, Sendable {
         let views = goTo.flatMap { limits in
             profile.views.flatMap { $0.isUsable(travelHeightM: limits.travelHeightM) ? $0 : nil }
         }
-        return Assist(lock: lock, goTo: goTo, guide: profile.guide, explain: profile.explain, views: views)
+        let grasp = profile.grasp.flatMap { $0.isUsable ? $0 : nil }
+        return Assist(
+            lock: lock, goTo: goTo, guide: profile.guide, explain: profile.explain, views: views, grasp: grasp)
     }
 }
 
@@ -64,16 +69,19 @@ public struct AssistProfile: Equatable, Sendable {
     /// must not change that by itself.
     public var explain: ExplainAids?
     public var views: ViewAim?
+    /// The grasp hints' numbers and switches for this robot. Nil: no grasp hints.
+    public var grasp: GraspHintRules?
 
     public init(
         lock: LockLimits? = nil, goTo: GoToLimits? = nil, guide: GuideAids? = nil, explain: ExplainAids? = nil,
-        views: ViewAim? = nil
+        views: ViewAim? = nil, grasp: GraspHintRules? = nil
     ) {
         self.lock = lock
         self.goTo = goTo
         self.guide = guide
         self.explain = explain
         self.views = views
+        self.grasp = grasp
     }
 
     public static let none = AssistProfile()

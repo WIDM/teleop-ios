@@ -180,6 +180,11 @@ extension RobotProfile {
             }
             if assist.goTo == nil { faults.append("assist.views needs assist.go_to; without it the views are unused.") }
         }
+        if let grasp = assist.grasp {
+            positive("assist.grasp.near_m", grasp.nearM)
+            positive("assist.grasp.lift_rise_m", grasp.liftRiseM)
+            share("assist.grasp.follow_share", grasp.followShare)
+        }
         if assist.explain != nil && assist.guide == nil {
             faults.append("assist.explain is set, so assist.guide must be set too.")
         }

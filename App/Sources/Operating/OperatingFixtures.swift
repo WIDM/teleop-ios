@@ -101,6 +101,10 @@ struct OperatingFixtures {
         var aidsOff = display(.ready, arm: task(), recorder: recorderArmed)
         aidsOff.aidsOff = true
         all["ready_aids_off"] = aidsOff
+        // A close begun beside the cube: the grasp hint's words under the state, as spoken.
+        var offTarget = display(.closing(gripped: false), arm: task(), recorder: recorderArmed, aids: .all)
+        offTarget.graspAim = GraspAim(first: .right, firstCm: 2, second: .forward, secondCm: 1)
+        all["closing_off_target"] = offTarget
         return all
     }
 

@@ -105,6 +105,12 @@ final class ProfileFileTests: XCTestCase {
             ("assist.explain.slowLinkLetGo", p.assist.explain?.slowLinkLetGo, Bool?(true)),
             ("assist.views.behindTopAboveTableM", p.assist.views?.behindTopAboveTableM, Double?(0.09)),
             ("assist.views.maxRetargetedMoveS", p.assist.views?.maxRetargetedMoveS, Double?(30.0)),
+            ("assist.grasp.offTarget", p.assist.grasp?.offTarget, Bool?(true)),
+            ("assist.grasp.noContact", p.assist.grasp?.noContact, Bool?(true)),
+            ("assist.grasp.liftCheck", p.assist.grasp?.liftCheck, Bool?(true)),
+            ("assist.grasp.nearM", p.assist.grasp?.nearM, Double?(0.1)),
+            ("assist.grasp.liftRiseM", p.assist.grasp?.liftRiseM, Double?(0.01)),
+            ("assist.grasp.followShare", p.assist.grasp?.followShare, Double?(0.75)),
             ("onTargetWindow", p.onTargetWindow, SIMD2<Float>?.none),
         ]
     }
@@ -129,7 +135,7 @@ final class ProfileFileTests: XCTestCase {
                 || value is Frames
                 || value is WorldTurn || value is AssistProfile
                 || value is LockLimits || value is GoToLimits || value is GuideAids || value is ExplainAids
-                || value is ViewAim
+                || value is ViewAim || value is GraspHintRules
         }
         func fields(of value: Any, under prefix: String) -> [String] {
             Mirror(reflecting: value).children.flatMap { child -> [String] in

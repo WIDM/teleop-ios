@@ -47,6 +47,8 @@ struct OperatingFacts {
     var lastSaved: (count: Int, atMs: Int)?
     /// When the screen last told the operator to open the jaws before moving in.
     var lastOpenJawsFirstAtMs: Int?
+    /// The newest off-target grasp hint, with when it was told.
+    var lastGraspAim: (aim: GraspAim, atMs: Int)?
     var nowMs = 0
     /// The per-hold wrist clamps, degrees: the arm's, from its profile.
     var turnLimit: Double
@@ -66,6 +68,8 @@ enum OperatingRules {
     static let savedShownMs = 2000
     /// How long the reminder to open the jaws stays under a moving state.
     static let openJawsFirstShownMs = 4000
+    /// How long the off-target hint's words stay on the screen.
+    static let graspAimShownMs = 4000
 
     /// The rows of §7.2 that version 1 has, highest first: a simulator that is not responding or paused while the link
     /// is up, which says why the stop stays and what to do, then the stop, the link, the camera, a take just saved, the
@@ -99,6 +103,17 @@ enum OperatingRules {
         if f.serverSaving { return .wait(.saving) }
         if f.commandsBlocked { return .slowLink(ms: f.latencyMs ?? 0) }
         return .ready
+    }
+
+    /// The off-target hint's words show for a while after it was told, under the states a close and what follows it
+    /// leave on the screen (closing, ready, a move). A stop, a stalled simulator, a lost link or a refusal is never
+    /// covered by them.
+    static func graspAim(_ f: OperatingFacts) -> GraspAim? {
+        guard let told = f.lastGraspAim, f.nowMs - told.atMs < graspAimShownMs else { return nil }
+        switch state(f) {
+        case .closing, .ready, .moving, .locked, .going: return told.aim
+        default: return nil
+        }
     }
 
     /// The reminder to open the jaws shows under a translation's state (moving, locked, going) for a while after the

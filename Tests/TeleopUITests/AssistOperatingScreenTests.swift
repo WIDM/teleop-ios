@@ -15,6 +15,7 @@ final class AssistOperatingScreenTests: XCTestCase {
         "ready_aids": ("Available", "可操作"),
         "lowest_aids": ("Available", "可操作"),
         "ended_time_limit": ("Stopped here", "停在這裡"),
+        "closing_off_target": ("Closing", "夾緊中"),
     ]
 
     private struct Size {
@@ -93,6 +94,14 @@ final class AssistOperatingScreenTests: XCTestCase {
         render("ended_time_limit") { app, language in
             let reason = language == "en" ? "Time is up" : "時間到了"
             XCTAssertTrue(app.staticTexts[reason].exists, "\(language): why it ended")
+        }
+    }
+
+    /// A close begun beside the cube writes the grasp hint under the state in the words spoken, in both languages.
+    func testACloseBesideTheCubeSaysWhichWayToGo() {
+        render("closing_off_target") { app, language in
+            let words = language == "en" ? "Off target. 2 cm to the right. 1 cm forward." : "偏了。往右 2 公分。往前 1 公分。"
+            XCTAssertTrue(app.staticTexts[words].exists, "\(language): the grasp hint's words")
         }
     }
 

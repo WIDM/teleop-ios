@@ -72,6 +72,11 @@ final class CuePlayer {
         keepTicking()
     }
 
+    /// Grasp hints about an attempt that is over are not said (`CueScheduler.dropGraspHints`).
+    func dropGraspHints(keepingOffTarget: Bool = false) {
+        run(scheduler.dropGraspHints(at: nowMs(), keepOffTarget: keepingOffTarget))
+    }
+
     func stopHaptics() {
         run(scheduler.stopHaptics())
     }

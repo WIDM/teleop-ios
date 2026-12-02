@@ -9,6 +9,35 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+The phone now says when a grasp went wrong, so the operator does not have to look closely to find out.
+
+What a person using the app notices:
+
+- **A close beside the object says which way to go.** At the first close of an attempt, with the jaws more than half
+  the object's size away from its centre, the phone says "Off target." and how far to move, for example "2 cm to the
+  right. 1 cm forward." The same words show under the state for 4 seconds in the two phone modes. The jaws still
+  close; nothing is held back.
+- **A close with no grip reported yet says to hold on.** When a close on the object ends with neither the two strong
+  pulses nor "Empty.", the phone says "No grip reported yet. Hold until two strong pulses." once per attempt.
+- **A lift says whether the object came along.** After a close, once the jaws are 1 cm higher, the phone says
+  "Held." or, with the NO vibration, "Not lifted." While the jaws stay closed after "Held.", an object that leaves them
+  says "Dropped."
+- All three are part of the hands-free aids: the aids' switch turns them off with the rest. They run on the real
+  server with the task aid on and say nothing during a stop; the off-target words and the lift's verdicts also keep
+  quiet while the jaws' position is only a rough estimate. A hint still waiting for the voice is dropped once it no
+  longer holds: after a stop, a lost link, a reset or a newer hint. Opening the jaws drops all but the off-target hint,
+  which is still true then and is neither cut off nor taken off the screen.
+
+What a maintainer needs to know:
+
+- The rule is `GraspHints` (`Packages/TeleopCore/Sources/TeleopCore/Feedback/GraspHints.swift`), judged in the
+  operator's frame from the reading the guide draws. `FeedbackMonitor.closeOutcome` says how each released close
+  ended. The profile's `assist` section gains `grasp`, with a switch per hint and three numbers (`docs/PROFILE.md`);
+  every profile file must now carry the key, `null` for none.
+- The server model now reports the cube in every state that reports the arm, as the lab server samples both in one
+  capture. Before, a held cube was reported from the top of the simulation pass and trailed the jaws by up to 1 cm
+  during a fast lift.
+
 ## 1.4.0 (2026-11-28)
 
 Changing to another robot arm needs a profile file, not code. For the SO-101 in the S4 simulator, this version

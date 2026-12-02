@@ -221,6 +221,8 @@ public enum FeedbackEvent: Equatable, Sendable {
     /// The simulator runs again after a pause during which the server latched the stop itself: said once, with how to
     /// go on.
     case simulatorAutoStopped
+    /// A grasp hint (`GraspHints`).
+    case grasp(GraspHint)
 
     /// The table row this event plays.
     public var key: CueKey {
@@ -254,16 +256,50 @@ public enum FeedbackEvent: Equatable, Sendable {
         case .simulatorStalledUnstopped: return .simulatorStalledUnstopped
         case .simulatorBack: return .simulatorBack
         case .simulatorAutoStopped: return .simulatorAutoStopped
+        case .grasp(let hint): return .grasp(GraspHintKey(hint))
         }
     }
 
-    /// The number a spoken phrase carries, if any.
-    public var number: Int? {
+    /// The number the first spoken phrase that takes one carries, if any.
+    public var number: Int? { numbers.first }
+
+    /// The numbers the spoken phrases carry, in the order of the phrases that take one.
+    public var numbers: [Int] {
         switch self {
-        case .offlineSaved(let count), .offlineDiscarded(let count): return count
-        case .takeSaved(let count), .recordingSession(let count): return count
-        default: return nil
+        case .offlineSaved(let count), .offlineDiscarded(let count): return [count]
+        case .takeSaved(let count), .recordingSession(let count): return [count]
+        case .grasp(.offTarget(let aim)): return [aim.firstCm] + (aim.secondCm.map { [$0] } ?? [])
+        default: return []
         }
+    }
+}
+
+/// A grasp hint without its numbers. An off-target hint is keyed by its directions, so each pair has its words.
+public enum GraspHintKey: Hashable, Sendable {
+    case offTarget(OperatorDirection, OperatorDirection?)
+    case noContactYet
+    case held
+    case notLifted
+    case dropped
+
+    public init(_ hint: GraspHint) {
+        switch hint {
+        case .offTarget(let aim): self = .offTarget(aim.first, aim.second)
+        case .noContactYet: self = .noContactYet
+        case .held: self = .held
+        case .notLifted: self = .notLifted
+        case .dropped: self = .dropped
+        }
+    }
+
+    /// The directions an aim across the table can name: one, or one of right and left with one of forward and back
+    /// in either order.
+    static var all: [GraspHintKey] {
+        let across: [OperatorDirection] = [.right, .left]
+        let along: [OperatorDirection] = [.forward, .back]
+        let single = (across + along).map { GraspHintKey.offTarget($0, nil) }
+        let pairs = across.flatMap { a in along.flatMap { b in [GraspHintKey.offTarget(a, b), .offTarget(b, a)] } }
+        return single + pairs + [.noContactYet, .held, .notLifted, .dropped]
     }
 }
 
@@ -298,6 +334,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
     case simulatorStalledUnstopped
     case simulatorBack
     case simulatorAutoStopped
+    case grasp(GraspHintKey)
 
     /// Every key. Built from `Kind`, whose cases the compiler lists, so a key cannot be left out by hand: a new case
     /// here does not compile until `kind` names its kind, and a new kind does not compile until `keys(of:)` lists
@@ -309,7 +346,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
         case holdLive, refused, limit, contact, onTarget, letGo, emergencyStop, linkLost, reconnected, serverRestarted
         case takeContinues, offlineSaved, offlineDiscarded, taskSuccess, takeSaved, successNotSaved, takeDiscarded
         case ready, voiceAxis, recordingSession, notRecording, notReset, drive, commandOutside, serverRefusal
-        case simulatorStalled, simulatorStalledUnstopped, simulatorBack, simulatorAutoStopped
+        case simulatorStalled, simulatorStalledUnstopped, simulatorBack, simulatorAutoStopped, grasp
     }
 
     var kind: Kind {
@@ -343,6 +380,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
         case .simulatorStalledUnstopped: return .simulatorStalledUnstopped
         case .simulatorBack: return .simulatorBack
         case .simulatorAutoStopped: return .simulatorAutoStopped
+        case .grasp: return .grasp
         }
     }
 
@@ -383,6 +421,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
         case .simulatorStalledUnstopped: return [.simulatorStalledUnstopped]
         case .simulatorBack: return [.simulatorBack]
         case .simulatorAutoStopped: return [.simulatorAutoStopped]
+        case .grasp: return GraspHintKey.all.map(CueKey.grasp)
         }
     }
 }

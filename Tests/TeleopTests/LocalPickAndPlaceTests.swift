@@ -89,9 +89,43 @@ final class LocalPickAndPlaceTests: XCTestCase {
         XCTAssertEqual(approximate, !toolPoint, "\(mode): the estimate is approximate away from the grasp")
         XCTAssertTrue(onTargetBeforeTheClose, "\(mode): the guide never said On target at the grasp")
         cues.assertOnceOnTheApproach(model, mode: mode)
+        // A clean run is not told it missed, and its lift is told held when the pinch point is known well enough. The
+        // hints are an aid: with the master switch off nothing is told.
+        let grasp = Self.graspCues(model)
+        guard model.assistOn else { return XCTAssertEqual(grasp, [], "\(mode): the aids are off") }
+        XCTAssertFalse(grasp.contains { if case .grasp(.offTarget) = $0 { true } else { false } }, "\(mode): \(grasp)")
+        XCTAssertFalse(grasp.contains(.grasp(.notLifted)) || grasp.contains(.grasp(.dropped)), "\(mode): \(grasp)")
+        if toolPoint { XCTAssertEqual(grasp, [.grasp(.held)], "\(mode): told held once and nothing else") }
+        print("GRASP HINTS (\(mode.rawValue), tool point \(toolPoint)): \(grasp)")
         print(
             "ON TARGET (\(mode.rawValue), tool point \(toolPoint)): \(cues.beforeTheGrasp.count) on the approach, "
                 + "\(cues.afterTheRelease) after letting go")
+    }
+
+    private static func graspCues(_ model: AppModel) -> [CueKey] {
+        model.cueLog.map(\.event).filter { if case .grasp = $0 { true } else { false } }
+    }
+
+    /// A close 4 cm behind the object is told which way to go, the lift that follows it is told not lifted, and the
+    /// grasp after it is told held, in that order, with each mode's own inputs.
+    private func missThenGrasp(_ mode: ControlMode) throws {
+        try start(mode)
+        XCTAssertTrue(hand.missThenGrasp())
+        let grasp = Self.graspCues(hand.model)
+        print("GRASP HINTS, miss then grasp (\(mode.rawValue)): \(grasp)")
+        guard hand.model.assistOn else { return XCTAssertEqual(grasp, [], "\(mode): the aids are off") }
+        let told = grasp.filter { $0 != .grasp(.noContactYet) }
+        XCTAssertEqual(told, [.grasp(.offTarget(.forward, nil)), .grasp(.notLifted), .grasp(.held)], "\(mode)")
+        XCTAssertTrue(
+            hand.model.cueLog.contains { $0.event == .grasp(.offTarget(.forward, nil)) }, "\(mode): 4 cm forward")
+    }
+
+    func testAMissAndAGraspAreToldSchemeA() throws {
+        try missThenGrasp(.screenTurns)
+    }
+
+    func testAMissAndAGraspAreToldButtons() throws {
+        try missThenGrasp(.buttons)
     }
 
     func testPickAndPlaceSchemeA() throws {

@@ -135,6 +135,14 @@ public struct FeedbackMonitor {
     private var session: String?
     /// A close ended in contact and nothing has opened since, no scene reset, no new server run.
     public private(set) var gripping = false
+    /// How the last released close ended, and how many released closes have ended since the monitor was made: a new
+    /// count is a new outcome. A close whose ending state reports the stop, or that a new jog, a reset or a lost link
+    /// cut short, ends none.
+    public private(set) var closeOutcome: (count: Int, outcome: CloseOutcome)?
+
+    private mutating func settle(_ outcome: CloseOutcome) {
+        closeOutcome = ((closeOutcome?.count ?? 0) + 1, outcome)
+    }
 
     public init(limits: GripperLimits, frames: Frames, blocked: BlockedRule, lowest: LowestRule) {
         self.limits = limits
@@ -214,6 +222,7 @@ public struct FeedbackMonitor {
         case (.gripper(let target), .gripper):
             engaged = nil
             releasedClose = target == .closed && !current.contact
+            if target == .closed, current.contact { settle(.contact) }
         default: break
         }
     }
@@ -264,13 +273,17 @@ public struct FeedbackMonitor {
             episode = number
         }
         // The outcome of the close let go of, told before whatever the hold engaged since makes of this state.
-        var closeOutcome: [FeedbackEvent] = []
+        var closeEvents: [FeedbackEvent] = []
+        // Only a state from a running simulator, not stopped and not resetting, answers how a close ended for the grasp
+        // hints; the cues below keep their own rules.
+        let answers = !state.estop && !state.simBusy && state.activity != .resetting
         if releasedClose {
             switch state.activity {
             case .gripperContact? where !state.estop:
                 releasedClose = false
                 gripping = true
-                closeOutcome = [.contact]
+                closeEvents = [.contact]
+                if answers { settle(.contact) }
             // The server has not handled the stop yet: the jaws are still closing.
             case .gripperJogging? where !state.estop: break
             default:
@@ -278,13 +291,16 @@ public struct FeedbackMonitor {
                 // still come after the angle has passed the limit, and a grip on a small object rests under it.
                 releasedClose = false
                 if !state.estop, let angle = state.gripperDeg, angle <= limits.emptyAt {
-                    closeOutcome = [.limit(.empty)]
+                    closeEvents = [.limit(.empty)]
+                    if answers { settle(.empty) }
+                } else if answers {
+                    settle(.unconfirmed)
                 }
             }
         }
         // While the success shows nothing moves on purpose, and the hold has ended or is about to.
-        guard var current = engaged, now >= current.sentAtMs, !state.estop, !state.simBusy else { return closeOutcome }
-        var events = closeOutcome
+        guard var current = engaged, now >= current.sentAtMs, !state.estop, !state.simBusy else { return closeEvents }
+        var events = closeEvents
         switch current.kind {
         case .pose:
             if state.activity == .poseTracking { current.ownLabelSeen = true }

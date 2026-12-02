@@ -226,6 +226,80 @@ final class FeedbackMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.observe(stopped, at: 1200), [], "a state saying stopped")
     }
 
+    /// Every released close ends once, as the grasp hints read it: contact, empty jaws, or neither. A close cut short
+    /// by a stop, a reset or a new welcome ends none.
+    func testEachReleasedCloseEndsOnceWithItsOutcome() {
+        XCTAssertNil(monitor.closeOutcome)
+        // Contact while the key is held: decided at the release.
+        monitor.startSent(.gripper(.closed), restart: false, at: 0)
+        XCTAssertEqual(monitor.observe(state(.gripperContact, jaw: 18), at: 200), [.contact])
+        XCTAssertNil(monitor.closeOutcome, "not before the release")
+        monitor.released(.gripper(.closed))
+        XCTAssertEqual(monitor.closeOutcome?.count, 1)
+        XCTAssertEqual(monitor.closeOutcome?.outcome, .contact)
+        // Contact after the release.
+        monitor.startSent(.gripper(.closed), restart: false, at: 400)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(state(.gripperJogging, jaw: 20), at: 500)
+        XCTAssertEqual(monitor.closeOutcome?.count, 1, "still closing")
+        _ = monitor.observe(state(.gripperContact, jaw: 18), at: 600)
+        XCTAssertEqual(monitor.closeOutcome?.count, 2)
+        XCTAssertEqual(monitor.closeOutcome?.outcome, .contact)
+        // Empty.
+        monitor.startSent(.gripper(.closed), restart: false, at: 800)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(state(.ok, jaw: 0.4), at: 900)
+        XCTAssertEqual(monitor.closeOutcome?.count, 3)
+        XCTAssertEqual(monitor.closeOutcome?.outcome, .empty)
+        // Neither: let go with the jaws still apart.
+        monitor.startSent(.gripper(.closed), restart: false, at: 1000)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(state(.ok, jaw: 30), at: 1100)
+        XCTAssertEqual(monitor.closeOutcome?.count, 4)
+        XCTAssertEqual(monitor.closeOutcome?.outcome, .unconfirmed)
+        _ = monitor.observe(state(.ok, jaw: 30), at: 1200)
+        XCTAssertEqual(monitor.closeOutcome?.count, 4, "once")
+        // None: a state saying stopped, a reset, a welcome, an open.
+        var stopped = state(.ok, jaw: 30)
+        stopped.estop = true
+        monitor.startSent(.gripper(.closed), restart: false, at: 1300)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(stopped, at: 1400)
+        monitor.startSent(.gripper(.closed), restart: false, at: 1500)
+        monitor.released(.gripper(.closed))
+        monitor.sceneReset()
+        _ = monitor.observe(state(.ok, jaw: 30), at: 1600)
+        monitor.startSent(.gripper(.closed), restart: false, at: 1700)
+        monitor.released(.gripper(.closed))
+        monitor.welcomed(session: "b")
+        _ = monitor.observe(state(.ok, jaw: 30), at: 1800)
+        monitor.startSent(.gripper(.open), restart: false, at: 1900)
+        monitor.released(.gripper(.open))
+        _ = monitor.observe(state(.ok, jaw: 60), at: 2000)
+        // A close ended while the success shows or as a reset begins answers nothing, whatever it shows.
+        var busy = state(.gripperContact, jaw: 18)
+        busy.taskSuccess = true
+        monitor.startSent(.gripper(.closed), restart: false, at: 2010)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(busy, at: 2020)
+        monitor.startSent(.gripper(.closed), restart: false, at: 2030)
+        monitor.released(.gripper(.closed))
+        _ = monitor.observe(state(.resetting, jaw: 0.4), at: 2040)
+        // A close the app ended, a new jog, or a lost link before the ending state.
+        monitor.startSent(.gripper(.closed), restart: false, at: 2100)
+        monitor.released()
+        _ = monitor.observe(state(.ok, jaw: 30), at: 2200)
+        monitor.startSent(.gripper(.closed), restart: false, at: 2300)
+        monitor.released(.gripper(.closed))
+        monitor.startSent(.gripper(.open), restart: false, at: 2350)
+        _ = monitor.observe(state(.ok, jaw: 30), at: 2400)
+        monitor.startSent(.gripper(.closed), restart: false, at: 2500)
+        monitor.released(.gripper(.closed))
+        monitor.linkClosed()
+        _ = monitor.observe(state(.ok, jaw: 30), at: 2600)
+        XCTAssertEqual(monitor.closeOutcome?.count, 4, "nothing ended")
+    }
+
     /// A translation or wrist hold started right after an empty close, before the state that ends that close, does not
     /// take its outcome away: the first state after the close still decides it.
     func testTheNextArmOrWristHoldLeavesAnEmptyCloseToBeTold() {

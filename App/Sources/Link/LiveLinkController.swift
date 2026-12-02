@@ -57,6 +57,8 @@ final class LiveLinkController {
     var onGripping: ((Bool) -> Void)?
     /// A wrist hold's `orient_start` has just gone on the wire, perhaps after waiting behind a finishing hold.
     var onWristStartSent: (() -> Void)?
+    /// A gripper start that waited behind a finishing control was kept off the wire: the jaws never moved for it.
+    var onGripperStartDropped: ((GripperState) -> Void)?
     /// The running wrist hold takes its angle from the fine panel's wrist buttons, not the phone's rotation.
     private var wristFromPad = false
     /// The simulator's level changed, from the first to the second, as `SimStallDetector` decides.
@@ -1369,6 +1371,7 @@ final class LiveLinkController {
                 onAction?(.holdArmEnd)
             case .start(.gripper(let target)):
                 if target == .open { objectHold.apply(.openRefused) }
+                onGripperStartDropped?(target)
                 emit(stalledRefusal())
                 onAction?(.gripperEnd)
             case .start(.wrist):
@@ -1400,6 +1403,12 @@ final class LiveLinkController {
         // The open lets go of the object only once a state shows the jaws opening (`ObjectHold.stateArrived`).
         if kind == .gripper(.open) { objectHold.apply(.openSent) }
     }
+
+    /// A start is waiting for the server's answer to the last stop and has not gone on the wire yet.
+    var startWaiting: Bool { link?.startHeldBack == true }
+
+    /// How the last released close ended, and how many have ended on this link's monitor: a new count is a new outcome.
+    var closeOutcome: (count: Int, outcome: CloseOutcome)? { monitor.closeOutcome }
 
     /// What the reminder says still holds: the newest state shows the jaws closed, and they hold nothing.
     var jawsClosedWithNothingHeld: Bool {

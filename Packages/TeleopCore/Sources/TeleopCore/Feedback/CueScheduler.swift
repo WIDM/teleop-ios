@@ -90,8 +90,15 @@ public struct CueScheduler {
         switch event {
         case .emergencyStop, .linkLost:
             outputs += invalidateLatch(at: now)
+            outputs += dropGraspHints(at: now)
         case .drive(let drive) where drive != .latched:
             outputs += invalidateLatch(at: now)
+        // A newer grasp hint replaces one still waiting for the voice: the older one is about a press already past.
+        case .grasp:
+            outputs += dropGraspHints(at: now, stopSpeaking: false)
+        // Contact makes a waiting "No grip reported yet." untrue.
+        case .contact:
+            outputs += dropGraspHints(at: now, only: .grasp(.noContactYet))
         default: break
         }
         if let haptic = row.haptic {
@@ -243,6 +250,31 @@ public struct CueScheduler {
         nextUtterance += 1
         speaking = (id, now, pending.event, pending.decidedAtMs)
         return .speak(pending.phrases, interrupt: interrupt, id: id)
+    }
+
+    /// Drops the grasp hints still waiting for the voice, and stops one being spoken when `stopSpeaking`: after a stop,
+    /// a lost link, a reset, an open of the jaws or the hints turned off, a hint about the attempt before is untrue.
+    /// `only`: drop just this hint. `keepOffTarget`: an off-target hint stays, waiting or spoken: after an open of the
+    /// jaws the pinch point has not moved, so the way to the target it names is still true.
+    public mutating func dropGraspHints(
+        at now: Int, stopSpeaking: Bool = true, only: CueKey? = nil, keepOffTarget: Bool = false
+    ) -> [CueOutput] {
+        func matches(_ key: CueKey) -> Bool {
+            if let only { return key == only }
+            if case .grasp(let hint) = key {
+                if keepOffTarget, case .offTarget = hint { return false }
+                return true
+            }
+            return false
+        }
+        let dropped = queued.filter { matches($0.event) }
+        queued.removeAll { matches($0.event) }
+        for entry in dropped {
+            record(CueLogEntry(atMs: now, event: entry.event, haptic: nil, sound: nil, speech: [], dropped: true))
+        }
+        guard stopSpeaking, let current = speaking, matches(current.event) else { return [] }
+        speaking = nil
+        return [.stopSpeech(id: current.id)]
     }
 
     private mutating func invalidateLatch(at now: Int) -> [CueOutput] {

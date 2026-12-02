@@ -19,7 +19,8 @@ final class CueTableTests: XCTestCase {
             XCTAssertFalse(keys.isEmpty, "\(kind)")
             for key in keys { XCTAssertEqual(key.kind, kind, "\(key)") }
         }
-        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10)
+        // The grasp hints: four single ways, eight pairs, and four other hints.
+        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10 + 16)
     }
 
     func testEveryEventIsFeltOrHeard() {

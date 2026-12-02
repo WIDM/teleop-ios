@@ -105,10 +105,34 @@ public enum SpeechKey: String, CaseIterable, Sendable {
     case simulatorBack = "say.sim_back"
     /// The simulator paused and the server latched the stop itself; it runs again, so the stop may be released.
     case simulatorAutoStopped = "say.sim_auto_stopped"
+    /// "Off target.": a close began beside the target; the way to go follows.
+    case graspOff = "say.grasp.off"
+    /// "N cm right." and the other three ways across the table, each with its centimetres.
+    case graspRight = "say.grasp.right"
+    case graspLeft = "say.grasp.left"
+    case graspForward = "say.grasp.forward"
+    case graspBack = "say.grasp.back"
+    /// A close on the target ended with no contact reported: hold the key until the contact cue.
+    case graspNoContact = "say.grasp.no_contact"
+    case graspHeld = "say.grasp.held"
+    case graspNotLifted = "say.grasp.not_lifted"
+    case graspDropped = "say.grasp.dropped"
 
-    /// The phrase has one `%d`, filled from the event's number.
+    /// The phrase has one `%d`, filled from the event's numbers in order.
     public var takesNumber: Bool {
-        [.offlineSaved, .offlineDiscarded, .savedCount, .savedN].contains(self)
+        [.offlineSaved, .offlineDiscarded, .savedCount, .savedN, .graspRight, .graspLeft, .graspForward, .graspBack]
+            .contains(self)
+    }
+
+    /// The phrase that says how far to go this way across the table.
+    static func graspWay(_ direction: OperatorDirection) -> SpeechKey? {
+        switch direction {
+        case .right: return .graspRight
+        case .left: return .graspLeft
+        case .forward: return .graspForward
+        case .back: return .graspBack
+        case .up, .down: return nil
+        }
     }
 }
 
@@ -147,7 +171,9 @@ public struct CueRow: Equatable, Sendable {
 
 /// Event to cue, one row per event (§5.3). Wording is in §8.2 and the app's `Speech` table.
 public enum CueTable {
-    public static let rows: [CueRow] = [
+    public static let rows: [CueRow] = listed + offTargetRows
+
+    private static let listed: [CueRow] = [
         CueRow(.holdLive, .go),
         CueRow(.voiceAxis(.height), nil, say: [.voiceHeight], .p4),
         CueRow(.voiceAxis(.foreAft), nil, say: [.voiceForeAft], .p4),
@@ -268,6 +294,14 @@ public enum CueTable {
         CueRow(.simulatorBack, say: [.simulatorBack], .p2),
         CueRow(.simulatorAutoStopped, say: [.simulatorAutoStopped], .p2),
 
+        // The grasp hints are spoken and queued while they still hold: each says what to do next, and the eyes stay on
+        // the arm. A newer hint, a stop, a lost link, a reset or an open drops one still waiting
+        // (`CueScheduler.dropGraspHints`). Not lifted also plays NO, the same as an input that did nothing.
+        CueRow(.grasp(.noContactYet), say: [.graspNoContact], .p2),
+        CueRow(.grasp(.held), say: [.graspHeld], .p2),
+        CueRow(.grasp(.notLifted), .no, say: [.graspNotLifted], .p2),
+        CueRow(.grasp(.dropped), say: [.graspDropped], .p2),
+
         // A move nobody holds announces its start and ending. A waiting latch is cancelled when that move ends.
         // Latching has its own pattern, so it is never taken for GO.
         CueRow(.drive(.latched), .latch, say: [.driveLocked], .p2),
@@ -343,6 +377,15 @@ public enum CueTable {
         }
     }
 
+    /// An off-target hint says "Off target." and then each way to go, with its centimetres.
+    private static var offTargetRows: [CueRow] {
+        GraspHintKey.all.compactMap { key in
+            guard case .offTarget(let first, let second) = key, let way = SpeechKey.graspWay(first) else { return nil }
+            let then = second.flatMap(SpeechKey.graspWay).map { [$0] } ?? []
+            return CueRow(.grasp(key), say: [.graspOff, way] + then, .p2)
+        }
+    }
+
     private static let byKey: [CueKey: CueRow] = Dictionary(
         rows.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 
@@ -355,8 +398,12 @@ public enum CueTable {
         return row
     }
 
-    /// The utterance for an event, numbers filled in.
+    /// The utterance for an event, numbers filled in: each phrase that takes one gets the event's next number.
     public static func phrases(for event: FeedbackEvent) -> [Phrase] {
-        row(for: event.key).speech.map { Phrase($0, number: $0.takesNumber ? event.number : nil) }
+        var numbers = event.numbers[...]
+        return row(for: event.key).speech.map { key in
+            guard key.takesNumber else { return Phrase(key) }
+            return Phrase(key, number: numbers.popFirst())
+        }
     }
 }

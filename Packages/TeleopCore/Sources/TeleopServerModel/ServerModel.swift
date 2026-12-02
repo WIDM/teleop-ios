@@ -230,8 +230,10 @@ public final class ServerModel {
     func update(_ fields: KeyValuePairs<String, JSONValue>) {
         for (key, value) in fields { state = state.setting(key, value) }
         // Every `ee_pos` is the world's arm, so the pinch point goes with it, or leaves `state` once it is no longer
-        // reported.
+        // reported. The cube goes with it too: the lab server samples arm and object in one capture, and a held cube
+        // reported from the top of the pass would trail the jaws it rides in.
         guard fields.contains(where: { $0.key == "ee_pos" }) else { return }
+        state = state.setting("object_pos", .numbers(world.cube))
         if reportsToolPoint {
             state = state.setting("tool_pos", .numbers(world.pinch(config)))
         } else if let members = state.members, members.contains(where: { $0.key == "tool_pos" }) {

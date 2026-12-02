@@ -128,6 +128,8 @@ struct OperatingDisplay: Equatable, Sendable {
     /// A translation just started with the jaws still closed as the episode began: a line under the moving state says
     /// to open them before moving in (`JawsClosedReminder`).
     var openJawsFirst = false
+    /// The off-target grasp hint told just now, written under the state as it was spoken (`GraspHints`).
+    var graspAim: GraspAim? = nil
     /// Why the server refused this phone or let it go, said on the stopped and link-lost states.
     var dismissal: SessionDismissal? = nil
     var panelPage: PanelPage = .move
