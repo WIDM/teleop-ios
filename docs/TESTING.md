@@ -173,14 +173,16 @@ The socket host needs Network.framework, so its tests run only on a Mac.
 index and replays the same way every time. `HomeSwipeTests` replays, sample by sample, the swipes home and the
 taps on the STOP band that a person's phone logged.
 
-The hands-free aids are held to version 1.0.1 when they are off, without a list of features written by hand:
+The hands-free aids under the master switch are held to version 1.0.1 when it is off, without a list of features
+written by hand (the grasp hints are not under it):
 
 - `AssistConfigTests` checks by reflection that `Assist.off` has every member nil.
-- `OffEqualsVersion101Tests` feeds the property test's 12,000 cases both to today's input rules with `Assist.off`
-  and to `InputArbiter101`, a frozen copy of version 1.0.1's input rules in the test target, and wants the same
-  commands and the same state of every input at every step. `FeedbackMonitorLowestTests` compares today's
-  `FeedbackMonitor` with the lowest rule off against `FeedbackMonitor101`, a frozen copy of version 1.0.1's. Each
-  frozen copy says at its top how it was made, and is never edited to make a test pass.
+- `OffEqualsVersion101Tests` feeds the property test's 12,000 cases both to today's input rules with the master
+  switch off (the grasp hints alone, as the app passes them) and to `InputArbiter101`, a frozen copy of version
+  1.0.1's input rules in the test target, and wants the same commands and the same state of every input at every
+  step. `FeedbackMonitorLowestTests` compares today's `FeedbackMonitor` with the lowest rule off against
+  `FeedbackMonitor101`, a frozen copy of version 1.0.1's. Each frozen copy says at its top how it was made, and is
+  never edited to make a test pass.
 - `AssistPropertyTests` generates 12,000 cases with the aids (one in five with `.off`), checks the promises of lock
   and tap-to-go after every step, and compares each case with an `.off` twin up to the first new gesture.
 - The AssistOff plan (below) runs the app's unit tests again with the master switch off.
