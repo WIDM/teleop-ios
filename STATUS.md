@@ -97,6 +97,9 @@ What the app does at version 1.4.0, what is known not to work, and what version 
     The scripted runs check that a clean pick and place is told "Held." once and nothing else, in all three modes and
     on bench arm B, and that a close 4 cm behind the cube is told "4 cm forward.", its lift "Not lifted.", and the grasp
     after it "Held.".
+    Against the real server in Isaac Sim, run once by hand in screen turns: a clean pick and place was told "Held."
+    once and the server reported the success; a close 4 cm in front of the cube was told "Off target." and back; the
+    lift with empty jaws after it was told "Not lifted.". The centimetres spoken were not recorded.
 
 ## Only a person can check
 
