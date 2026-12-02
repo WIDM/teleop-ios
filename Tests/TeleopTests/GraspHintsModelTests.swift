@@ -49,10 +49,12 @@ final class GraspHintsModelTests: XCTestCase {
         super.tearDown()
     }
 
-    private func bringUp(aids: Bool = true, mode: ControlMode = .screenTurns, episodes: Bool = true) {
+    private func bringUp(
+        aids: Bool = true, taskAid: Bool = true, mode: ControlMode = .screenTurns, episodes: Bool = true
+    ) {
         clock = 10_000
         countsEpisodes = episodes
-        UserDefaults.standard.set(true, forKey: AppModel.taskAidKey)
+        UserDefaults.standard.set(taskAid, forKey: AppModel.taskAidKey)
         wire = GraspTransport()
         wire.now = { [unowned self] in clock }
         speech = SpySpeech()
@@ -248,23 +250,37 @@ final class GraspHintsModelTests: XCTestCase {
         XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.offTarget(.right, nil))])
     }
 
-    /// With the task aid off the target is hidden: nothing is said, and the attempt is not carried over.
-    func testWithTheTaskAidOffNothingIsSaidAndNothingIsCarriedOver() {
-        bringUp()
-        let on = cube + SIMD3(0.004, 0, 0)
-        state(pinch: on, jaws: "open", degrees: 90)
-        model.buttonDown(.close)
-        model.taskAid = false
-        state(pinch: on, jaws: "close", degrees: 60, ik: "gripper_jogging")
-        model.buttonUp(.close)
-        state(pinch: on, jaws: "close", degrees: 20)
-        state(pinch: on + SIMD3(0, 0, 0.02), jaws: "close", degrees: 20)
-        model.taskAid = true
-        state(pinch: on + SIMD3(0, 0, 0.03), jaws: "close", degrees: 20)
-        XCTAssertEqual(graspCues, [])
+    /// With the task aid off the target is not drawn, but the operator may be watching the simulator: every hint is
+    /// said, and the way to the cube is written, as with the task aid on.
+    func testWithTheTaskAidOffTheHintsAreStillSaid() {
+        bringUp(taskAid: false)
+        let beside = cube + SIMD3(0.03, 0, 0)
+        state(pinch: beside, jaws: "open", degrees: 90)
+        close(at: beside)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil))])
+        XCTAssertTrue(speech.spoken.contains("Off target. 3 cm to the right."), "\(speech.spoken)")
+        XCTAssertTrue(OperatingWords.look(model.operating).details.contains("Off target. 3 cm to the right."))
+        open(at: beside)
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.noContactYet)])
+        close(at: cube, endingWith: "gripper_contact", degrees: 14)
+        state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.noContactYet), .grasp(.held)])
     }
 
-    func testTurningTheAidsOffTakesTheWordsDown() {
+    /// Turning the task aid off during an attempt keeps it: the lift after the close is still judged.
+    func testTurningTheTaskAidOffKeepsTheAttempt() {
+        bringUp()
+        state(pinch: cube, jaws: "open", degrees: 90)
+        close(at: cube, endingWith: "gripper_contact", degrees: 14)
+        model.taskAid = false
+        state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14)
+        XCTAssertEqual(graspCues, [.grasp(.held)])
+    }
+
+    /// The grasp hints are not under the aids switch: turning it off leaves the way to the cube written.
+    func testTurningTheAidsOffKeepsTheWords() {
         bringUp()
         let beside = cube + SIMD3(0.03, 0, 0)
         state(pinch: beside, jaws: "open", degrees: 90)
@@ -274,7 +290,7 @@ final class GraspHintsModelTests: XCTestCase {
         state(pinch: beside, jaws: "close", degrees: 20)
         model.assistOn = false
         state(pinch: beside, jaws: "close", degrees: 20)
-        XCTAssertNil(model.operating.graspAim)
+        XCTAssertEqual(model.operating.graspAim, GraspAim(first: .right, firstCm: 3))
     }
 
     /// After a reset's answer, a close before any state from after the reset takes nothing from the scene before it.
@@ -396,13 +412,17 @@ final class GraspHintsModelTests: XCTestCase {
         XCTAssertEqual(graspCues, [])
     }
 
-    func testWithTheAidsOffNothingIsSaid() {
+    /// With the aids off, every hint is said, and the way to the cube is written, as with them on.
+    func testWithTheAidsOffTheHintsAreStillSaid() {
         bringUp(aids: false)
         let beside = cube + SIMD3(0.03, 0, 0)
         state(pinch: beside, jaws: "open", degrees: 90)
         close(at: beside)
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil))])
+        XCTAssertTrue(speech.spoken.contains("Off target. 3 cm to the right."), "\(speech.spoken)")
+        XCTAssertTrue(OperatingWords.look(model.operating).details.contains("Off target. 3 cm to the right."))
         state(pinch: beside + SIMD3(0, 0, 0.02), jaws: "close", degrees: 20)
-        XCTAssertEqual(graspCues, [])
+        XCTAssertEqual(graspCues, [.grasp(.offTarget(.right, nil)), .grasp(.notLifted)])
     }
 
     func testDuringAStopNothingIsSaid() {

@@ -263,7 +263,7 @@ final class AppModel {
     private func assistDidChange() {
         controller.assistChanged(assist)
         guideAidsChanged()
-        link.anyAidOn = assist != .off
+        link.anyAidOn = anyAidOn
         // A cue keeps the window it was made with: a new window takes a new cue, armed as after a scene reset.
         let window = onTargetWindow
         if window != onTargetCue.window { onTargetCue = OnTargetCue(window: window) }
@@ -275,6 +275,10 @@ final class AppModel {
         }
         refreshOperating()
     }
+
+    /// The grasp hints run with the master switch off too, and only speak: they never change how the link takes a hold's
+    /// start point.
+    private var anyAidOn: Bool { assistSetting && assist != .off }
 
     private static func graspHints(_ aids: Assist, profile: RobotProfile) -> GraspHints? {
         aids.grasp.map { GraspHints(rules: $0, targetSize: Double(profile.targetSize)) }
@@ -428,7 +432,7 @@ final class AppModel {
             model: self, mode: mode, hand: hand, constants: profile.inputConstants, assist: assist, now: inputClock
         )
         guideAidsChanged()
-        link.anyAidOn = assist != .off
+        link.anyAidOn = anyAidOn
         // UI tests only: `-startConnected YES` marks the link live without navigating,
         // so the launch route stays put and control input is accepted.
         if UserDefaults.standard.bool(forKey: "startConnected") { session.state.markConnected() }
@@ -1142,7 +1146,7 @@ final class AppModel {
         // A released close has ended: the grasp hints hear how.
         if let close = link.closeOutcome, close.count != closeOutcomeSeen {
             closeOutcomeSeen = close.count
-            if !graspStopped, taskAidSetting, let hint = graspHints?.closeEnded(close.outcome) { raise(.grasp(hint)) }
+            if !graspStopped, let hint = graspHints?.closeEnded(close.outcome) { raise(.grasp(hint)) }
         }
         if flexAtResetOwed, !state.estop, !state.simBusy, let flex = state.wristFlexDeg {
             flexAtReset = flex
@@ -1238,11 +1242,12 @@ final class AppModel {
         observeGrasp(display)
     }
 
-    /// Keeps what the guide shows for the grasp hints and plays the lift's verdict or a drop when one comes. Only on
-    /// the real server, with the task aid on (the target is shown), and never during a stop.
+    /// Keeps what the arm reading shows for the grasp hints and plays the lift's verdict or a drop when one comes. Only
+    /// on the real server, connected, and never during a stop. Whether the guide or the target is drawn does not
+    /// matter: the operator may be watching the simulator instead.
     private func observeGrasp(_ display: OperatingDisplay) {
-        guard session.state.liveLink, session.state.connected, display.taskAid else {
-            // Off the real server, or with the target hidden, nothing of an attempt is kept for later.
+        guard session.state.liveLink, session.state.connected else {
+            // Off the real server nothing of an attempt is kept for later.
             if graspLook != nil || lastGraspAim != nil { forgetGraspAttempt() }
             graspLook = nil
             return
@@ -1398,8 +1403,8 @@ final class AppModel {
         facts.lastSaved = lastSaved
         // The line is taken down as soon as it is no longer true: the jaws opened, or they hold something.
         facts.lastOpenJawsFirstAtMs = link.jawsClosedWithNothingHeld ? lastOpenJawsFirstAtMs : nil
-        // The words show only while the hints can run: on the real server with the target shown and the hints on.
-        facts.lastGraspAim = s.liveLink && taskAidSetting && assist.grasp != nil ? lastGraspAim : nil
+        // The words show only while the hints can run: on the real server with the hints on.
+        facts.lastGraspAim = s.liveLink && assist.grasp != nil ? lastGraspAim : nil
         facts.nowMs = nowMs()
         return facts
     }

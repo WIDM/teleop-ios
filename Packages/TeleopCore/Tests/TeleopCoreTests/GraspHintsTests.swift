@@ -363,7 +363,9 @@ final class GraspHintsTests: XCTestCase {
         }
         XCTAssertEqual(
             Assist.resolve(masterOn: true, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp, rules)
-        XCTAssertNil(Assist.resolve(masterOn: false, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp)
+        XCTAssertEqual(
+            Assist.resolve(masterOn: false, lockChoice: .off, profile: AssistProfile(grasp: rules)).grasp, rules,
+            "the master switch does not reach the grasp hints")
     }
 
     /// A hint still waiting for the voice is dropped by a stop, a lost link, a newer hint or an attempt that ended, so it

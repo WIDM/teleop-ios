@@ -13,7 +13,8 @@ final class OffPlanTests: XCTestCase {
     func testTheMasterSwitchIsOffInThisPlan() {
         let model = AppModel(start: .p4, liveLink: false)
         XCTAssertFalse(model.assistOn)
-        XCTAssertEqual(model.assist, .off)
-        XCTAssertEqual(model.controller.arbiter.assist, .off)
+        // Everything but the grasp hints, which the master switch does not reach.
+        XCTAssertEqual(model.assist, Assist(grasp: model.profile.assist.grasp))
+        XCTAssertEqual(model.controller.arbiter.assist, Assist(grasp: model.profile.assist.grasp))
     }
 }

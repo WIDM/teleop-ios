@@ -466,7 +466,8 @@ Five aids change what the operator can do or is told: **lock** keeps the arm fol
 **tap-to-go** sends the jaws to a point tapped on either view of the guide; **the guide's additions** say more about
 where the arm is and where it can go; **the slow-link cue** says why a hold the operator keeps down let go when the link
 got too slow; **the grasp hints** say when a close missed the target, when a close has no contact reported yet, and
-whether a lift took the target along. One master switch turns all five on and off, and the lock choice picks how lock latches, or turns it off. Both are kept across launches (`AppModel.assistKey`, `lockChoiceKey`): the switch is on by default
+whether a lift took the target along. One master switch turns the first four on and off; the grasp hints run with it
+off too, since they only speak and what they say holds whatever else is on. The lock choice picks how lock latches, or turns it off. Both are kept across launches (`AppModel.assistKey`, `lockChoiceKey`): the switch is on by default
 and lock is off. Each change goes to the developer log, and either is refused with "Let go first." while anything is
 engaged, as a change of mode is.
 
@@ -482,16 +483,17 @@ page too. Settings opens on its form every time, also after STOP was pressed on 
 `AppModel.assist` is an `Assist`, resolved by `Assist.resolve` from the two settings and the robot's share of the
 aids, `RobotProfile.assist`. It is derived, never stored, so it cannot disagree with them. It has six members: one for
 each of the five aids, `lock`, `goTo` (tap-to-go), `guide` (the guide's additions), `explain` (the slow-link cue) and
-`grasp` (the grasp hints), and `views` (the fixed aiming views, which belong to tap-to-go and need a usable `goTo`). With the switch off it is `Assist.off`, whose every member is nil. With the switch on, each aid is there only when the robot gives its
+`grasp` (the grasp hints), and `views` (the fixed aiming views, which belong to tap-to-go and need a usable `goTo`). With the switch off every member is nil but `grasp`, which comes from the robot's share either way; for a robot
+without grasp hints that is `Assist.off`, whose every member is nil. With the switch on, each aid is there only when the robot gives its
 numbers, and lock only when a variant is chosen; a member whose numbers are unusable (not finite, or below their
 bound) resolves to nil, so the rules trust what they get.
 
 Three places read the aids, and each reads nil as no aid at all: the input rules (`lock`, `goTo`, `views`), `AppModel`
 (`goTo` for the arm and the panel in the input facts, `views` for the second panel; `guide` for the picture, the
-on-target window and the link's cues; `explain` for the slow-link cue; `grasp` for the grasp hints; whether any aid is on, for where the link takes
-an arm hold's start point, `LiveLinkController.anyAidOn`) and the tutorial's last page. Everything else the aids add is
+on-target window and the link's cues; `explain` for the slow-link cue; `grasp` for the grasp hints; whether the switch is on with any aid, for where the link
+takes an arm hold's start point, `LiveLinkController.anyAidOn`) and the tutorial's last page. Everything else the aids add is
 reached only through what those three produce. So with the switch off no aid acts, apart
-from the line on the operating screen that says taps do nothing; the features that are not aids, such as Fine controls and
+from the grasp hints and the line on the operating screen that says taps do nothing; the features that are not aids, such as Fine controls and
 the handling of a paused simulator, stay as they are; the aids' page still shows the switch, so it can
 be turned back on. A test checks by reflection that `Assist.off` has every member nil, so a
 new aid can only be added as a member that is nil when off; `docs/TESTING.md` says how the rest is held to 1.0.1.
@@ -723,15 +725,16 @@ that way. Without it, such a hold ends and the screen shows the slow link, and n
 
 `Assist.grasp` is a `GraspHintRules`, the profile's `assist.grasp`: a switch for each hint and three numbers. `AppModel`
 keeps one `GraspHints`, a pure rule judged in the operator's frame (right, forward, up) from the same reading the guide
-draws, and plays what it returns as `FeedbackEvent.grasp`. It runs only on the real server, with the task aid on (the
-target is shown), and says nothing while the stop is latched or the server reports one. Off target and the lift's
+draws, and plays what it returns as `FeedbackEvent.grasp`. It runs only on the real server and connected, with the aids
+switch and the task aid on or off: the operator may be watching the simulator rather than the guide. It says nothing
+while the stop is latched or the server reports one. Off target and the lift's
 verdicts also keep quiet while the pinch point is only roughly estimated (`PinchSource` approximate), the condition
 that keeps the on-target cue silent. No contact yet needs a reported target and a pinch point that is not approximate at
 the attempt's first close, which decides whether the attempt began on the target; after that the no-contact hint no
 longer depends on the estimate.
 
 An attempt runs from a close press with none running to the next open press, scene reset or new connection, or until
-the hints can no longer run (off the real server, the link lost, the task aid off, or new grasp rules).
+the hints can no longer run (off the real server, the link lost, or new grasp rules).
 
 - **Off target** (`offTarget`). At an attempt's first close, the pinch point more than half the target's size
   (`RobotProfile.targetSize`) from the target's centre across the table, and within `nearM`: it says "Off target." and
