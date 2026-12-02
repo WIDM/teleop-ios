@@ -727,11 +727,11 @@ draws, and plays what it returns as `FeedbackEvent.grasp`. It runs only on the r
 target is shown), and says nothing while the stop is latched or the server reports one. Off target and the lift's
 verdicts also keep quiet while the pinch point is only roughly estimated (`PinchSource` approximate), the condition
 that keeps the on-target cue silent. No contact yet needs a reported target and a pinch point that is not approximate at
-the attempt's first close, which decides whether the attempt began on the target; after that the estimate no longer
-matters.
+the attempt's first close, which decides whether the attempt began on the target; after that the no-contact hint no
+longer depends on the estimate.
 
 An attempt runs from a close press with none running to the next open press, scene reset or new connection, or until
-the hints can no longer run (off the real server, the task aid off, or new grasp rules).
+the hints can no longer run (off the real server, the link lost, the task aid off, or new grasp rules).
 
 - **Off target** (`offTarget`). At an attempt's first close, the pinch point more than half the target's size
   (`RobotProfile.targetSize`) from the target's centre across the table, and within `nearM`: it says "Off target." and
