@@ -47,8 +47,25 @@ final class AssistConfigTests: XCTestCase {
     func testTheMasterSwitchOffKeepsOnlyTheGraspHints() {
         let grasp = GraspHintRules(
             offTarget: true, noContact: true, liftCheck: true, nearM: 0.1, liftRiseM: 0.01, followShare: 0.75)
+        let everyAid = AssistProfile(
+            lock: lockLimits, goTo: goLimits, guide: .all, explain: ExplainAids(slowLinkLetGo: true),
+            views: ViewAim(behindTopAboveTableM: 0.09), grasp: grasp)
+        let on = Mirror(reflecting: Assist.resolve(masterOn: true, lockChoice: .pressPress, profile: everyAid)).children
+        let off = Mirror(reflecting: Assist.resolve(masterOn: false, lockChoice: .pressPress, profile: everyAid))
+            .children
+        XCTAssertEqual(on.count, Mirror(reflecting: Assist.off).children.count)
+        for (onMember, offMember) in zip(on, off) {
+            let name = onMember.label ?? "?"
+            XCTAssertFalse(Mirror(reflecting: onMember.value).children.isEmpty, "\(name) is on with the switch on")
+            let offValue = Mirror(reflecting: offMember.value).children
+            if name == "grasp" {
+                XCTAssertFalse(offValue.isEmpty, "the grasp hints stay with the switch off")
+            } else {
+                XCTAssertTrue(offValue.isEmpty, "\(name) is nil with the switch off")
+            }
+        }
         for choice in LockChoice.allCases {
-            for var profile in profiles {
+            for var profile in profiles + [everyAid] {
                 profile.grasp = grasp
                 XCTAssertEqual(
                     Assist.resolve(masterOn: false, lockChoice: choice, profile: profile), Assist(grasp: grasp),
