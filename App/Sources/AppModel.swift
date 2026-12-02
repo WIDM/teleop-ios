@@ -116,7 +116,8 @@ final class AppModel {
     /// A reset's answer came from a server that reports no episode, or a new server run said welcome; the next `state`
     /// from after it arms the on-target cue again.
     @ObservationIgnored private var onTargetRearmOwed = false
-    /// The grasp hints, made from the aids in force: nil with the aids off or no grasp numbers for this robot.
+    /// The grasp hints, made from the aids in force: nil when this robot has no usable grasp numbers. The master switch
+    /// does not reach them.
     @ObservationIgnored private var graspHints: GraspHints?
     /// What the guide showed at the newest refresh, for the grasp hints' presses and releases; nil without one.
     @ObservationIgnored private var graspLook: GraspHints.Look?
@@ -211,8 +212,9 @@ final class AppModel {
         }
     }
 
-    /// Settings → Aids, the master switch, kept across launches. On by default. Off turns every aid off: the operating
-    /// screen, its cues and its guide are then version 1.0.1's. Refused, like the mode, while anything is engaged.
+    /// Settings → Aids, the master switch, kept across launches. On by default. Off turns every aid under it off: the
+    /// operating screen, its guide and its cues are then version 1.0.1's, save the grasp hints, which stay. Refused,
+    /// like the mode, while anything is engaged.
     var assistOn: Bool {
         get { assistSetting }
         set {
