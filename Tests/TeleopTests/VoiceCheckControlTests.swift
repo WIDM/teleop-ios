@@ -23,6 +23,23 @@ private final class VoiceCheckEars: AxisSpeechRecognizing {
     func send(_ event: AxisSpeechEvent) { onEvent?(starts.last!.epoch, event) }
 }
 
+/// The link's far end: keeps every message the app sends.
+private final class VoiceCheckWire: LinkTransport {
+    var onText: ((String) -> Void)?
+    var onClose: (() -> Void)?
+    var sent: [[String: Any]] = []
+    var now: () -> Int = { 0 }
+    func open() {}
+    func close() {}
+    func send(_ text: String) {
+        sent.append(try! JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any])
+    }
+    func receive(_ type: String, _ payload: [String: Any] = [:]) {
+        let envelope: [String: Any] = ["v": 1, "type": type, "ts": now(), "seq": 0, "payload": payload]
+        onText?(String(data: try! JSONSerialization.data(withJSONObject: envelope), encoding: .utf8)!)
+    }
+}
+
 private final class VoiceCheckGate: VoiceCheckAccessing {
     var now: VoiceCheckReadiness?
     var answer: VoiceCheckReadiness
@@ -50,6 +67,8 @@ final class VoiceCheckControlTests: XCTestCase {
     private var gate: VoiceCheckGate!
     private var speech: SpySpeech!
     private var clock = 100.0
+    /// The live link's clock, in milliseconds.
+    private var linkClock = 10_000
     private var restored = 0
     private var abandoned = 0
     /// What the switch back to playback answers: nil for done, else what failed.
@@ -75,15 +94,20 @@ final class VoiceCheckControlTests: XCTestCase {
 
     private func makeModel(
         on: Bool, readiness: VoiceCheckReadiness? = .ready, answer: VoiceCheckReadiness = .ready,
-        timing: ExperimentTiming? = nil, record: SessionRecord = SessionRecord(url: nil)
+        timing: ExperimentTiming? = nil, record: SessionRecord = SessionRecord(url: nil), wire: VoiceCheckWire? = nil
     ) -> AppModel {
         ears = VoiceCheckEars()
         gate = VoiceCheckGate(now: readiness, answer: answer)
         speech = SpySpeech()
+        restored = 0
+        abandoned = 0
+        deferred = []
         let model = AppModel(
-            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech, liveLink: false,
-            voiceCheckRecognizer: ears, voiceCheckAccess: gate, voiceCheckOn: on, sessionRecord: record,
-            experimentTiming: timing)
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech, pose: { TestPose.portrait },
+            liveLink: wire != nil, makeTransport: { _ in wire ?? VoiceCheckWire() },
+            makeObserverTransport: { _ in VoiceCheckWire() }, nowMs: { [unowned self] in linkClock },
+            inputClock: { [unowned self] in Double(linkClock) / 1000 }, voiceCheckRecognizer: ears,
+            voiceCheckAccess: gate, voiceCheckOn: on, sessionRecord: record, experimentTiming: timing)
         model.voiceCheck.now = { [unowned self] in clock }
         model.voiceCheck.endRecording = { [unowned self] done in
             restored += 1
@@ -100,6 +124,30 @@ final class VoiceCheckControlTests: XCTestCase {
             recordOne(kind, details)
         }
         speech.spoken = []
+        if let wire {
+            // A live link with the arm still and inputs accepted.
+            wire.now = { [unowned self] in linkClock }
+            model.session.state.setSmoothing(0)
+            model.session.state.serverAddress = "127.0.0.1:8765"
+            model.connect()
+            wire.receive(
+                "welcome",
+                [
+                    "control_points": ["link_origin"], "telemetry_version": 1, "server_clock_id": "s",
+                    "connection_id": "c",
+                ])
+            model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
+            for _ in 0..<2 {
+                linkClock += 50
+                wire.receive(
+                    "state",
+                    [
+                        "estop": false, "ik": "ok", "gripper": "open", "gripper_deg": 90, "episode": 1,
+                        "ee_pos": [0.0, -0.2, 0.24], "tool_pos": [0.0, -0.2, 0.15],
+                    ])
+            }
+            speech.spoken = []
+        }
         return model
     }
 
@@ -622,5 +670,214 @@ final class VoiceCheckControlTests: XCTestCase {
         record.flush()
         let log = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         XCTAssertTrue(log.contains("voiceCheck=true"), log)
+    }
+
+    // MARK: Gaps the reviews found
+
+    func testAFinalTextThatDiffersFromTheLastPartialIsTimedFromThatPartial() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        ears.hear("往左")
+        clock += 0.3
+        ears.hear("往左兩公分")
+        clock += 0.7
+        ears.hear("往左2公分", final: true)
+        XCTAssertEqual(model.voiceCheck.lastTry?.heard, "往左2公分", "the final text is what counts")
+        XCTAssertEqual(model.voiceCheck.lastTry?.latencyMs, 700, "not 0: the final does not move the start")
+        XCTAssertEqual(model.voiceCheck.lastTry?.parsed, .move(.left, .centimetres(2)))
+    }
+
+    func testAFinalWithNoPartialHasNoLatency() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        clock += 1.2
+        ears.hear("夾緊", final: true)
+        XCTAssertEqual(model.voiceCheck.lastTry?.parsed, .gripper(.close))
+        XCTAssertNil(model.voiceCheck.lastTry?.latencyMs)
+        XCTAssertTrue(events.last { $0.0 == "try" }?.1["latency_ms"] is NSNull)
+    }
+
+    /// The switch back to playback answers late, after something else happened: the repeat-back is said only when
+    /// nothing did, and a new listen is never put back to playback by the old answer's turn.
+    func testADeferredAudioCompletionAfterEachInterruption() {
+        let cases: [(String, (AppModel) -> Void)] = [
+            ("switch off", { $0.voiceCheck.setOn(false, save: false) }),
+            ("STOP", { $0.send(.stop) }),
+            ("restart", { $0.voiceCheck.restart() }),
+            ("background", { $0.activeChanged(false) }),
+            ("new listen", { $0.voiceCheck.tap() }),
+        ]
+        for (what, interrupt) in cases {
+            let model = makeModel(on: true)
+            heldPlayback = []
+            let meant = model.voiceCheck.check.prompt!.meant
+            say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+            XCTAssertEqual(heldPlayback?.count, 1, what)
+            interrupt(model)
+            heldPlayback?.removeFirst()(nil)
+            XCTAssertFalse(speech.spoken.contains(VoiceCheckWords.repeatBack(meant)), "\(what): \(speech.spoken)")
+            if what == "new listen" {
+                XCTAssertTrue(model.voiceCheck.listening, "the new listen goes on")
+                XCTAssertEqual(restored, 1, "and is not put back to playback")
+            }
+            heldPlayback = nil
+        }
+        let model = makeModel(on: true)
+        heldPlayback = []
+        let meant = model.voiceCheck.check.prompt!.meant
+        say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+        heldPlayback?.removeFirst()(nil)
+        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)], "with nothing in between it is said")
+    }
+
+    /// Every way input is not idle keeps a tap from listening and ends a listen in progress, uncounted.
+    func testEachInputThatIsNotIdleBlocksAListenAndEndsOne() {
+        let conditions: [(String, (AppModel) -> Void)] = [
+            ("Fine controls open", { $0.setPrecisionPanelOpen(true) }),
+            ("a volume key held", { $0.keyEvent(.upper, down: true) }),
+            (
+                "a pad button held",
+                {
+                    $0.setPrecisionPanelOpen(true)
+                    $0.buttonDown(.forward)
+                }
+            ),
+            (
+                "the arm moving",
+                {
+                    $0.session.state.armMoving = true
+                    $0.inputsChanged()
+                }
+            ),
+            (
+                "the wrist moving",
+                {
+                    $0.session.state.wristMoving = true
+                    $0.inputsChanged()
+                }
+            ),
+            (
+                "the jaws moving",
+                {
+                    $0.session.state.gripperMoving = .closed
+                    $0.inputsChanged()
+                }
+            ),
+        ]
+        // The fine panel and the volume keys belong to the phone modes; the mode is a saved setting, put back after.
+        let savedMode = UserDefaults.standard.object(forKey: AppModel.controlModeKey)
+        defer { UserDefaults.standard.set(savedMode, forKey: AppModel.controlModeKey) }
+        for (what, hold) in conditions {
+            let blocked = makeModel(on: true, wire: VoiceCheckWire())
+            blocked.controlMode = .screenTurns
+            hold(blocked)
+            XCTAssertTrue(
+                blocked.operating.precisionPanelOpen || blocked.controller.arbiter.isHoldingAnInput
+                    || blocked.session.state.armMoving || blocked.session.state.wristMoving
+                    || blocked.session.state.gripperMoving != nil,
+                "\(what): the input is not idle")
+            blocked.voiceCheck.tap()
+            XCTAssertTrue(ears.starts.isEmpty, "\(what): no listen starts")
+            XCTAssertEqual(blocked.voiceCheck.notice, .notNow, what)
+
+            let ended = makeModel(on: true, wire: VoiceCheckWire())
+            ended.controlMode = .screenTurns
+            ended.voiceCheck.tap()
+            XCTAssertTrue(ended.voiceCheck.listening, what)
+            hold(ended)
+            XCTAssertFalse(ended.voiceCheck.listening, "\(what): the listen ends")
+            XCTAssertNil(ears.listening, what)
+            XCTAssertTrue(ended.voiceCheck.check.tries.isEmpty, "\(what): uncounted")
+            XCTAssertEqual(ended.voiceCheck.notice, .stopped, what)
+        }
+    }
+
+    /// Over a whole check on a live link, the app sends the server nothing that moves anything: every message that
+    /// goes out is telemetry.
+    func testTheLinkCarriesNoMotionCommandDuringAWholeCheck() {
+        let wire = VoiceCheckWire()
+        let model = makeModel(on: true, wire: wire)
+        let before = wire.sent.count
+        var tries = 0
+        while let prompt = model.voiceCheck.check.prompt {
+            say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase)
+            tries += 1
+            XCTAssertLessThanOrEqual(tries, 84)
+        }
+        XCTAssertEqual(model.voiceCheck.check.tries.count, 84, "the whole check ran")
+        let during = wire.sent.dropFirst(before)
+        let types = Set(during.compactMap { $0["type"] as? String })
+        XCTAssertTrue(types.isSubset(of: ["telemetry"]), "only telemetry goes out: \(types)")
+        let kinds = during.compactMap { ($0["payload"] as? [String: Any])?["kind"] as? String }
+        XCTAssertEqual(kinds.filter { $0 == "voice_check_try" }.count, 84, "each try as telemetry: \(Set(kinds))")
+        XCTAssertFalse(model.session.state.armMoving)
+    }
+
+    func testANotUnderstoodTryAndTheSummaryNumbersInTheRecordAndTelemetry() {
+        var sent: [[String: Any]] = []
+        let timing = ExperimentTiming()
+        let model = makeModel(on: true, timing: timing)
+        timing.send = { type, payload in if type == "telemetry" { sent.append(payload) } }
+        timing.receive(
+            type: "welcome", payload: ["telemetry_version": 1, "server_clock_id": "s", "connection_id": "c"],
+            localMonotonicNs: 1)
+        let first = model.voiceCheck.check.prompt!.meant
+        say(model, [], final: VoiceCommand.canonical.first { $0 != first }!.canonicalPhrase)
+        model.voiceCheck.redoLast()
+        while let prompt = model.voiceCheck.check.prompt {
+            switch (prompt.round, prompt.index) {
+            case (.read, 0):
+                model.voiceCheck.tap()
+                ears.send(.ended)
+            case (.read, 1):
+                say(model, [], final: "網上一點")
+            case (.ownWords, 0):
+                say(model, ["再半"], final: "再半公分", latency: 0.5)
+            default:
+                say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase, latency: 0.4)
+            }
+        }
+        let tries = sent.filter { $0["kind"] as? String == "voice_check_try" }
+            .compactMap { $0["details"] as? [String: Any] }
+        XCTAssertEqual(tries.count, 85, "every try, the redone one too")
+        let missed = tries.first { $0["heard"] as? String == "網上一點" }
+        XCTAssertEqual(missed?["outcome"] as? String, "not_understood")
+        XCTAssertEqual(missed?["parsed"] as? String, "none")
+        XCTAssertTrue(missed?["latency_ms"] is NSNull, "no partial before the final: null")
+        XCTAssertEqual(missed?["reached_limit"] as? Bool, false)
+        let silent = tries.first { $0["outcome"] as? String == "nothing_heard" }
+        XCTAssertTrue(silent?["latency_ms"] is NSNull)
+        let summary = events.last { $0.0 == "summary" }?.1 ?? [:]
+        let numbers: [String: Int] = [
+            "read_right": 61, "read_wrong_command": 0, "read_not_understood": 1, "read_nothing_heard": 1,
+            "own_right": 20, "own_wrong_command": 0, "own_not_understood": 1, "own_nothing_heard": 0,
+            "median_latency_ms": 400, "worst_latency_ms": 400, "reached_limit": 0, "end_wait_ms": 500,
+            "redone_wrong_command": 1,
+        ]
+        for (key, value) in numbers { XCTAssertEqual(summary[key] as? Int, value, key) }
+        XCTAssertEqual(summary["own_missed_heard"] as? [String], ["再半公分"])
+        XCTAssertEqual(summary["gate_passed"] as? Bool, true)
+    }
+
+    func testTheStoredSwitchSurvivesARelaunch() {
+        let key = VoiceCheckModel.key
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        let first = AppModel(
+            start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
+            voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+        XCTAssertFalse(first.voiceCheckOn)
+        first.voiceCheckOn = true
+        let relaunched = AppModel(
+            start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
+            voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+        XCTAssertTrue(relaunched.voiceCheckOn, "kept across launches")
+        XCTAssertTrue(relaunched.voiceCheck.showsMic)
+        relaunched.voiceCheckOn = false
+        let again = AppModel(
+            start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
+            voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+        XCTAssertFalse(again.voiceCheckOn)
     }
 }
