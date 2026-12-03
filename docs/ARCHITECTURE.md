@@ -506,7 +506,9 @@ panel closed, nothing moving). A volume key, any input that is not idle, a cue, 
 second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
 0.5 s after a partial that is one), at the recogniser's final result, or after `listenLimit`, 6 s. The recogniser
 reports which (`AxisSpeechEvent.ended(AxisSpeechEnd)`: `finalResult`, `phraseEnd`, `limit`, `noSpeech`, `cancelled`)
-right after the final result, if one came; the voice check counts the try then. For the voice check's vocabulary,
+right after the final result, if one came; the voice check counts the try then. For the voice check's vocabulary it
+also reports `reachedLimit` when the audio was ended at the limit, kept apart from how the recognition then ends: such
+a listen counts as having reached the limit even if it ends in no speech or a failure. For the voice check's vocabulary,
 `AxisSpeechRecognizer.completion(for:vocabulary:)` maps only "no speech detected" (kAFAssistantErrorDomain 1110) to
 `noSpeech`, a system cancel (kLSRErrorDomain 301, kAFAssistantErrorDomain 216) to `cancelled`, and every other error
 (203, a failed recognition, included) to a failure; the hidden axis control keeps its own mapping.

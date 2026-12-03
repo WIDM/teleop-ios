@@ -67,8 +67,8 @@ What a maintainer needs to know:
   or a tap. With the switch off nothing about the audio session differs from 1.6.0. Any cue cuts off a repeat-back.
   The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
 - How a listen ended comes from the recogniser (`AxisSpeechEvent.ended(AxisSpeechEnd)`): its final result, the end of
-  a phrase, the 6 s limit, no speech, or a cancel by the system. A listen the recogniser ended at the limit is counted,
-  not timed. Only "no speech detected" (error 1110) counts as nothing heard; error 203, a failed recognition, and
+  a phrase, the 6 s limit, no speech, or a cancel by the system. A listen whose audio ran to the limit is counted as
+  reaching it, and not timed, whatever the recogniser says afterwards (final result, no speech or a failure). Only "no speech detected" (error 1110) counts as nothing heard; error 203, a failed recognition, and
   any other failure, a system cancel included, are tries counted as listening failed, a round 1 miss for the gate. The
   hidden axis control keeps its own error rule.
 - Latency runs from the last change of the partial text before the final result to the final result; null with no

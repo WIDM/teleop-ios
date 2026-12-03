@@ -24,6 +24,9 @@ enum AxisSpeechEnd: String {
 
 enum AxisSpeechEvent {
     case listening
+    /// The voice check's vocabulary only: the audio ran to the limit and was ended there. How the recognition ended
+    /// follows (`ended` or `failed`); the listen counts as having reached the limit whatever that is.
+    case reachedLimit
     case transcript(String, final: Bool, capturedAt: TimeInterval)
     /// After the final result, if one came, and once a listen is over for any reason but a failure.
     case ended(AxisSpeechEnd)
@@ -205,6 +208,7 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
                 self.audioEndedBy = reason
                 self.endCapture()
                 self.request?.endAudio()
+                if reason == .limit, self.vocabulary == .voiceCommands { self.onEvent?(epoch, .reachedLimit) }
             }
             self.ending = ending
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadlines.endAudioAt - now), execute: ending)

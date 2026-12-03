@@ -568,6 +568,38 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertNil(model.voiceCheck.check.summary.medianLatencyMs)
     }
 
+    /// Reaching the 6 s limit is kept apart from how the recognition ended: a listen whose audio ran to the limit counts
+    /// as reached-limit when the recogniser then says no speech (1110), and when it then fails.
+    func testAListenThatRanToTheLimitCountsAsReachedLimitHoweverRecognitionEnds() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        ears.hear("往")
+        ears.send(.reachedLimit)
+        XCTAssertTrue(model.voiceCheck.listening, "the limit ends the audio; the recogniser has not answered yet")
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+        ears.send(.ended(.noSpeech))
+        let silent = model.voiceCheck.lastTry
+        XCTAssertEqual(silent?.outcome, .nothingHeard)
+        XCTAssertEqual(silent?.reachedLimit, true, "ran to the limit, then no speech")
+        XCTAssertEqual(events.last { $0.0 == "try" }?.1["reached_limit"] as? Bool, true)
+        XCTAssertEqual(events.last { $0.0 == "try" }?.1["ended_by"] as? String, "no_speech")
+
+        model.voiceCheck.tap()
+        ears.hear("往前")
+        ears.send(.reachedLimit)
+        ears.send(.failed(.unavailable))
+        let failed = model.voiceCheck.lastTry
+        XCTAssertEqual(failed?.outcome, .listeningFailed)
+        XCTAssertEqual(failed?.reachedLimit, true, "ran to the limit, then failed")
+        XCTAssertEqual(events.last { $0.0 == "try" }?.1["reached_limit"] as? Bool, true)
+        XCTAssertEqual(events.last { $0.0 == "try" }?.1["ended_by"] as? String, "failure")
+
+        model.voiceCheck.tap()
+        ears.hear("往後", final: true, endedBy: .phraseEnd)
+        XCTAssertEqual(model.voiceCheck.lastTry?.reachedLimit, false, "the next listen starts afresh")
+        XCTAssertEqual(model.voiceCheck.check.summary.reachedLimit, 2)
+    }
+
     /// A final that arrives after 6 s from the tap, but at the end of a phrase, is timed: 800 ms here.
     func testALateFinalAtTheEndOfAPhraseIsTimed() {
         let model = makeModel(on: true)

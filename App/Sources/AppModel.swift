@@ -693,6 +693,9 @@ final class AppModel {
         switch event {
         case .listening:
             voiceRecord("capture_started", ["epoch": epoch])
+        case .reachedLimit:
+            // Sent for the voice check's vocabulary only.
+            break
         case .transcript(let text, let final, let captured):
             let now = controller.now()
             let inputIdle = voiceInputIdle

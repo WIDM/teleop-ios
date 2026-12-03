@@ -71,6 +71,8 @@ final class VoiceCheckModel {
     @ObservationIgnored private var changedAt: TimeInterval?
     /// The final result and its latency, kept until the recogniser says how the listen ended.
     @ObservationIgnored private var final: (text: String, latencyMs: Int?)?
+    /// The listen's audio ran to the limit; kept apart from how the recognition then ended.
+    @ObservationIgnored private var reachedLimit = false
     /// A later look at the cue audio is already waiting.
     @ObservationIgnored private var lookingAgain = false
 
@@ -228,6 +230,7 @@ final class VoiceCheckModel {
         heard = nil
         changedAt = nil
         final = nil
+        reachedLimit = false
         notice = nil
         listening = true
         record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
@@ -289,6 +292,8 @@ final class VoiceCheckModel {
         switch event {
         case .listening:
             break
+        case .reachedLimit:
+            reachedLimit = true
         case .transcript(let text, let final, _):
             let at = now()
             if final {
@@ -359,14 +364,15 @@ final class VoiceCheckModel {
         ]
     }
 
-    /// Counts the listen that ended: how it ended comes from the recogniser (`reason`, nil for a failure); one that
-    /// ended at the limit is counted and not timed, and a failure counts as listening failed.
+    /// Counts the listen that ended: how it ended comes from the recogniser (`reason`, nil for a failure); a failure
+    /// counts as listening failed. A listen whose audio ran to the limit is counted as having reached it, and not
+    /// timed, whatever the recogniser said afterwards (final result, no speech, failure).
     private func finish(heard text: String, latencyMs: Int?, reason: AxisSpeechEnd?, failure: String? = nil) {
         listening = false
         recognizer.stop()
         guard
             let one = check.record(
-                heard: text, latencyMs: latencyMs, reachedLimit: reason == .limit, failure: failure)
+                heard: text, latencyMs: latencyMs, reachedLimit: reachedLimit || reason == .limit, failure: failure)
         else { return }
         lastTry = one
         notice = nil
