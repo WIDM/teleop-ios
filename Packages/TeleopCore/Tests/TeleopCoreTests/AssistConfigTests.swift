@@ -3,8 +3,8 @@ import XCTest
 
 /// "Off equals 1.0.1", checked without listing features by hand: `Assist.off` has every stored member nil, so a new aid
 /// can only be added as a member whose off value is nil; and the master switch off resolves to `.off` whatever else is
-/// chosen. With the switch on, each aid comes from the robot's share, lock only with the operator's choice, and numbers
-/// the rules could not end a move with are refused here.
+/// chosen, the grasp hints aside. With the switch on, each aid comes from the robot's share, lock only with the
+/// operator's choice, and numbers the rules could not end a move with are refused here.
 final class AssistConfigTests: XCTestCase {
     private let lockLimits = LockLimits(timeLimitS: 30)
     private let goLimits = GoToLimits(
@@ -38,6 +38,40 @@ final class AssistConfigTests: XCTestCase {
             for profile in profiles {
                 XCTAssertEqual(
                     Assist.resolve(masterOn: false, lockChoice: choice, profile: profile), .off,
+                    "\(choice) with \(profile)")
+            }
+        }
+    }
+
+    /// The grasp hints only speak, and what they say is true with the switch off too: they alone stay.
+    func testTheMasterSwitchOffKeepsOnlyTheGraspHints() {
+        let grasp = GraspHintRules(
+            offTarget: true, noContact: true, liftCheck: true, nearM: 0.1, liftRiseM: 0.01, followShare: 0.75)
+        let everyAid = AssistProfile(
+            lock: lockLimits, goTo: goLimits, guide: .all, explain: ExplainAids(slowLinkLetGo: true),
+            views: ViewAim(behindTopAboveTableM: 0.09), grasp: grasp)
+        let on = Mirror(reflecting: Assist.resolve(masterOn: true, lockChoice: .pressPress, profile: everyAid)).children
+        let off = Mirror(reflecting: Assist.resolve(masterOn: false, lockChoice: .pressPress, profile: everyAid))
+            .children
+        XCTAssertEqual(on.count, Mirror(reflecting: Assist.off).children.count)
+        for (onMember, offMember) in zip(on, off) {
+            let name = onMember.label ?? "?"
+            XCTAssertFalse(Mirror(reflecting: onMember.value).children.isEmpty, "\(name) is on with the switch on")
+            let offValue = Mirror(reflecting: offMember.value).children
+            if name == "grasp" {
+                XCTAssertFalse(offValue.isEmpty, "the grasp hints stay with the switch off")
+            } else {
+                XCTAssertTrue(offValue.isEmpty, "\(name) is nil with the switch off")
+            }
+        }
+        for choice in LockChoice.allCases {
+            for var profile in profiles + [everyAid] {
+                profile.grasp = grasp
+                XCTAssertEqual(
+                    Assist.resolve(masterOn: false, lockChoice: choice, profile: profile), Assist(grasp: grasp),
+                    "\(choice) with \(profile)")
+                XCTAssertEqual(
+                    Assist.resolve(masterOn: true, lockChoice: choice, profile: profile).grasp, grasp,
                     "\(choice) with \(profile)")
             }
         }

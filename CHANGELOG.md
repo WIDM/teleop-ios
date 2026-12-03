@@ -9,6 +9,30 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+## 1.6.0 (2026-12-03)
+
+An operator who watches the simulator rather than the phone is told the truth about a grasp, whatever the aids'
+switch and the task aid say.
+
+What a person using the app notices:
+
+- **The grasp hints no longer depend on the aids' switch or on the task aid.** "Off target.", "No grip reported yet.",
+  "Held.", "Not lifted." and "Dropped." are said, and the off-target words written in the phone modes, with the aids
+  off or the task aid off too. Lock, tap-to-go, the guide's additions and the slow-link cue still go off with the
+  switch, and the on-target vibration still needs the task aid.
+- **"Held." comes with the two strong pulses of contact.** A lift that took the object along is felt the way contact
+  is, also when the server reported no contact.
+- **A close after contact no longer claims a hold.** A second close while the jaws touch something is still refused
+  where the robot's profile says it loosens the grip, but the phone now says "Already touching. Lift to check." instead of
+  "Already gripping.": the server's contact report can come at a light touch, with the object not held.
+
+What a maintainer needs to know:
+
+- `Assist.resolve` gives the grasp rules with the master switch off too; everything else it resolves is still nil
+  then. `LiveLinkController.anyAidOn`, which decides where an arm hold's start point is taken, still needs the switch.
+  `OffEqualsVersion101Tests` passes the input rules the aids as the switch off leaves them, grasp hints included.
+- The key `say.already_gripping` keeps its name with the new words.
+
 ## 1.5.0 (2026-12-02)
 
 The phone now says when a grasp went wrong, so the operator does not have to look closely to find out.

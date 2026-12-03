@@ -95,12 +95,12 @@ cannot tell which way forward points in the room (`docs/PROFILE.md`, "Before the
 `python3 scripts/check-profile-doc.py` fails when the file printed in the guide is not a bundled profile file (the scripts'
 unit tests run it, so CI does too).
 
-At 1.5.0 the core package has 1121 test methods, the app tests 735 and the UI tests 102. The Default plan skips the 12
-live ones by name (`OperatorLiveTests` has 4, `ServerMotionTests` 8), so it runs 723 app tests and the 102 UI tests.
+At 1.6.0 the core package has 1123 test methods, the app tests 737 and the UI tests 102. The Default plan skips the 12
+live ones by name (`OperatorLiveTests` has 4, `ServerMotionTests` 8), so it runs 725 app tests and the 102 UI tests.
 The counts are the `func test...` methods in `Packages/TeleopCore/Tests`, `Tests/TeleopTests` and
-`Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 824 (723 app and 102 UI
-tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 723 and `swift test`
-1134 (more than the 1121 methods, because test classes that other test classes inherit run again in each).
+`Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 826 (725 app and 102 UI
+tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 725 and `swift test`
+1136 (more than the 1123 methods, because test classes that other test classes inherit run again in each).
 
 Two more checks sit beside the tests:
 
@@ -173,14 +173,16 @@ The socket host needs Network.framework, so its tests run only on a Mac.
 index and replays the same way every time. `HomeSwipeTests` replays, sample by sample, the swipes home and the
 taps on the STOP band that a person's phone logged.
 
-The hands-free aids are held to version 1.0.1 when they are off, without a list of features written by hand:
+The hands-free aids under the master switch are held to version 1.0.1 when it is off, without a list of features
+written by hand (the grasp hints are not under it):
 
 - `AssistConfigTests` checks by reflection that `Assist.off` has every member nil.
-- `OffEqualsVersion101Tests` feeds the property test's 12,000 cases both to today's input rules with `Assist.off`
-  and to `InputArbiter101`, a frozen copy of version 1.0.1's input rules in the test target, and wants the same
-  commands and the same state of every input at every step. `FeedbackMonitorLowestTests` compares today's
-  `FeedbackMonitor` with the lowest rule off against `FeedbackMonitor101`, a frozen copy of version 1.0.1's. Each
-  frozen copy says at its top how it was made, and is never edited to make a test pass.
+- `OffEqualsVersion101Tests` feeds the property test's 12,000 cases both to today's input rules with the master
+  switch off (the grasp hints alone, as the app passes them) and to `InputArbiter101`, a frozen copy of version
+  1.0.1's input rules in the test target, and wants the same commands and the same state of every input at every
+  step. `FeedbackMonitorLowestTests` compares today's `FeedbackMonitor` with the lowest rule off against
+  `FeedbackMonitor101`, a frozen copy of version 1.0.1's. Each frozen copy says at its top how it was made, and is
+  never edited to make a test pass.
 - `AssistPropertyTests` generates 12,000 cases with the aids (one in five with `.off`), checks the promises of lock
   and tap-to-go after every step, and compares each case with an `.off` twin up to the first new gesture.
 - The AssistOff plan (below) runs the app's unit tests again with the master switch off.
@@ -203,7 +205,7 @@ iPhone simulator is set to and whatever language the app last saved there. Each 
 with `-appLanguage en`, and a UI test names the app's language at every launch: one that needs Traditional Chinese
 asks for it (`-appLanguage zh-Hant`, below).
 
-On a recent Mac the test phase of the Default plan takes about 55 minutes (723 app unit tests and 102 UI tests) and
+On a recent Mac the test phase of the Default plan takes about 55 minutes (725 app unit tests and 102 UI tests) and
 the AssistOff plan about 11 minutes, each plus its build.
 Two things make a run fail for reasons that have nothing to do with the code:
 

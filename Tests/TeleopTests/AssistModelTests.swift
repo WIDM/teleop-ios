@@ -167,13 +167,17 @@ final class AssistModelTests: XCTestCase {
         XCTAssertEqual(model.controller.arbiter.assist, model.assist)
         model.lockChoice = .holdThenSlide
         XCTAssertEqual(model.controller.arbiter.assist.lock?.variant, .holdThenSlide)
+        // The master switch off leaves the grasp hints alone.
+        let switchedOff = Assist(grasp: model.profile.assist.grasp)
+        XCTAssertNotNil(switchedOff.grasp)
         model.assistOn = false
-        XCTAssertEqual(model.assist, .off)
-        XCTAssertEqual(model.controller.arbiter.assist, .off)
+        XCTAssertEqual(model.assist, switchedOff)
+        XCTAssertEqual(model.controller.arbiter.assist, switchedOff)
         model.assistOn = true
         XCTAssertEqual(model.controller.arbiter.assist, model.assist)
-        XCTAssertNotEqual(model.assist, .off)
-        XCTAssertEqual(AppModel(start: .p4, liveLink: false, assistOn: false).controller.arbiter.assist, .off)
+        XCTAssertNotEqual(model.assist, switchedOff)
+        XCTAssertEqual(
+            AppModel(start: .p4, liveLink: false, assistOn: false).controller.arbiter.assist, switchedOff)
     }
 
     /// Comparing rounds with and without the aids needs to know when each was on.

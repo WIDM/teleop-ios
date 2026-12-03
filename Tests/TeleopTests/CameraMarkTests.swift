@@ -325,7 +325,7 @@ final class CameraMarkTests: XCTestCase {
 
     func testTheMarkClearsWithTheSwitchOffToo() {
         bringUp(assistOn: false)
-        XCTAssertEqual(model.assist, .off)
+        XCTAssertEqual(model.assist, Assist(grasp: model.profile.assist.grasp), "every aid but the grasp hints is off")
         clock += 100
         model.controller.cameraInterrupted(true)
         clock += 3000

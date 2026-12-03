@@ -296,9 +296,10 @@ public enum CueTable {
 
         // The grasp hints are spoken and queued while they still hold: each says what to do next, and the eyes stay on
         // the arm. A newer hint, a stop, a lost link, a reset or an open drops one still waiting
-        // (`CueScheduler.dropGraspHints`). Not lifted also plays NO, the same as an input that did nothing.
+        // (`CueScheduler.dropGraspHints`). Not lifted also plays NO, the same as an input that did nothing. Held plays
+        // GRIP, the two strong pulses of contact: the server's contact report misses some real grips.
         CueRow(.grasp(.noContactYet), say: [.graspNoContact], .p2),
-        CueRow(.grasp(.held), say: [.graspHeld], .p2),
+        CueRow(.grasp(.held), .grip, say: [.graspHeld], .p2),
         CueRow(.grasp(.notLifted), .no, say: [.graspNotLifted], .p2),
         CueRow(.grasp(.dropped), say: [.graspDropped], .p2),
 

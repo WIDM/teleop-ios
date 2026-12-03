@@ -1,7 +1,7 @@
-/// What the hands-free aids may do now: lock (a follow nobody holds), tap-to-go, the guide's additions, and what the
-/// phone explains. The one configuration value every seam reads. Its `.off` is version 1.0.1 for every seam: every
-/// member is nil, and every seam's nil path is its 1.0.1 path. A test holds `.off` to "every stored member is nil" by
-/// reflection, so a new aid can only be added here as an optional member that is nil when off.
+/// What the hands-free aids may do now: lock (a follow nobody holds), tap-to-go, the guide's additions, what the phone
+/// explains, and the grasp hints. The one configuration value every seam reads. Its `.off` is version 1.0.1 for every
+/// seam: every member is nil, and every seam's nil path is its 1.0.1 path. A test holds `.off` to "every stored member
+/// is nil" by reflection, so a new aid can only be added here as an optional member that is nil when off.
 public struct Assist: Equatable, Sendable {
     /// Lock. Nil: releasing the upper key stops the arm, and a thumb that lands during its hold is judged as in 1.0.1.
     public var lock: LockRule?
@@ -13,7 +13,8 @@ public struct Assist: Equatable, Sendable {
     /// the screen only, as in 1.0.1.
     public var explain: ExplainAids?
     public var views: ViewAim?
-    /// The grasp hints. Nil: a close, a release and a lift say nothing new, as in 1.4.0.
+    /// The grasp hints. Nil: a close, a release and a lift say nothing new, as in 1.4.0. Not under the master switch:
+    /// they only speak, and what they tell is true whatever else is on.
     public var grasp: GraspHintRules?
 
     public init(
@@ -31,16 +32,18 @@ public struct Assist: Equatable, Sendable {
     /// Version 1.0.1.
     public static let off = Assist()
 
-    /// The only way the app builds one. The master switch off gives `.off` whatever else is passed. With it on, each
-    /// aid comes from the robot's share, lock only when the operator also chose a variant. A member whose numbers are
-    /// unusable (not finite, or below their bound: above zero for most, not negative for the correction reach, the
-    /// allowance, the start grace and the number of corrections) is left out here, so the rules trust what they get.
+    /// The only way the app builds one. The master switch off gives `.off` whatever else is passed, except the grasp
+    /// hints, which come from the robot's share either way. With it on, each aid comes from the robot's share, lock only
+    /// when the operator also chose a variant. A member whose numbers are unusable (not finite, or below their bound:
+    /// above zero for most, not negative for the correction reach, the allowance, the start grace and the number of
+    /// corrections) is left out here, so the rules trust what they get.
     /// Whether the travel height lies inside the box is judged per tap, where the box is known.
     ///
     /// There is no mode parameter: in buttons mode no key reaches the input rules and no guide is drawn, so nothing can
     /// latch or be tapped there.
     public static func resolve(masterOn: Bool, lockChoice: LockChoice, profile: AssistProfile) -> Assist {
-        guard masterOn else { return .off }
+        let grasp = profile.grasp.flatMap { $0.isUsable ? $0 : nil }
+        guard masterOn else { return Assist(grasp: grasp) }
         let lock = profile.lock.flatMap { limits -> LockRule? in
             guard limits.isUsable, let variant = lockChoice.variant else { return nil }
             return LockRule(variant: variant, timeLimitS: limits.timeLimitS)
@@ -49,7 +52,6 @@ public struct Assist: Equatable, Sendable {
         let views = goTo.flatMap { limits in
             profile.views.flatMap { $0.isUsable(travelHeightM: limits.travelHeightM) ? $0 : nil }
         }
-        let grasp = profile.grasp.flatMap { $0.isUsable ? $0 : nil }
         return Assist(
             lock: lock, goTo: goTo, guide: profile.guide, explain: profile.explain, views: views, grasp: grasp)
     }

@@ -28,6 +28,13 @@ final class SpeechTextTests: XCTestCase {
         XCTAssertEqual(SpeechText.string(CueTable.phrases(for: .takeSaved(count: 13)), language: .en), "Saved. 13.")
     }
 
+    /// A close refused after contact says the jaws touch, not that they hold, in both languages.
+    func testACloseAfterContactSaysTheJawsTouch() {
+        let phrases = CueTable.phrases(for: .limit(.alreadyGripping))
+        XCTAssertEqual(SpeechText.string(phrases, language: .en), "Already touching. Lift to check.")
+        XCTAssertEqual(SpeechText.string(phrases, language: .zhHant), "已經碰到了。抬起來確認。")
+    }
+
     func testTheVoiceFollowsTheAppsLanguage() {
         XCTAssertEqual(SpeechText.voiceLanguage(.en), "en-US")
         XCTAssertEqual(SpeechText.voiceLanguage(.zhHant), "zh-TW")

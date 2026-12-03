@@ -132,8 +132,23 @@ final class AppModelTests: XCTestCase {
         let model = AppModel(start: .p4, haptics: spy, speech: speech, liveLink: false)
         model.raise(.limit(.alreadyGripping))
         XCTAssertEqual(spy.felt, [.play(.end)])
-        XCTAssertEqual(speech.spoken, ["Already gripping."])
+        XCTAssertEqual(speech.spoken, ["Already touching. Lift to check."])
         XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping))
+    }
+
+    /// The grasp hints stay with the aids switch off, but the link takes a hold's start point as in 1.0.1 then: only the
+    /// switch decides that.
+    func testTheAidsSwitchAloneDecidesHowTheLinkTakesAHoldsStart() {
+        defer { UserDefaults.standard.removeObject(forKey: AppModel.assistKey) }
+        let model = AppModel(
+            start: .p4, haptics: SpyHaptics(), liveLink: false, profile: TestProfiles.so101, assistOn: false)
+        XCTAssertNotNil(model.assist.grasp, "the grasp hints run with the switch off")
+        XCTAssertFalse(model.link.anyAidOn, "off at launch")
+        model.assistOn = true
+        XCTAssertTrue(model.link.anyAidOn, "switched on")
+        model.assistOn = false
+        XCTAssertNotNil(model.assist.grasp)
+        XCTAssertFalse(model.link.anyAidOn, "switched off")
     }
 
     /// Practice runs the reset itself when the top band is held: from the stop state it releases the stop and resets

@@ -1,7 +1,7 @@
 # Status
 
-What the app does at version 1.5.0, what is known not to work, and what version 1 leaves out. How each part works is in
-`docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
+What the app does at version 1.6.0 (39), what is known not to work, and what version 1 leaves out. How each part works
+is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 
 ## Works, and the default tests cover it
 
@@ -87,13 +87,14 @@ What the app does at version 1.5.0, what is known not to work, and what version 
     the guide; an arm that cannot go lower says "Can't go lower." and the guide marks the lowest height; a shadow
     under the jaws; Forward and Up arrows on the two views.
   - A hold the operator keeps down that a slow link stops lets go with a double long buzz and says "Slow link.".
-  - The grasp hints, on the real server with the task aid on: the first close of an attempt with the jaws beside
-    the object says "Off target." and which way to go in whole centimetres, and shows the same words under the state
-    for 4 s in the phone modes; a close on the object that ends with neither contact nor empty jaws says to hold until
-    the two strong pulses, once per attempt; the first time the jaws are 1 cm above where a close was let go, "Held."
-    when the object rose three quarters of that or more, else NO and "Not lifted."; and after "Held.", "Dropped." when
-    the object leaves the closed jaws. Nothing is said during a stop; off target and the lift's verdicts also keep
-    quiet while the jaws' position is a rough estimate.
+  - The grasp hints, on the real server, with the aids' switch and the task aid on or off (they are the one aid the
+    switch does not reach): the first close of an attempt with the jaws beside the object says "Off target." and which
+    way to go in whole centimetres, and shows the same words under the state for 4 s in the phone modes; a close on the
+    object that ends with neither contact nor empty jaws says to hold until the two strong pulses, once per attempt; the
+    first time the jaws are 1 cm above where a close was let go, "Held." with the two strong pulses of contact when the
+    object rose three quarters of that or more, else NO and "Not lifted."; and after "Held.", "Dropped." when the object
+    leaves the closed jaws. Nothing is said during a stop; off target and the lift's verdicts also keep quiet while the
+    jaws' position is a rough estimate.
     The scripted runs check that a clean pick and place is told "Held." once and nothing else, in all three modes and
     on bench arm B, and that a close 4 cm behind the cube is told "4 cm forward.", its lift "Not lifted.", and the grasp
     after it "Held.".

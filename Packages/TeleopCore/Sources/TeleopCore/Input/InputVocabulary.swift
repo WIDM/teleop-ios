@@ -191,7 +191,7 @@ public enum InputCue: Equatable, Sendable {
     case refused(InputRefusal)
     /// END: a wrist clamp or window was reached (I-8.3).
     case limit
-    /// END and "Already gripping." (A-2g, B-3c).
+    /// END and "Already touching. Lift to check." (A-2g, B-3c).
     case alreadyGripping
     /// A move nobody holds latched, arrived or ended: the feedback layer plays `FeedbackEvent.drive(_)`.
     case drive(DriveCue)

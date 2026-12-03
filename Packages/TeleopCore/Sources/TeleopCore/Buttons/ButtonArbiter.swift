@@ -40,7 +40,7 @@ public enum ButtonCommand: Equatable, Sendable {
 public enum ButtonCue: Equatable, Sendable {
     /// NO, with no speech: a press while another button is down. That press stays dead until it is released.
     case deadInput
-    /// END + "Already gripping." (`say.already_gripping`): Close while gripping. Nothing is sent (A-2g).
+    /// END + "Already touching. Lift to check." (`say.already_gripping`): Close while gripping. Nothing is sent (A-2g).
     case alreadyGripping
     /// NO + "Let go first." (`say.let_go_first`): the Fine / Coarse switch while a button is down.
     case speedRefused
