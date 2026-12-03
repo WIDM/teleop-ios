@@ -27,6 +27,31 @@ private final class VoiceCheckEars: AxisSpeechRecognizing {
     func send(_ event: AxisSpeechEvent) { onEvent?(starts.last!.epoch, event) }
 }
 
+/// A speech synthesiser that takes each utterance and starts none until the test says: the stage between handing a
+/// sentence over and its start.
+private final class QueuedSpeech: SpeechPlaying {
+    var onStarted: ((Int) -> Void)?
+    var onFinished: ((Int) -> Void)?
+    /// Handed over and not started, oldest first, with their text.
+    var waiting: [(id: Int, text: String)] = []
+    var started: [Int] = []
+    var stopped: [Int] = []
+    func speak(_ text: String, language: String, interrupt: Bool, id: Int) { waiting.append((id, text)) }
+    func stop(id: Int) {
+        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+        waiting.remove(at: index)
+        stopped.append(id)
+        onFinished?(id)
+    }
+    /// Starts the oldest utterance waiting, if any.
+    func startNext() {
+        guard !waiting.isEmpty else { return }
+        let id = waiting.removeFirst().id
+        started.append(id)
+        onStarted?(id)
+    }
+}
+
 /// The link's far end: keeps every message the app sends.
 private final class VoiceCheckWire: LinkTransport {
     var onText: ((String) -> Void)?
@@ -87,6 +112,7 @@ final class VoiceCheckControlTests: XCTestCase {
     private var ears: VoiceCheckEars!
     private var gate: VoiceCheckGate!
     private var speech: SpySpeech!
+    private var queued: QueuedSpeech!
     private var clock = 100.0
     /// The live link's clock, in milliseconds.
     private var linkClock = 10_000
@@ -111,16 +137,18 @@ final class VoiceCheckControlTests: XCTestCase {
     private func makeModel(
         on: Bool, readiness: VoiceCheckReadiness? = .ready, answer: VoiceCheckReadiness = .ready,
         timing: ExperimentTiming? = nil, record: SessionRecord = SessionRecord(url: nil), wire: VoiceCheckWire? = nil,
-        holdCategory: Bool = false
+        holdCategory: Bool = false, queueSpeech: Bool = false
     ) -> AppModel {
         ears = VoiceCheckEars()
         gate = VoiceCheckGate(now: readiness, answer: answer)
         speech = SpySpeech()
+        queued = QueuedSpeech()
         category = VoiceCheckCategory()
         if holdCategory { category.held = [] }
         deferred = []
         let model = AppModel(
-            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech, pose: { TestPose.portrait },
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: queueSpeech ? queued : speech,
+            pose: { TestPose.portrait },
             liveLink: wire != nil, makeTransport: { _ in wire ?? VoiceCheckWire() },
             makeObserverTransport: { _ in VoiceCheckWire() }, nowMs: { [unowned self] in linkClock },
             inputClock: { [unowned self] in Double(linkClock) / 1000 }, voiceCheckRecognizer: ears,
@@ -606,6 +634,58 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertFalse(model.voiceCheck.listening)
         model.activeChanged(true)
         XCTAssertEqual(category.asked, [true], "leaving changes no category")
+    }
+
+    /// A repeat-back already handed to the speech synthesiser and not started yet is cut when the switch goes off, the
+    /// screen is left, the app goes to the background or the check restarts, and never starts.
+    func testARepeatBackTheSynthesiserHoldsIsCutWhenTheCheckIsLeft() {
+        let leaves: [(String, (AppModel) -> Void)] = [
+            ("switch off", { $0.voiceCheck.setOn(false, save: false) }),
+            ("screen left", { $0.operatingScreenLeft() }),
+            ("background", { $0.activeChanged(false) }),
+            ("restart", { $0.voiceCheck.restart() }),
+        ]
+        for (what, leave) in leaves {
+            let model = makeModel(on: true, queueSpeech: true)
+            let meant = model.voiceCheck.check.prompt!.meant
+            say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+            XCTAssertEqual(queued.waiting.map(\.text), [VoiceCheckWords.repeatBack(meant)], "\(what): handed over")
+            XCTAssertTrue(queued.started.isEmpty, "\(what): not started")
+            let id = queued.waiting[0].id
+            leave(model)
+            XCTAssertTrue(queued.waiting.isEmpty, "\(what): cut")
+            XCTAssertEqual(queued.stopped, [id], what)
+            queued.startNext()
+            XCTAssertTrue(queued.started.isEmpty, "\(what): it never starts")
+        }
+        let model = makeModel(on: true, queueSpeech: true)
+        let meant = model.voiceCheck.check.prompt!.meant
+        say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+        queued.startNext()
+        XCTAssertEqual(queued.started.count, 1, "with nothing in between it starts")
+    }
+
+    /// The device's own speech player: an utterance stopped after it was handed over and before it started never starts,
+    /// while one handed over later does. (Handed over in the same turn of the main queue as the stop, the later one is
+    /// cut by the synthesiser too.)
+    func testTheRealSpeechPlayerNeverStartsAnUtteranceStoppedBeforeItStarted() {
+        let player = SpeechPlayer()
+        let cutStarted = expectation(description: "the stopped utterance starts")
+        cutStarted.isInverted = true
+        let cutEnded = expectation(description: "the stopped utterance is reported cut")
+        let keptStarted = expectation(description: "the later utterance starts")
+        player.onStarted = { id in
+            if id == -7 { cutStarted.fulfill() }
+            if id == -8 { keptStarted.fulfill() }
+        }
+        player.onEnded = { id, cut in if id == -7, cut { cutEnded.fulfill() } }
+        player.speak("前進 1 公分。", language: "zh-TW", interrupt: false, id: -7)
+        player.stop(id: -7)
+        wait(for: [cutEnded], timeout: 10)
+        player.speak("後退 1 公分。", language: "zh-TW", interrupt: false, id: -8)
+        wait(for: [keptStarted], timeout: 15)
+        wait(for: [cutStarted], timeout: 0.5)
+        player.stop(id: -8)
     }
 
     func testACueCutsOffARepeatBackBeingSaid() {

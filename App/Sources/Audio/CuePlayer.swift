@@ -98,14 +98,15 @@ final class CuePlayer {
     }
     private var nextVoiceCheckSpeechID = -1
 
-    /// Cuts off the voice check's repeat-backs, before a cue plays.
-    private func stopVoiceCheckSpeech() {
+    /// Cuts off the voice check's repeat-backs at every stage: waiting to be handed over, handed to the synthesiser
+    /// and not started yet, or being said. Before a cue plays, and when the check is left.
+    func cancelVoiceCheckSpeech(reason: String) {
         let ids = voiceCheckSpeechIDs
         voiceCheckSpeechIDs.removeAll()
         for id in ids {
             activeSpeechIDs.remove(id)
             onSpeechEvent?("cancel", id, DispatchTime.now().uptimeNanoseconds)
-            onSpeechLog?("speech voice_check id=\(id) cut by a cue")
+            onSpeechLog?("speech voice_check id=\(id) cut, \(reason)")
             speech.stop(id: id)
         }
     }
@@ -154,14 +155,14 @@ final class CuePlayer {
                 onSpeechLog?("speech invalidated id=\(id) reason=invalidated_or_timed_out")
                 speech.stop(id: id)
             case .sound(let sound):
-                stopVoiceCheckSpeech()
+                cancelVoiceCheckSpeech(reason: "a cue")
                 onAudioWillPlay?()
                 soundUntil = ProcessInfo.processInfo.systemUptime + 1
                 let sounds = sounds
                 whenAudioMayPlay { sounds.play(sound) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.onAudioSettled?() }
             case .speak(let phrases, let interrupt, let id):
-                stopVoiceCheckSpeech()
+                cancelVoiceCheckSpeech(reason: "a cue")
                 onAudioWillPlay?()
                 activeSpeechIDs.insert(id)
                 if phrases.contains(where: { [.voiceHeight, .voiceForeAft, .voiceLeftRight].contains($0.key) }) {

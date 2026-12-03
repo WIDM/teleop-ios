@@ -35,6 +35,8 @@ final class VoiceCheckModel {
     @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     /// Says the repeat-back sentence through the app's speech.
     @ObservationIgnored var speak: (String) -> Void = { _ in }
+    /// Cuts off a repeat-back at any stage, also one the synthesiser holds and has not started; with why.
+    @ObservationIgnored var stopRepeatBack: (String) -> Void = { _ in }
     /// The phone's diagnostic record and, when on, telemetry: an event name and its details.
     @ObservationIgnored var record: (String, [String: Any]) -> Void = { _, _ in }
     /// Whether any of the app's cue audio plays now; the category is never changed while it does.
@@ -96,6 +98,7 @@ final class VoiceCheckModel {
             findReadiness()
         } else {
             cancel(reason: "switch_off")
+            stopRepeatBack("switch_off")
             readiness = nil
             notice = nil
         }
@@ -234,9 +237,11 @@ final class VoiceCheckModel {
         stopListening(reason: "cue_audio")
     }
 
-    /// The operating screen went away or the app left the front: a listen ends uncounted.
+    /// The operating screen went away or the app left the front: a listen ends uncounted and a repeat-back is not
+    /// said, even one the synthesiser already holds.
     func leave(reason: String) {
         cancel(reason: reason)
+        stopRepeatBack(reason)
     }
 
     private func stopListening(reason: String) {
@@ -261,6 +266,7 @@ final class VoiceCheckModel {
     func restart() {
         guard !listening else { return }
         check.restart()
+        stopRepeatBack("restart")
         lastTry = nil
         notice = nil
         record("restart", [:])

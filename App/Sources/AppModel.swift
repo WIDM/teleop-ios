@@ -427,6 +427,7 @@ final class AppModel {
         self.axisRecognizer.onEvent = { [weak self] epoch, event in self?.voiceRecognition(epoch: epoch, event: event) }
         voiceCheck.mayListen = { [weak self] in self?.voiceCheckMayListen == true }
         voiceCheck.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
+        voiceCheck.stopRepeatBack = { [weak self] in self?.cues.cancelVoiceCheckSpeech(reason: $0) }
         voiceCheck.record = { [weak self] in self?.voiceCheckRecord($0, $1) }
         voiceCheck.cueAudioPlaying = { [weak self] in self?.cues.hasAudio == true }
         cues.whenAudioMayPlay = { [weak self] play in
