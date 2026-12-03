@@ -55,7 +55,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The microphone hears spoken commands on this device: choosing an axis, and the voice fine-control test. Audio is not saved."
+            "value": "The microphone hears spoken commands on this device, for choosing an axis and for the voice fine-control test. Audio is not saved."
           }
         },
         "zh-Hant": {
@@ -72,7 +72,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech recognition turns spoken commands into text on this device, never over the network: choosing an axis, and the voice fine-control test, which moves nothing."
+            "value": "Speech recognition turns spoken commands into text on this device, never over the network, for choosing an axis and for the voice fine-control test, which moves nothing."
           }
         },
         "zh-Hant": {
