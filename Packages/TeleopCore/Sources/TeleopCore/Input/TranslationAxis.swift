@@ -121,11 +121,26 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
         public let endAudioAt: TimeInterval
         public let finishAt: TimeInterval
     }
+    /// Which phrases end listening early: the hidden axis control's, or the voice check's table (`VoiceCommand`).
+    public enum Vocabulary: Equatable, Sendable {
+        case axisSelection, voiceCommands
+
+        func matches(_ text: String) -> Bool {
+            switch self {
+            case .axisSelection: return TranslationAxis.recognized(text) != nil || VoiceAction.recognized(text) != nil
+            case .voiceCommands: return VoiceCommand.parse(text) != nil
+            }
+        }
+    }
     public let startedAt: TimeInterval
+    public let vocabulary: Vocabulary
     private var lastText: String?
     private var lastCapturedAt: TimeInterval?
     private var scheduled: Deadlines?
-    public init(startedAt: TimeInterval) { self.startedAt = startedAt }
+    public init(startedAt: TimeInterval, vocabulary: Vocabulary = .axisSelection) {
+        self.startedAt = startedAt
+        self.vocabulary = vocabulary
+    }
     public var hardDeadlines: Deadlines {
         Deadlines(endAudioAt: startedAt + 6, finishAt: startedAt + 9)
     }
@@ -133,7 +148,7 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
         if lastText == text, lastCapturedAt == capturedAt, let scheduled { return scheduled }
         lastText = text
         lastCapturedAt = capturedAt
-        guard TranslationAxis.recognized(text) != nil || VoiceAction.recognized(text) != nil,
+        guard vocabulary.matches(text),
             startedAt.isFinite, capturedAt.isFinite, now.isFinite,
             capturedAt >= startedAt, now >= capturedAt
         else {

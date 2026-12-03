@@ -1,0 +1,119 @@
+import Foundation
+
+/// A direction a spoken move names, in the operator's terms.
+public enum VoiceDirection: String, CaseIterable, Equatable, Sendable {
+    case forward, back, left, right, up, down
+}
+
+/// What a move's amount word means. The distances behind `little` and `again` are not decided here: they belong to
+/// the robot's profile.
+public enum VoiceAmount: Equatable, Hashable, Sendable {
+    case little
+    case centimetres(Int)
+}
+
+public enum VoiceJaws: String, Equatable, Sendable {
+    case close, open
+}
+
+/// One spoken command of the fixed Taiwan Mandarin phrase table. Parsing yields the meaning of the words only;
+/// nothing here moves anything.
+public enum VoiceCommand: Equatable, Hashable, Sendable {
+    case move(VoiceDirection, VoiceAmount)
+    /// A little more in the same direction as the last move.
+    case again
+    case gripper(VoiceJaws)
+
+    // MARK: The phrase table
+
+    /// The words for each direction, the first one shown in prompts.
+    static let directionWords: [(VoiceDirection, [String])] = [
+        (.forward, ["前進", "往前", "向前"]),
+        (.back, ["後退", "往後", "向後"]),
+        (.left, ["往左", "向左"]),
+        (.right, ["往右", "向右"]),
+        (.up, ["往上", "向上"]),
+        (.down, ["往下", "向下"]),
+    ]
+
+    /// The words for each amount, the first one shown in prompts.
+    static let amountWords: [(VoiceAmount, [String])] = [
+        (.little, ["一點", "一點點"]),
+        (.centimetres(2), ["兩公分", "二公分", "2公分"]),
+        (.centimetres(3), ["三公分", "3公分"]),
+    ]
+
+    static let againWords = ["再一點", "再一點點"]
+    static let jawWords: [(VoiceJaws, [String])] = [
+        (.close, ["夾緊", "夾住"]),
+        (.open, ["張開", "打開"]),
+    ]
+
+    /// Every accepted wording with its command: each direction word followed by each amount word, the again words and
+    /// the jaw words.
+    public static let variants: [(phrase: String, command: VoiceCommand)] = {
+        var all: [(String, VoiceCommand)] = []
+        for (direction, directions) in directionWords {
+            for (amount, amounts) in amountWords {
+                for d in directions { for a in amounts { all.append((d + a, .move(direction, amount))) } }
+            }
+        }
+        all += againWords.map { ($0, .again) }
+        for (jaws, words) in jawWords { all += words.map { ($0, .gripper(jaws)) } }
+        return all
+    }()
+
+    private static let table: [String: VoiceCommand] = Dictionary(
+        variants.map { (normalised($0.phrase), $0.command) }, uniquingKeysWith: { first, _ in first })
+
+    /// The 21 commands in table order: six directions times three amounts, then again, close and open.
+    public static let canonical: [VoiceCommand] =
+        directionWords.flatMap { direction, _ in amountWords.map { amount, _ in .move(direction, amount) } }
+        + [.again, .gripper(.close), .gripper(.open)]
+
+    /// The command's first wording, as a prompt shows it: 前進一點, 往左兩公分, 再一點, 夾緊.
+    public var canonicalPhrase: String {
+        switch self {
+        case .move(let direction, let amount):
+            return Self.words(for: direction)[0] + Self.words(for: amount)[0]
+        case .again: return Self.againWords[0]
+        case .gripper(let jaws): return Self.jawWords.first { $0.0 == jaws }!.1[0]
+        }
+    }
+
+    /// The command named by the whole of `text`, or nil. The text must be exactly one wording of the table once
+    /// spaces and punctuation are dropped and full-width digits are read as digits; a phrase inside longer speech is
+    /// not a command.
+    public static func parse(_ text: String) -> VoiceCommand? {
+        table[normalised(text)]
+    }
+
+    /// The phrases handed to the recogniser as hints: the canonical phrases and every single word of the table, each
+    /// once. Apple takes at most 100.
+    public static let contextualStrings: [String] = {
+        var seen = Set<String>()
+        let words =
+            canonical.map(\.canonicalPhrase) + directionWords.flatMap(\.1) + amountWords.flatMap(\.1) + againWords
+            + jawWords.flatMap(\.1)
+        return words.filter { seen.insert($0).inserted }
+    }()
+
+    static func words(for direction: VoiceDirection) -> [String] {
+        directionWords.first { $0.0 == direction }!.1
+    }
+
+    static func words(for amount: VoiceAmount) -> [String] {
+        if let words = amountWords.first(where: { $0.0 == amount })?.1 { return words }
+        switch amount {
+        case .little: return ["一點"]
+        case .centimetres(let n): return ["\(n)公分"]
+        }
+    }
+
+    /// Spaces, punctuation and symbols dropped; full-width digits and letters made half-width.
+    static func normalised(_ text: String) -> String {
+        let halfWidth = text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text
+        let dropped = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols)
+        return String(String.UnicodeScalarView(halfWidth.unicodeScalars.filter { !dropped.contains($0) }))
+    }
+}
