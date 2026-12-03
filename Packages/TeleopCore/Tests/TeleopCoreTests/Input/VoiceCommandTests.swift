@@ -111,6 +111,14 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertEqual(axis.deadlines(for: "前進一點", capturedAt: 1, now: 1.1), axis.hardDeadlines)
     }
 
+    func testEachCommandHasItsOwnRecordName() {
+        let codes = VoiceCommand.canonical.map(\.code)
+        XCTAssertEqual(Set(codes).count, 21)
+        XCTAssertEqual(codes.first, "move_forward_little")
+        XCTAssertEqual(VoiceCommand.move(.left, .centimetres(2)).code, "move_left_2cm")
+        XCTAssertEqual(Array(codes.suffix(3)), ["again", "close", "open"])
+    }
+
     func testTheHiddenAxisVoiceListsAreLeftAsTheyWere() {
         XCTAssertNil(VoiceCommand.parse("只調高度"))
         XCTAssertNil(VoiceCommand.parse("開爪"))

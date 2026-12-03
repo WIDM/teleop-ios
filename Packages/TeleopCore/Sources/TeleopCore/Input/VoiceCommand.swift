@@ -81,6 +81,16 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
         }
     }
 
+    /// A stable name for records and telemetry: move_forward_little, move_left_2cm, again, close, open.
+    public var code: String {
+        switch self {
+        case .move(let direction, .little): return "move_\(direction.rawValue)_little"
+        case .move(let direction, .centimetres(let n)): return "move_\(direction.rawValue)_\(n)cm"
+        case .again: return "again"
+        case .gripper(let jaws): return jaws.rawValue
+        }
+    }
+
     /// The command named by the whole of `text`, or nil. The text must be exactly one wording of the table once
     /// spaces and punctuation are dropped and full-width digits are read as digits; a phrase inside longer speech is
     /// not a command.
