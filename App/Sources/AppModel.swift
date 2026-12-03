@@ -800,7 +800,7 @@ final class AppModel {
     /// its stop, on leaving; inputs held across it stay dead; the link's old latency probes are dropped.
     func activeChanged(_ active: Bool) {
         speechActive = active
-        if !active { voiceCheck.leave(reason: "app_inactive") }
+        if active { voiceCheck.appBecameActive() } else { voiceCheck.leave(reason: "app_inactive") }
         cues.refreshReadiness()
         if !active { recordedTouches.removeAll() }
         controller.activeChanged(active)

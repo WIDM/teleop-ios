@@ -181,6 +181,26 @@ final class VoiceCheckControlTests: XCTestCase {
                 + "network.")
     }
 
+    func testPermissionsAllowedInSettingsShowWhenTheAppIsActiveAgain() {
+        let model = makeModel(on: true, readiness: .refused)
+        XCTAssertFalse(model.voiceCheck.showsMic)
+        model.activeChanged(false)
+        gate.now = .ready
+        model.activeChanged(true)
+        XCTAssertEqual(model.voiceCheck.readiness, .ready, "read again without turning the switch")
+        XCTAssertTrue(model.voiceCheck.showsMic)
+        XCTAssertEqual(events.last { $0.0 == "readiness" }?.1["readiness"] as? String, "ready")
+        gate.now = .refused
+        model.activeChanged(false)
+        model.activeChanged(true)
+        XCTAssertFalse(model.voiceCheck.showsMic, "taken back in Settings")
+        XCTAssertEqual(gate.asked, 0, "nothing is asked for")
+        let off = makeModel(on: false, readiness: .refused)
+        gate.now = .ready
+        off.activeChanged(true)
+        XCTAssertNil(off.voiceCheck.readiness, "with the switch off nothing is read")
+    }
+
     func testARightTryCountsWithItsLatencyAndIsSaidBackWithNothingMoving() {
         let model = makeModel(on: true)
         let meant = model.voiceCheck.check.prompt!.meant

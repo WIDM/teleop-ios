@@ -95,6 +95,14 @@ final class VoiceCheckModel {
         }
     }
 
+    /// The app is in front again: the permissions are read again, so allowing them in the iPhone's Settings shows
+    /// without turning the switch. A prompt still open is left to answer.
+    func appBecameActive() {
+        guard on, let found = access.current(), found != readiness else { return }
+        readiness = found
+        record("readiness", ["readiness": found.rawValue])
+    }
+
     private func findReadiness() {
         readiness = access.current()
         guard readiness == nil else { return }
