@@ -9,6 +9,42 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+## 1.7.0 (build 40, not released yet)
+
+A test build to find out, on the owner's iPhone, whether on-device recognition of Taiwan Mandarin is good enough for
+spoken fine moves. Nothing moves by voice in this version.
+
+What a person using the app notices:
+
+- **A test switch, "Voice fine control (test)" (語音微調（測試）), last on the Aids page.** Off by default; with it
+  off the app is as in 1.6.0. Turning it on asks for the microphone and speech recognition, and the row then says
+  the check is ready, that a permission was refused and where to allow it, or that this iPhone cannot recognise
+  Taiwan Mandarin on the device. Recognition stays on the phone; it never uses the network.
+- **When ready, a mic button on the operating screen, in the phone modes and in practice,** with redo and restart
+  beside Fine controls and a card with the prompt above them. One tap listens once, only while nothing is held or
+  moving and the app is quiet. Round 1 asks the 21 fixed phrases (such as 前進一點, 往左兩公分, 再一點, 夾緊) three
+  times each; round 2 asks each meaning in your own words. After each try the card shows what was heard, what it
+  means, whether that was right, the wrong command or not understood, and the time to the final result; the phone
+  says the sentence the real feature will say (前進 1 公分。). The arm does not move. At the end a summary shows the
+  counts per round, the median and worst latency, and whether the gate passed (wrong command 0, not understood at
+  most a tenth).
+- **The microphone and speech permission texts** now cover speaking commands, not only choosing an axis.
+
+What a maintainer needs to know:
+
+- `VoiceCommand` (TeleopCore) is the phrase table and its parser: the whole utterance must be one wording once spaces,
+  punctuation and full-width digits are normalised; it yields the amount word's meaning (`.little`,
+  `.centimetres(2)`, `.centimetres(3)`, `.again`), not distances. Its contextual strings (45) come from the table.
+  The old `VoiceAction` lists are untouched and still feed only the hidden axis control; `VoiceAxisEndpoint` takes a
+  vocabulary, the axis control's by default.
+- `VoiceCheck` (TeleopCore) is the script: the fixed shuffled order, the outcome of a try, redo, restart and the
+  summary. `VoiceCheckModel` (app) runs it behind `AxisSpeechRecognizing` and `VoiceCheckAccessing`, so tests feed text
+  and decide permissions; UI tests use `-voiceCheckReadiness` and `-voiceCheckHears`.
+- After every voice check listen `CueAudioSession.endRecording` puts the session back to `.playback`. The hidden axis
+  control still leaves it in `.playAndRecord`, as before.
+- New telemetry kind `voice_check_try` (round, index, meant, heard, parsed, outcome, latency_ms, on_device); every
+  voice check event is written to `session.log` as `voice_check ...`, and the settings line gains `voiceCheck=`.
+
 ## 1.6.0 (2026-12-03)
 
 An operator who watches the simulator rather than the phone is told the truth about a grasp, whatever the aids'
