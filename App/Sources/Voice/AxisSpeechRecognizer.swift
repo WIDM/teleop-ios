@@ -21,8 +21,11 @@ protocol AxisSpeechRecognizing: AnyObject {
     func stop()
 }
 
+/// The on-device recogniser behind the hidden axis control and the voice check. Each instance listens for one
+/// vocabulary: its phrases are the recogniser's hints and end listening early.
 final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
+    private let vocabulary: VoiceAxisEndpoint.Vocabulary
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -33,7 +36,8 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     private var timeout: DispatchWorkItem?
     private var interruption: NSObjectProtocol?
 
-    init() {
+    init(vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection) {
+        self.vocabulary = vocabulary
         interruption = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -82,13 +86,20 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         }
     }
 
-    static func makeRequest(language: String) -> SFSpeechAudioBufferRecognitionRequest {
+    static func makeRequest(
+        language: String, vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection
+    ) -> SFSpeechAudioBufferRecognitionRequest {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = true
         request.taskHint = .confirmation
-        request.contextualStrings =
-            TranslationAxis.speechContext(for: language) + VoiceAction.speechContext(for: language)
+        switch vocabulary {
+        case .axisSelection:
+            request.contextualStrings =
+                TranslationAxis.speechContext(for: language) + VoiceAction.speechContext(for: language)
+        case .voiceCommands:
+            request.contextualStrings = VoiceCommand.contextualStrings
+        }
         return request
     }
 
@@ -103,10 +114,10 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     }
 
     private func capture(epoch: Int, recognizer: SFSpeechRecognizer) {
-        let request = Self.makeRequest(language: recognizer.locale.identifier)
+        let request = Self.makeRequest(language: recognizer.locale.identifier, vocabulary: vocabulary)
         self.request = request
         let started = ProcessInfo.processInfo.systemUptime
-        endpoint = VoiceAxisEndpoint(startedAt: started)
+        endpoint = VoiceAxisEndpoint(startedAt: started, vocabulary: vocabulary)
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async {
                 guard let self, self.epoch == epoch else { return }

@@ -6,7 +6,8 @@ protocol SoundPlaying: AnyObject {
 }
 
 /// The app's audio session: playback, so the ring switch on silent does not mute the cues, mixed with other audio.
-/// Voice selection temporarily adds microphone input after explicit permission.
+/// Voice selection and the voice check add microphone input after explicit permission; the voice check returns to
+/// playback after each listen.
 /// Activating it can block, so it happens off the main queue, once, when the players are made at launch.
 enum CueAudioSession {
     private static var configured = false
@@ -33,6 +34,18 @@ enum CueAudioSession {
                 ready = true
             } catch { ready = false }
             DispatchQueue.main.async { completion(ready) }
+        }
+    }
+
+    /// Back to playback after a listen, as at launch, so recording does not stay on for the rest of the run. The voice
+    /// check calls it after every listen; `completion` runs on the main queue once the category is set.
+    static func endRecording(_ completion: @escaping () -> Void = {}) {
+        configured = true
+        queue.async {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+            DispatchQueue.main.async { completion() }
         }
     }
 
