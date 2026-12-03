@@ -488,8 +488,8 @@ a check of on-device recognition of Taiwan Mandarin. It moves nothing. On, `Voic
 ready shows the mic. There is no network fallback: the request requires on-device recognition. The permissions are
 read again whenever the app is active again (`appBecameActive`), so allowing them in the iPhone's Settings shows the
 mic without turning the switch. Ready, the row also tells the person testing how: a phone mode, every listen counts
-(redo only for a false start), their own words in round 2, a smaller guide while the switch is on, and what each
-summary line means. The section changes the aids' page with the switch off too, and the `settings` line of
+(redo only for a false start), their own words in round 2, a smaller guide while the switch is on, that the switch
+takes effect the next time the app is opened, and what each summary line means. The section changes the aids' page with the switch off too, and the `settings` line of
 `session.log` always carries `voiceCheck=`. Once a check has finished in this run of the app, a section under the
 switch shows its summary (`VoiceCheckModel.lastSummary`, kept in memory only) and, in a section of its own, every
 round 2 heard text that was not understood, one per row; the page scrolls.
@@ -528,23 +528,24 @@ partial text before the final result to the final result; the final never moves 
 before it the latency is null. A listen whose audio ran to the 6 s limit is counted as reaching it and not timed,
 however the recognition then ended. Redo takes a try back and keeps it among `VoiceCheck.redone`.
 
-The audio session's category follows the switch, not the listens. While the switch is on and ready
-(`VoiceCheckModel.settleCategory`), the session stays in the recording category, `.playAndRecord` with the speaker as
-default output (`CueAudioSession.setVoiceCheckCategory`, behind `VoiceCheckAudioSession` so tests decide the answers);
-when the switch goes off or stops being ready it goes back to `.playback`. The voice check's recogniser is made with
-`preparesAudio: false`, so a listen changes no category; the hidden axis control's still sets `.playAndRecord` for each
-of its listens, as before. So with the switch on, the app's own cues and the repeat-back play in the recording
-category, which is what the owner's loudness and volume-key check measures; with the switch off nothing about the
-audio session differs from 1.6.0. A category change is made only while `CuePlayer.hasAudio` is false; while it is
-true the change looks again every 0.25 s. While a change is in flight, `CuePlayer.whenAudioMayPlay` holds back the
-sound or speech of any cue that wants to start (its bookkeeping is done at once, so it counts as playing) until the
-change answers, at most 0.5 s (`VoiceCheckModel.cueWaitLimit`), then plays it anyway, and writes the wait to
-`session.log` as `voice_check cue_waited`. While the switch is on the voice check holds the session
-(`VoiceCheckAudioSession.hold`, `CueAudioSession.heldByVoiceCheck`): the sound and speech players set no category when
-they are made or play, so no change bypasses that rule. A failed change is written as `voice_check category_failed`
-and is asked for again only when the switch, the readiness or a tap asks, through the same rule; with the switch off
-the players set playback on first use, as before; no listen starts until the session is in the recording category with no change in flight
-(`audioReady`). A cue that starts during a listen (`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
+The audio session's category is chosen once, at launch, as in 1.6.0: `CueAudioSession.activate` runs once, when the
+players are made. `AppModel` makes `VoiceCheckModel` before the players; with the switch stored on, the model asks for
+recording (`VoiceCheckAudioSession.recordAtLaunch`, the device's `CueAudioSession.recordAtLaunch`; `QuietCueAudio`
+while cues are quiet, where no player is made). The first `activate` then sets `.playAndRecord` with the speaker as
+default output and makes the session active; if either call throws, it sets 1.6.0's `.playback` and active in the same
+block, and tells the main queue that recording is not available for this run (`VoiceCheckModel.recordingAtLaunch`),
+whatever the permissions say, so the session is never left in the system's default category. With the switch stored
+off the calls are 1.6.0's. After that nothing in the voice check sets a category: a listen, the switch, a cue and the
+background change nothing, and the players call `activate` when they play, a no-op once it has run, as in 1.6.0. The
+voice check's recogniser is made with `preparesAudio: false`; the hidden axis control's still sets `.playAndRecord` for
+each of its listens, as before. So with the switch on at launch, the app's own cues and the repeat-back play in the
+recording category, which is what the owner's loudness and volume-key check measures. The mic shows, and a listen can
+start, only while the switch is on now, was on at launch (`openedOn`), recording was set and the phone is ready
+(`showsMic`). Otherwise `VoiceCheckModel.reopen` says why, and the row under the switch asks the person to close the
+app from the app switcher and open it again: the switch was turned on after the app was opened, or the microphone was
+not available at launch (for example during a call). Turning the switch off hides the mic at once, ends a listen
+uncounted and cuts a repeat-back; the session stays as it is until the app is next opened. A cue that starts during a listen
+(`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
 After a try `CuePlayer.sayVoiceCheck` says the repeat-back sentence at once (`VoiceCheckWords.repeatBack`, the
 distances of "a little" and "again" shown as 1 and 0.5 cm until the profile holds them), on a speech player of its own
 with its own synthesiser, made at the first repeat-back (never with the switch off). Any cue that plays cuts off a

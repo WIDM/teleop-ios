@@ -23,7 +23,7 @@ What a person using the app notices:
   Recognition stays on the phone; it never uses the network. When ready, the row says how to test, in short lines: in
   Screen turns or Key turns (there is no mic in Buttons); every listen counts as a try unless it is stopped, so redo
   is only for a false start; in round 2 say the meaning your own way; the guide is smaller while the switch is on;
-  and what each summary line means, latency measured from the last change of the heard text, with the app's 500 ms
+  the switch takes effect the next time the app is opened; and what each summary line means, latency measured from the last change of the heard text, with the app's 500 ms
   wait only when the listen ended at a phrase.
 - **When ready, a mic button on the operating screen, in the phone modes and in practice,** with redo and restart
   beside Fine controls and a card with the prompt above them; the guide and its read-outs move up and get smaller to
@@ -41,8 +41,12 @@ What a person using the app notices:
   2's phrasings were not understood.
 - **The Aids page shows the last finished check** under the switch: its summary and every round 2 phrasing that was
   not understood, one per line. It is kept until the app quits.
-- **While the switch is on, the app's sounds and speech play with the microphone's audio setting** (the speaker as
-  output), so the loudness and the volume keys are checked as they will be with voice control.
+- **With the switch on when the app is opened, the app's sounds and speech play with the microphone's audio setting**
+  (the speaker as output), so the loudness and the volume keys are checked as they will be with voice control. The
+  switch takes effect the next time the app is opened: turned on later, the row says to close the app (swipe it up in
+  the app switcher) and open it again; turned off, the mic goes at once and the audio setting stays until the app is
+  next opened. If the microphone cannot be had when the app opens (for example during a call), the check cannot be
+  used in that run, the row says so, and the cues play as in 1.6.0.
 - **The phrase table also takes 一公分 and 1公分** as one centimetre, and reads cm, CM and ㎝ as 公分.
 - **The microphone and speech permission texts** now cover speaking commands, not only choosing an axis.
 
@@ -59,17 +63,16 @@ What a maintainer needs to know:
 - `VoiceCheck` (TeleopCore) is the script: the fixed shuffled order, the outcome of a try, redo, restart and the
   summary. `VoiceCheckModel` (app) runs it behind `AxisSpeechRecognizing` and `VoiceCheckAccessing`, so tests feed text
   and decide permissions; UI tests use `-voiceCheckReadiness` and `-voiceCheckHears`.
-- While the switch is on and ready the audio session stays in the recording category (`.playAndRecord` with the
-  speaker as default output, `CueAudioSession.setVoiceCheckCategory`); it goes back to `.playback` when the switch goes
-  off or stops being ready. A listen changes no category. So with the switch on, the app's own cues and the
-  repeat-back play in the recording category, and that is what the owner's loudness and volume-key check measures.
-  A category change is made only while no cue audio plays, and waits for it to end; cue audio that wants to start
-  while a change is in flight waits for it, at most 0.5 s, then plays anyway, and the wait is written to
-  `session.log` (`voice_check cue_waited`). A failed change is written as `voice_check category_failed` and is asked
-  for again only by the switch, the readiness or a tap, through the same rule. While the switch is on the sound and
-  speech players set no category when they are made or play (`CueAudioSession.heldByVoiceCheck`), also after a
-  failed change. With the switch off nothing about the audio session differs from 1.6.0.
-  The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
+- The audio session's category is chosen once, at launch, when the players are made (`CueAudioSession.activate`), as
+  in 1.6.0. With the switch stored off the calls are 1.6.0's. With it stored on, `VoiceCheckModel`, made before the
+  players, asks for recording (`CueAudioSession.recordAtLaunch`): the first `activate` sets `.playAndRecord` with the
+  speaker as default output and makes the session active; if either call throws, it sets 1.6.0's `.playback` and
+  active in the same block, and the check cannot be used in that run (`VoiceCheckModel.recordingAtLaunch`, `reopen`).
+  Whatever the permissions say, the session is never left in the system's default category. After that nothing in
+  the voice check sets a category: a listen, the switch, a cue or the background changes nothing, so with the switch
+  on the app's cues and the repeat-back play in the recording category, which is what the owner's loudness and
+  volume-key check measures. The mic shows only while the switch is on, was on at launch, recording was set and the
+  phone is ready. The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
 - The repeat-back is said on a speech player of its own (`CuePlayer`'s second `SpeechPlayer`, made at the first
   repeat-back, never with the switch off). Any cue cuts it off at once, and cutting it never stops the cues'
   synthesiser, so a cue sentence handed over at the same moment, the stop's included, is said whole.
@@ -80,8 +83,8 @@ What a maintainer needs to know:
   recognition, and any other failure, a system cancel included, are tries counted as listening failed, a round 1 miss
   for the gate. The hidden axis control keeps its own error rule.
 - A listen that fails before the recogniser takes any audio (Siri and Dictation off, no recogniser, the audio engine
-  would not start) is not a try: the prompt stays, the gate counts nothing, the card says listening could not start,
-  and the event is recorded and sent as telemetry kind `voice_check_not_started`, with its own count on the summary's
+  would not start) is not a try: the prompt stays, the gate counts nothing, the card says listening could not start
+  (naming Siri and Dictation only when the recogniser is not available), and the event is recorded and sent as telemetry kind `voice_check_not_started`, with its own count on the summary's
   listening-failed line. A failure after listening started stays a try.
 - Latency runs from the last change of the partial text before the final result to the final result; null with no
   partial before it or no final. Median and worst are over tries that parsed to a command.

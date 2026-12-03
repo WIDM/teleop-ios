@@ -173,7 +173,11 @@ enum VoiceCheckWords {
         case .notNow: return L10n.string("voice_check.notice.not_now")
         case .stopped: return L10n.string("voice_check.notice.stopped")
         case .couldNotStart(let failure):
-            return String(format: L10n.string("voice_check.notice.could_not_start"), failure)
+            // Only a recogniser that is not available points at Siri and Dictation.
+            let key =
+                failure == AxisSpeechFailure.unavailable.rawValue
+                ? "voice_check.notice.could_not_start_siri" : "voice_check.notice.could_not_start"
+            return String(format: L10n.string(key), failure)
         }
     }
 

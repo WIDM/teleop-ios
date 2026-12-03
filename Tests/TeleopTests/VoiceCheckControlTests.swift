@@ -246,8 +246,8 @@ final class VoiceCheckControlTests: XCTestCase {
         }
         XCTAssertTrue(model.voiceCheck.check.finished, "the whole check ran")
         XCTAssertEqual(repeatBack.spoken.count, 84, "each try said back")
-        model.voiceCheckOn = false
-        model.voiceCheckOn = true
+        model.voiceCheck.setOn(false, save: false)
+        model.voiceCheck.setOn(true, save: false)
         model.voiceCheck.restart()
         model.voiceCheck.tap()
         XCTAssertTrue(model.voiceCheck.listening)
@@ -897,8 +897,11 @@ final class VoiceCheckControlTests: XCTestCase {
             XCTAssertEqual(model.voiceCheck.notice, .couldNotStart(failure.rawValue))
         }
         XCTAssertEqual(
-            VoiceCheckWords.notice(model.voiceCheck.notice!),
-            "Listening could not start (audio); not a try. Check that Siri and Dictation are on.")
+            VoiceCheckWords.notice(model.voiceCheck.notice!), "Listening could not start (audio); not a try.")
+        XCTAssertEqual(
+            VoiceCheckWords.notice(.couldNotStart("unavailable")),
+            "Listening could not start (unavailable); not a try. Check that Siri and Dictation are on.",
+            "Siri and Dictation only when the recogniser is not available")
         let summary = model.voiceCheck.check.summary
         XCTAssertEqual(summary.notStarted, 2)
         XCTAssertEqual(summary.read.total, 0)
@@ -1071,7 +1074,7 @@ final class VoiceCheckControlTests: XCTestCase {
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
                 "Listening failed: round 1 0, round 2 0; could not start 0, not tries",
-                "Latency: median 300 ms, worst 300 ms, incl. the 500 ms wait if at a phrase end; 0 ran to 6 s",
+                "Latency: median 300 ms, worst 300 ms (incl. 500 ms wait at phrase end); 0 hit 6 s",
                 "Passed: wrong command 0 (redone wrong 0); round 1 missed 0/63, max a tenth",
             ])
     }
