@@ -426,11 +426,31 @@ final class VoiceCheckControlTests: XCTestCase {
         model.voiceCheck.redoLast()
         XCTAssertEqual(model.voiceCheck.check.prompt, first)
         XCTAssertNil(model.voiceCheck.lastTry)
+        let redo = events.last { $0.0 == "redo" }?.1
+        XCTAssertEqual(redo?["redone"] as? Bool, true, "the redone try stays in the record, marked")
+        XCTAssertEqual(redo?["heard"] as? String, "聽不懂")
+        XCTAssertEqual(redo?["outcome"] as? String, "not_understood")
+        XCTAssertEqual(model.voiceCheck.check.redone.count, 1)
         say(model, [], final: first.meant.canonicalPhrase)
         say(model, [], final: "x")
         model.voiceCheck.restart()
         XCTAssertEqual(model.voiceCheck.check.prompt, first)
         XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+    }
+
+    func testAPassReachedByRedoingAWrongCommandShowsNextToTheGate() {
+        let model = makeModel(on: true)
+        let first = model.voiceCheck.check.prompt!.meant
+        say(model, [], final: VoiceCommand.canonical.first { $0 != first }!.canonicalPhrase)
+        model.voiceCheck.redoLast()
+        while let prompt = model.voiceCheck.check.prompt {
+            say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase, latency: 0.3)
+        }
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(summary.read.wrongCommand, 0)
+        XCTAssertEqual(summary.redoneWrongCommand, 1)
+        XCTAssertTrue(VoiceCheckWords.summary(summary).contains { $0.hasSuffix("redone wrong commands 1") })
+        XCTAssertEqual(events.last { $0.0 == "summary" }?.1["redone_wrong_command"] as? Int, 1)
     }
 
     func testTheWholeCheckEndsWithItsSummaryAndTheMicStopsListening() {
@@ -453,7 +473,7 @@ final class VoiceCheckControlTests: XCTestCase {
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
                 "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
-                "Passed: no wrong command, not understood at most a tenth",
+                "Passed: no wrong command, not understood at most a tenth; redone wrong commands 0",
             ])
     }
 

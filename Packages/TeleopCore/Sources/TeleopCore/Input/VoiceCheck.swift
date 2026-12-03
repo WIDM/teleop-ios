@@ -72,6 +72,8 @@ public struct VoiceCheck: Equatable, Sendable {
         public let worstLatencyMs: Int?
         /// Tries whose listen ran to the limit, over both rounds.
         public let reachedLimit: Int
+        /// Redone tries that had parsed to a wrong command: a pass reached by redoing them shows here.
+        public let redoneWrongCommand: Int
         /// Wrong command 0, and not understood and nothing heard together at most a tenth of all tries.
         public let gatePassed: Bool
     }
@@ -84,6 +86,8 @@ public struct VoiceCheck: Equatable, Sendable {
     public static let ownWordsOrder: [VoiceCommand] = shuffled(VoiceCommand.canonical, seed: 0x7663_6865_636B_0002)
 
     public private(set) var tries: [Try] = []
+    /// Tries taken back by `redoLast`, oldest first. They no longer count, and they are kept.
+    public private(set) var redone: [Try] = []
 
     public init() {}
 
@@ -116,13 +120,17 @@ public struct VoiceCheck: Equatable, Sendable {
         return one
     }
 
-    /// Forgets the last try, so its prompt is asked again.
-    public mutating func redoLast() {
-        _ = tries.popLast()
+    /// Takes back the last try, so its prompt is asked again; the try is kept among the redone ones. Returns it.
+    @discardableResult
+    public mutating func redoLast() -> Try? {
+        guard let last = tries.popLast() else { return nil }
+        redone.append(last)
+        return last
     }
 
     public mutating func restart() {
         tries = []
+        redone = []
     }
 
     public var summary: Summary {
@@ -143,6 +151,7 @@ public struct VoiceCheck: Equatable, Sendable {
         return Summary(
             read: read, ownWords: own, medianLatencyMs: Self.median(latencies), worstLatencyMs: latencies.last,
             reachedLimit: tries.filter(\.reachedLimit).count,
+            redoneWrongCommand: redone.filter { $0.outcome == .wrongCommand }.count,
             gatePassed: total > 0 && wrong == 0 && missed * 10 <= total)
     }
 

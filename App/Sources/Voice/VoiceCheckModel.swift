@@ -190,10 +190,13 @@ final class VoiceCheckModel {
 
     func redoLast() {
         guard !listening, !check.tries.isEmpty else { return }
-        check.redoLast()
+        guard let taken = check.redoLast() else { return }
         lastTry = nil
         notice = nil
-        record("redo", ["tries": check.tries.count])
+        var details = Self.details(taken)
+        details["redone"] = true
+        details["tries"] = check.tries.count
+        record("redo", details)
     }
 
     func restart() {
@@ -234,6 +237,22 @@ final class VoiceCheckModel {
         }
     }
 
+    /// A try as the record and telemetry carry it.
+    static func details(_ one: VoiceCheck.Try) -> [String: Any] {
+        [
+            "round": one.round.rawValue,
+            "index": one.index + 1,
+            "meant": one.meant.code,
+            "heard": one.heard,
+            "parsed": one.parsed?.code ?? "none",
+            "outcome": one.outcome.rawValue,
+            "latency_ms": one.latencyMs ?? NSNull(),
+            "reached_limit": one.reachedLimit,
+            // The request requires on-device recognition, and the recogniser does not start without it.
+            "on_device": true,
+        ]
+    }
+
     /// Whether a listen that began capturing at `start` ran to the recogniser's limit by `end`, where the audio is
     /// ended whatever was said; a little earlier counts, since the capture began just before it was reported.
     static func reachedLimit(start: TimeInterval?, end: TimeInterval) -> Bool {
@@ -251,19 +270,7 @@ final class VoiceCheckModel {
         }
         lastTry = one
         notice = nil
-        var details: [String: Any] = [
-            "round": one.round.rawValue,
-            "index": one.index + 1,
-            "meant": one.meant.code,
-            "heard": one.heard,
-            "parsed": one.parsed?.code ?? "none",
-            "outcome": one.outcome.rawValue,
-            // The request requires on-device recognition, and the recogniser does not start without it.
-            "on_device": true,
-        ]
-        details["latency_ms"] = one.latencyMs ?? NSNull()
-        details["reached_limit"] = one.reachedLimit
-        record("try", details)
+        record("try", Self.details(one))
         if check.finished {
             let summary = check.summary
             record(
@@ -276,7 +283,8 @@ final class VoiceCheckModel {
                     "read_nothing_heard": summary.read.nothingHeard, "own_nothing_heard": summary.ownWords.nothingHeard,
                     "median_latency_ms": summary.medianLatencyMs ?? NSNull(),
                     "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "reached_limit": summary.reachedLimit,
-                    "end_wait_ms": VoiceCheckWords.endWaitMs, "gate_passed": summary.gatePassed,
+                    "end_wait_ms": VoiceCheckWords.endWaitMs, "redone_wrong_command": summary.redoneWrongCommand,
+                    "gate_passed": summary.gatePassed,
                 ])
         }
         repeatBack = one.parsed.map(VoiceCheckWords.repeatBack)

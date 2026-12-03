@@ -63,6 +63,26 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertEqual(summary.read.total, 3)
     }
 
+    func testARedoneTryIsKeptAndARedoneWrongCommandShowsInTheSummary() {
+        var check = VoiceCheck()
+        let meant = check.prompt!.meant
+        let other = VoiceCommand.canonical.first { $0 != meant }!
+        check.record(heard: other.canonicalPhrase, latencyMs: 300)
+        let taken = check.redoLast()
+        XCTAssertEqual(taken?.outcome, .wrongCommand)
+        check.record(heard: meant.canonicalPhrase, latencyMs: 300)
+        check.record(heard: "聽不懂", latencyMs: nil)
+        check.redoLast()
+        XCTAssertEqual(check.redone.map(\.outcome), [.wrongCommand, .notUnderstood], "kept, marked as redone")
+        XCTAssertEqual(check.tries.count, 1)
+        let summary = check.summary
+        XCTAssertEqual(summary.read.wrongCommand, 0)
+        XCTAssertEqual(summary.redoneWrongCommand, 1)
+        check.restart()
+        XCTAssertTrue(check.redone.isEmpty)
+        XCTAssertEqual(check.summary.redoneWrongCommand, 0)
+    }
+
     func testRedoAsksTheSamePromptAgainAndRestartBeginsAtTheTop() {
         var check = VoiceCheck()
         check.record(heard: "x", latencyMs: nil)

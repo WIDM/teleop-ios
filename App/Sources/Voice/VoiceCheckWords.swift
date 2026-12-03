@@ -134,7 +134,10 @@ enum VoiceCheckWords {
                 format: L10n.string("voice_check.summary.nothing_heard"), summary.read.nothingHeard,
                 summary.ownWords.nothingHeard),
             latency,
-            L10n.string(summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
+            String(
+                format: L10n.string(
+                    summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
+                summary.redoneWrongCommand),
         ]
     }
 
