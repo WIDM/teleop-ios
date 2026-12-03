@@ -319,9 +319,10 @@ final class AppModel {
     ///   - profile: the robot; everything that needs one, the link included, uses this one.
     ///   - assistOn, lockChoice: the aids' settings for this model in place of the saved ones, and giving them saves
     ///     nothing; nil reads the saved settings.
-    ///   - voiceCheckRecognizer, voiceCheckAccess, voiceCheckOn: the voice check's recogniser, permissions and switch;
-    ///     nil uses the device's and the saved switch, or under the UI tests' `-voiceCheckReadiness` and
-    ///     `-voiceCheckHears` stand-ins; `-voiceCheckFinished YES` starts with the check done.
+    ///   - voiceCheckRecognizer, voiceCheckAccess, voiceCheckAudio, voiceCheckOn: the voice check's recogniser,
+    ///     permissions, audio session category and switch; nil uses the device's and the saved switch, or under the UI
+    ///     tests' `-voiceCheckReadiness` and `-voiceCheckHears` stand-ins; `-voiceCheckFinished YES` starts with the
+    ///     check done.
     init(
         start: Route = .s2,
         haptics: HapticsPlaying? = nil,
@@ -340,6 +341,7 @@ final class AppModel {
         lockChoice: LockChoice? = nil,
         voiceCheckRecognizer: AxisSpeechRecognizing? = nil,
         voiceCheckAccess: VoiceCheckAccessing? = nil,
+        voiceCheckAudio: VoiceCheckAudioSession? = nil,
         voiceCheckOn: Bool? = nil,
         sessionRecord: SessionRecord = .shared,
         experimentTiming: ExperimentTiming? = nil
@@ -351,7 +353,7 @@ final class AppModel {
         voiceCheck = VoiceCheckModel(
             on: voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false),
             recognizer: voiceCheckRecognizer ?? Self.voiceCheckRecognizer(),
-            access: voiceCheckAccess ?? Self.voiceCheckAccess())
+            access: voiceCheckAccess ?? Self.voiceCheckAccess(), audio: voiceCheckAudio ?? CueAudioCategory())
         if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
         state.liveLink = liveLink
@@ -426,9 +428,13 @@ final class AppModel {
         voiceCheck.mayListen = { [weak self] in self?.voiceCheckMayListen == true }
         voiceCheck.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
         voiceCheck.record = { [weak self] in self?.voiceCheckRecord($0, $1) }
-        voiceCheck.endRecording = { CueAudioSession.endRecording($0) }
-        voiceCheck.abandonRecording = { CueAudioSession.abandonRecording() }
         voiceCheck.cueAudioPlaying = { [weak self] in self?.cues.hasAudio == true }
+        cues.whenAudioMayPlay = { [weak self] play in
+            guard let self else { return play() }
+            voiceCheck.whenAudioMayPlay(play)
+        }
+        // With the switch on and ready at launch, the session goes to the recording category now.
+        voiceCheck.settleCategory()
         cues.currentHold = { [weak self] in self?.currentHold }
         cues.isReady = { [weak self] in self?.readyToAnnounce == true }
         cues.onLog = { [weak self] in self?.log("~ \($0)") }
@@ -756,7 +762,7 @@ final class AppModel {
         if let text = UserDefaults.standard.string(forKey: "voiceCheckHears") {
             return ScriptedVoiceRecognizer(hears: text)
         }
-        return AxisSpeechRecognizer(vocabulary: .voiceCommands)
+        return AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false)
     }
 
     /// The device's permissions, or under `-voiceCheckReadiness ready|refused|unsupported` a fixed answer.

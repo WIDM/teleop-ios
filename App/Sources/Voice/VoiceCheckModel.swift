@@ -5,6 +5,9 @@ import TeleopCore
 /// The voice check: Settings' test switch, and the operating screen's mic button with its prompt and result lines.
 /// Each tap listens once, on the device, for one phrase of the table; every listen that ends is a try, counted,
 /// recorded and, when it parsed to a command, said back.
+/// While the switch is on and ready the audio session stays in the recording category, so a listen changes no
+/// category; it goes back to playback when the switch goes off or stops being ready. A category change is made only
+/// while none of the app's cue audio plays, and cue audio that wants to start during a change waits for it.
 /// Nothing here moves the arm. Main queue only.
 @Observable
 final class VoiceCheckModel {
@@ -35,11 +38,7 @@ final class VoiceCheckModel {
     @ObservationIgnored var speak: (String) -> Void = { _ in }
     /// The phone's diagnostic record and, when on, telemetry: an event name and its details.
     @ObservationIgnored var record: (String, [String: Any]) -> Void = { _, _ in }
-    /// Puts the audio session back to playback, then calls back with nil, or with what failed.
-    @ObservationIgnored var endRecording: (@escaping (String?) -> Void) -> Void = { $0(nil) }
-    /// Drops a switch to recording that has not been applied yet.
-    @ObservationIgnored var abandonRecording: () -> Void = {}
-    /// Whether any of the app's cue audio plays now; the session is never switched back while it does.
+    /// Whether any of the app's cue audio plays now; the category is never changed while it does.
     @ObservationIgnored var cueAudioPlaying: () -> Bool = { false }
     /// Runs the work on the main queue after the delay in seconds.
     @ObservationIgnored var later: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
@@ -48,28 +47,37 @@ final class VoiceCheckModel {
 
     @ObservationIgnored private let recognizer: AxisSpeechRecognizing
     @ObservationIgnored private let access: VoiceCheckAccessing
+    @ObservationIgnored private let audio: VoiceCheckAudioSession
+    /// The session's category as the last change left it: true for recording, false for playback (as at launch), nil
+    /// after a change failed.
+    @ObservationIgnored private(set) var recordingCategory: Bool? = false
+    /// A category change was asked for and has not answered yet.
+    @ObservationIgnored private(set) var changingCategory = false
+    /// The category whose change failed last; it is not asked for again on its own, only when the switch, the
+    /// readiness or a tap asks anew.
+    @ObservationIgnored private var failedCategory: Bool?
+    /// Cue audio waiting for a category change to end, oldest first, with when it began to wait.
+    @ObservationIgnored private var heldAudio: [(id: Int, since: TimeInterval, play: () -> Void)] = []
+    @ObservationIgnored private var nextHeldAudio = 0
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var heard: String?
     /// When the newest partial text changed; the final result never moves it.
     @ObservationIgnored private var changedAt: TimeInterval?
     /// When the recogniser reported that it captures.
     @ObservationIgnored private var listeningAt: TimeInterval?
-    /// A listen has ended and the session still has to go back to playback.
-    @ObservationIgnored private var playbackPending = false
-    /// The switch back to playback was asked for and has not answered yet.
-    @ObservationIgnored private var playbackAsked = false
     /// A later look at the cue audio is already waiting.
     @ObservationIgnored private var lookingAgain = false
-    /// The repeat-back of the try just counted, said once the session is back on playback.
-    @ObservationIgnored private var repeatBack: String?
 
-    /// How often a pending switch back to playback looks again while cue audio plays, in seconds.
+    /// How often a category change held back by cue audio looks again, in seconds.
     static let cueAudioLook: TimeInterval = 0.25
+    /// How long cue audio waits at most for a category change in flight, in seconds; then it plays anyway.
+    static let cueWaitLimit: TimeInterval = 0.5
 
-    init(on: Bool, recognizer: AxisSpeechRecognizing, access: VoiceCheckAccessing) {
+    init(on: Bool, recognizer: AxisSpeechRecognizing, access: VoiceCheckAccessing, audio: VoiceCheckAudioSession) {
         self.on = on
         self.recognizer = recognizer
         self.access = access
+        self.audio = audio
         recognizer.onEvent = { [weak self] epoch, event in self?.recognition(epoch: epoch, event: event) }
         if on { findReadiness() }
     }
@@ -89,10 +97,10 @@ final class VoiceCheckModel {
             findReadiness()
         } else {
             cancel(reason: "switch_off")
-            dropRepeatBack()
             readiness = nil
             notice = nil
         }
+        settleCategory()
     }
 
     /// The app is in front again: the permissions are read again, so allowing them in the iPhone's Settings shows
@@ -101,6 +109,7 @@ final class VoiceCheckModel {
         guard on, let found = access.current(), found != readiness else { return }
         readiness = found
         record("readiness", ["readiness": found.rawValue])
+        settleCategory()
     }
 
     private func findReadiness() {
@@ -110,6 +119,78 @@ final class VoiceCheckModel {
             guard let self, self.on else { return }
             self.readiness = found
             self.record("readiness", ["readiness": found.rawValue])
+            self.settleCategory()
+        }
+    }
+
+    // MARK: The audio session's category
+
+    /// Whether the session is in the recording category with no change in flight, so a listen may start.
+    var audioReady: Bool { recordingCategory == true && !changingCategory }
+
+    /// Asks for the category the switch wants, recording while the mic shows and playback otherwise, once no change
+    /// is in flight and none of the app's cue audio plays; while cue audio plays it looks again a little later. Called
+    /// when the switch or the readiness changes and after each change.
+    func settleCategory() {
+        guard !changingCategory else { return }
+        let wanted = showsMic
+        guard recordingCategory != wanted, failedCategory != wanted else { return }
+        if cueAudioPlaying() {
+            lookAgain(after: Self.cueAudioLook)
+            return
+        }
+        changingCategory = true
+        audio.setCategory(recording: wanted) { [weak self] failure in
+            self?.categoryChanged(recording: wanted, failure: failure)
+        }
+    }
+
+    private func categoryChanged(recording: Bool, failure: String?) {
+        changingCategory = false
+        if let failure {
+            recordingCategory = nil
+            failedCategory = recording
+            record("category_failed", ["category": Self.categoryName(recording), "error": failure])
+        } else {
+            recordingCategory = recording
+            failedCategory = nil
+            record("category", ["category": Self.categoryName(recording)])
+        }
+        let held = heldAudio
+        heldAudio = []
+        held.forEach { playHeld($0, timedOut: false) }
+        settleCategory()
+    }
+
+    private static func categoryName(_ recording: Bool) -> String { recording ? "record" : "playback" }
+
+    /// The app's cue audio asks to play: at once, unless a category change is in flight; then once the change is over,
+    /// or after `cueWaitLimit` at most, and the wait goes to the diagnostic record.
+    func whenAudioMayPlay(_ play: @escaping () -> Void) {
+        guard changingCategory else {
+            play()
+            return
+        }
+        nextHeldAudio += 1
+        let id = nextHeldAudio
+        heldAudio.append((id, now(), play))
+        later(Self.cueWaitLimit) { [weak self] in
+            guard let self, let index = heldAudio.firstIndex(where: { $0.id == id }) else { return }
+            playHeld(heldAudio.remove(at: index), timedOut: true)
+        }
+    }
+
+    private func playHeld(_ held: (id: Int, since: TimeInterval, play: () -> Void), timedOut: Bool) {
+        record("cue_waited", ["wait_ms": Int(((now() - held.since) * 1000).rounded()), "timed_out": timedOut])
+        held.play()
+    }
+
+    private func lookAgain(after delay: TimeInterval) {
+        guard !lookingAgain else { return }
+        lookingAgain = true
+        later(delay) { [weak self] in
+            self?.lookingAgain = false
+            self?.settleCategory()
         }
     }
 
@@ -121,94 +202,50 @@ final class VoiceCheckModel {
             return
         }
         guard let prompt = check.prompt else { return }
+        guard audioReady else {
+            // A failed change to recording is asked for again; a change in flight is waited for.
+            if failedCategory == true {
+                failedCategory = nil
+                settleCategory()
+            }
+            notice = .notNow
+            return
+        }
         guard mayListen() else {
             notice = .notNow
             return
         }
-        dropRepeatBack()
         epoch += 1
         heard = nil
         changedAt = nil
         listeningAt = nil
         notice = nil
         listening = true
-        // This listen sets the session to recording itself, and its end asks for playback again.
-        playbackPending = false
         record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
         recognizer.start(epoch: epoch, language: SystemVoiceCheckAccess.language)
     }
 
-    /// Ends a listen in progress without counting it: an input, leaving the screen, the switch.
+    /// Ends a listen in progress without counting it: an input, leaving the screen, the switch. The category stays.
     func cancel(reason: String) {
-        guard stopListening(reason: reason) else { return }
-        backToPlayback(after: 0)
+        stopListening(reason: reason)
     }
 
-    /// One of the app's cues is about to play: a listen in progress stops at once, uncounted, and the session is left
-    /// as it is until no cue audio plays.
+    /// One of the app's cues is about to play: a listen in progress stops at once, uncounted.
     func cueStarting() {
-        // A repeat-back still waiting would play after the cue, late; it is dropped.
-        dropRepeatBack()
-        guard stopListening(reason: "cue_audio") else { return }
-        backToPlayback(after: Self.cueAudioLook)
+        stopListening(reason: "cue_audio")
     }
 
-    /// The operating screen went away or the app left the front: a listen ends uncounted and a waiting repeat-back is
-    /// not said.
+    /// The operating screen went away or the app left the front: a listen ends uncounted.
     func leave(reason: String) {
         cancel(reason: reason)
-        dropRepeatBack()
     }
 
-    private func dropRepeatBack() {
-        repeatBack = nil
-    }
-
-    private func stopListening(reason: String) -> Bool {
-        guard listening else { return false }
+    private func stopListening(reason: String) {
+        guard listening else { return }
         listening = false
         recognizer.stop()
-        abandonRecording()
         notice = .stopped
         record("listen_cancelled", ["reason": reason])
-        return true
-    }
-
-    /// Asks for playback once no cue audio plays, looking first after `delay` seconds (0: on the next turn of the
-    /// main queue, so a cue raised by the same input has started by then).
-    private func backToPlayback(after delay: TimeInterval) {
-        playbackPending = true
-        lookAgain(after: delay)
-    }
-
-    private func lookAgain(after delay: TimeInterval) {
-        guard !lookingAgain else { return }
-        lookingAgain = true
-        later(delay) { [weak self] in
-            self?.lookingAgain = false
-            self?.playbackWhenQuiet()
-        }
-    }
-
-    private func playbackWhenQuiet() {
-        guard playbackPending, !playbackAsked, !listening else { return }
-        if cueAudioPlaying() {
-            lookAgain(after: Self.cueAudioLook)
-            return
-        }
-        playbackPending = false
-        playbackAsked = true
-        endRecording { [weak self] failure in
-            guard let self else { return }
-            playbackAsked = false
-            let sentence = repeatBack
-            repeatBack = nil
-            if let failure {
-                record("playback_failed", ["error": failure])
-                return
-            }
-            if let sentence, !listening { speak(sentence) }
-        }
     }
 
     func redoLast() {
@@ -225,7 +262,6 @@ final class VoiceCheckModel {
     func restart() {
         guard !listening else { return }
         check.restart()
-        dropRepeatBack()
         lastTry = nil
         notice = nil
         record("restart", [:])
@@ -255,9 +291,11 @@ final class VoiceCheckModel {
             listening = false
             recognizer.stop()
             notice = .failed(failure)
-            if failure == .permission { readiness = .refused }
             record("listen_failed", ["reason": failure.rawValue])
-            backToPlayback(after: 0)
+            if failure == .permission {
+                readiness = .refused
+                settleCategory()
+            }
         }
     }
 
@@ -308,10 +346,7 @@ final class VoiceCheckModel {
         listening = false
         recognizer.stop()
         let limit = Self.reachedLimit(start: listeningAt, end: end)
-        guard let one = check.record(heard: text, latencyMs: latencyMs, reachedLimit: limit) else {
-            backToPlayback(after: 0)
-            return
-        }
+        guard let one = check.record(heard: text, latencyMs: latencyMs, reachedLimit: limit) else { return }
         lastTry = one
         notice = nil
         record("try", Self.details(one))
@@ -331,7 +366,7 @@ final class VoiceCheckModel {
                     "own_missed_heard": summary.ownWordsMisses, "gate_passed": summary.gatePassed,
                 ])
         }
-        repeatBack = one.parsed.map(VoiceCheckWords.repeatBack)
-        backToPlayback(after: 0)
+        // Said at once, in the recording category the switch keeps, as the feature would say it.
+        if let parsed = one.parsed { speak(VoiceCheckWords.repeatBack(parsed)) }
     }
 }

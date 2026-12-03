@@ -26,6 +26,9 @@ protocol AxisSpeechRecognizing: AnyObject {
 final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
     private let vocabulary: VoiceAxisEndpoint.Vocabulary
+    /// Whether each listen sets the audio session to recording first (the hidden axis control); the voice check keeps
+    /// the session in recording itself while its switch is on, so its listens change no category.
+    private let preparesAudio: Bool
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -36,8 +39,9 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     private var timeout: DispatchWorkItem?
     private var interruption: NSObjectProtocol?
 
-    init(vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection) {
+    init(vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection, preparesAudio: Bool = true) {
         self.vocabulary = vocabulary
+        self.preparesAudio = preparesAudio
         interruption = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -75,6 +79,10 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
                     DispatchQueue.main.async {
                         guard let self, self.epoch == epoch else { return }
                         guard allowed else { self.finish(epoch, event: .failed(.permission)); return }
+                        guard self.preparesAudio else {
+                            self.capture(epoch: epoch, recognizer: recognizer)
+                            return
+                        }
                         CueAudioSession.prepareRecording { [weak self] ready in
                             guard let self, self.epoch == epoch else { return }
                             guard ready else { self.finish(epoch, event: .failed(.audio)); return }

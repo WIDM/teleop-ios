@@ -18,6 +18,10 @@ final class CuePlayer {
     /// The voice check's repeat-backs being said; any cue that plays cuts them off.
     private var voiceCheckSpeechIDs: Set<Int> = []
     private var soundUntil: TimeInterval = 0
+    /// Plays the app's audio once it may: at once, or, while the voice check changes the audio session's category,
+    /// once that change is over (`VoiceCheckModel.whenAudioMayPlay`). The cue's own bookkeeping is done before, so it
+    /// counts as playing while it waits.
+    var whenAudioMayPlay: (@escaping () -> Void) -> Void = { $0() }
     var hasAudio: Bool { !activeSpeechIDs.isEmpty || ProcessInfo.processInfo.systemUptime < soundUntil }
 
     func cancelVoiceAxisConfirmation() {
@@ -86,7 +90,11 @@ final class CuePlayer {
         voiceCheckSpeechIDs.insert(id)
         onSpeechEvent?("submit", id, DispatchTime.now().uptimeNanoseconds)
         onSpeechLog?("speech voice_check id=\(id)")
-        speech.speak(text, language: SpeechText.voiceLanguage(), interrupt: false, id: id)
+        whenAudioMayPlay { [weak self] in
+            // Cut off while it waited: nothing is said.
+            guard let self, voiceCheckSpeechIDs.contains(id) else { return }
+            speech.speak(text, language: SpeechText.voiceLanguage(), interrupt: false, id: id)
+        }
     }
     private var nextVoiceCheckSpeechID = -1
 
@@ -149,7 +157,8 @@ final class CuePlayer {
                 stopVoiceCheckSpeech()
                 onAudioWillPlay?()
                 soundUntil = ProcessInfo.processInfo.systemUptime + 1
-                sounds.play(sound)
+                let sounds = sounds
+                whenAudioMayPlay { sounds.play(sound) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.onAudioSettled?() }
             case .speak(let phrases, let interrupt, let id):
                 stopVoiceCheckSpeech()
@@ -160,8 +169,13 @@ final class CuePlayer {
                 }
                 onSpeechEvent?("submit", id, DispatchTime.now().uptimeNanoseconds)
                 awaitingSpeechStart[id] = phrases
-                speech.speak(
-                    SpeechText.string(phrases), language: SpeechText.voiceLanguage(), interrupt: interrupt, id: id)
+                let text = SpeechText.string(phrases)
+                let language = SpeechText.voiceLanguage()
+                whenAudioMayPlay { [weak self] in
+                    // Stopped while it waited: nothing is said.
+                    guard let self, activeSpeechIDs.contains(id) else { return }
+                    speech.speak(text, language: language, interrupt: interrupt, id: id)
+                }
             }
         }
     }

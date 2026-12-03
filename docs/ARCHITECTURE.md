@@ -510,17 +510,24 @@ at all is nothing heard. Its latency runs from the last change of the partial te
 final result; the final never moves that start, and with no partial before it the latency is null. A listen that ran
 to the 6 s limit is counted and not timed. Redo takes a try back and keeps it among `VoiceCheck.redone`.
 
-The audio session is never switched while cue audio plays or is about to. A cue that starts during a listen
-(`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once, drops a switch to recording not yet applied
-(`CueAudioSession.abandonRecording`) and leaves the category as it is; every other end of a listen looks on the next
-turn of the main queue. `.playback` is then asked for (`CueAudioSession.endRecording`) once `CuePlayer.hasAudio` is
-false, looking again every 0.25 s while it is not. So the session does not always return to playback at once, and it
-may not return: a failed switch is written to `session.log` as `playback_failed`, the session is marked unconfigured
-so the next `activate` sets it again, and the repeat-back is not said. After a good switch `CuePlayer.sayVoiceCheck`
-says the repeat-back sentence (`VoiceCheckWords.repeatBack`, the distances of "a little" and "again" shown as 1 and
-0.5 cm until the profile holds them). Any cue that plays cuts off a repeat-back being said; one still waiting is
-dropped when the switch goes off, the screen or the app is left, the check restarts, a new listen starts or a cue
-starts.
+The audio session's category follows the switch, not the listens. While the switch is on and ready
+(`VoiceCheckModel.settleCategory`), the session stays in the recording category, `.playAndRecord` with the speaker as
+default output (`CueAudioSession.setVoiceCheckCategory`, behind `VoiceCheckAudioSession` so tests decide the answers);
+when the switch goes off or stops being ready it goes back to `.playback`. The voice check's recogniser is made with
+`preparesAudio: false`, so a listen changes no category; the hidden axis control's still sets `.playAndRecord` for each
+of its listens, as before. So with the switch on, the app's own cues and the repeat-back play in the recording
+category, which is what the owner's loudness and volume-key check measures; with the switch off nothing about the
+audio session differs from 1.6.0. A category change is made only while `CuePlayer.hasAudio` is false; while it is
+true the change looks again every 0.25 s. While a change is in flight, `CuePlayer.whenAudioMayPlay` holds back the
+sound or speech of any cue that wants to start (its bookkeeping is done at once, so it counts as playing) until the
+change answers, at most 0.5 s (`VoiceCheckModel.cueWaitLimit`), then plays it anyway, and writes the wait to
+`session.log` as `voice_check cue_waited`. A failed change is written as `voice_check category_failed`, leaves the
+session unconfigured so the next `activate` sets playback, and is asked for again only when the switch, the readiness
+or a tap asks; no listen starts until the session is in the recording category with no change in flight
+(`audioReady`). A cue that starts during a listen (`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
+After a try `CuePlayer.sayVoiceCheck` says the repeat-back sentence at once (`VoiceCheckWords.repeatBack`, the
+distances of "a little" and "again" shown as 1 and 0.5 cm until the profile holds them). Any cue that plays cuts off a
+repeat-back.
 
 Each event is written to `session.log` as `voice_check <event> ...`; each try is also telemetry kind
 `voice_check_try`. The summary at the end gives the counts per round, nothing heard on its own line, the median and

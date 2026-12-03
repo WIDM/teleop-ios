@@ -48,13 +48,16 @@ What a maintainer needs to know:
 - `VoiceCheck` (TeleopCore) is the script: the fixed shuffled order, the outcome of a try, redo, restart and the
   summary. `VoiceCheckModel` (app) runs it behind `AxisSpeechRecognizing` and `VoiceCheckAccessing`, so tests feed text
   and decide permissions; UI tests use `-voiceCheckReadiness` and `-voiceCheckHears`.
-- After a voice check listen the session is asked to go back to `.playback` (`CueAudioSession.endRecording`) only once
-  no cue audio plays: a listen a cue cancels leaves the category as it is until the cue is over, and a switch to
-  recording not yet applied is dropped (`abandonRecording`). The switch back is asked for, not guaranteed: when it
-  fails, `playback_failed` is written to `session.log`, the session is marked unconfigured so the next activation sets
-  it again, and no repeat-back is said. Any cue cuts off a repeat-back, and one still waiting is dropped when the
-  switch goes off, the screen or the app is left, the check restarts or a new listen starts. The hidden axis control
-  still leaves the session in `.playAndRecord`, as before.
+- While the switch is on and ready the audio session stays in the recording category (`.playAndRecord` with the
+  speaker as default output, `CueAudioSession.setVoiceCheckCategory`); it goes back to `.playback` when the switch goes
+  off or stops being ready. A listen changes no category. So with the switch on, the app's own cues and the
+  repeat-back play in the recording category, and that is what the owner's loudness and volume-key check measures.
+  A category change is made only while no cue audio plays, and waits for it to end; cue audio that wants to start
+  while a change is in flight waits for it, at most 0.5 s, then plays anyway, and the wait is written to
+  `session.log` (`voice_check cue_waited`). A failed change is written as `voice_check category_failed`, leaves the
+  session unconfigured so the next activation sets playback, and is asked for again only by the switch, the readiness
+  or a tap. With the switch off nothing about the audio session differs from 1.6.0. Any cue cuts off a repeat-back.
+  The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
 - Latency runs from the last change of the partial text before the final result to the final result; null with no
   partial before it or no final; a listen that ran to the 6 s limit is counted, not timed. Median and worst are over
   tries that parsed to a command.

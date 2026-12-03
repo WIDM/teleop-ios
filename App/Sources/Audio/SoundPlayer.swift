@@ -6,16 +6,13 @@ protocol SoundPlaying: AnyObject {
 }
 
 /// The app's audio session: playback, so the ring switch on silent does not mute the cues, mixed with other audio.
-/// Voice selection and the voice check add microphone input after explicit permission; the voice check asks for
-/// playback again after each listen, once none of the app's cue audio is playing.
+/// Voice selection temporarily adds microphone input after explicit permission. The voice check keeps the recording
+/// category while its test switch is on and ready, and asks for playback again when the switch goes off.
 /// Activating it can block, so it happens off the main queue, once, when the players are made at launch.
 enum CueAudioSession {
     /// Main queue only.
     private static var configured = false
     private static let queue = DispatchQueue(label: "CueAudioSession")
-    /// Raised by `abandonRecording`; a switch to recording asked for under an older value is not applied.
-    private static var recordingGeneration = 0
-    private static let generationLock = NSLock()
 
     static func activate() {
         guard !configured else { return }
@@ -27,17 +24,9 @@ enum CueAudioSession {
         }
     }
 
-    /// A switch to recording asked for before now and not yet applied is dropped, and its completion is never called:
-    /// a cue is about to play, and the category must not change under it.
-    static func abandonRecording() {
-        generationLock.withLock { recordingGeneration += 1 }
-    }
-
     static func prepareRecording(_ completion: @escaping (Bool) -> Void) {
         configured = true
-        let generation = generationLock.withLock { recordingGeneration }
         queue.async {
-            guard generationLock.withLock({ recordingGeneration == generation }) else { return }
             let session = AVAudioSession.sharedInstance()
             let ready: Bool
             do {
@@ -49,16 +38,22 @@ enum CueAudioSession {
         }
     }
 
-    /// Back to playback after a listen, as at launch, so recording does not stay on for the rest of the run. The voice
-    /// check calls it after a listen once no cue audio plays. `completion` runs on the main queue with nil once the
-    /// category is set, or with what failed; after a failure the next `activate` sets the category again.
-    static func endRecording(_ completion: @escaping (String?) -> Void = { _ in }) {
+    /// The voice check's category: recording (`.playAndRecord` with the speaker as default output, as
+    /// `prepareRecording` sets it) or playback, as at launch. The voice check asks only while none of the app's cue
+    /// audio plays. `completion` runs on the main queue with nil once the category is set, or with what failed; after
+    /// a failure the next `activate` sets playback again.
+    static func setVoiceCheckCategory(recording: Bool, _ completion: @escaping (String?) -> Void) {
         configured = true
         queue.async {
             let session = AVAudioSession.sharedInstance()
             var failure: String?
             do {
-                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                if recording {
+                    try session.setCategory(
+                        .playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])
+                } else {
+                    try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                }
                 try session.setActive(true)
             } catch {
                 failure = String(describing: error)
@@ -70,11 +65,29 @@ enum CueAudioSession {
         }
     }
 
+    /// Tests: `done` runs on the main queue once every change asked for so far has been applied and answered.
+    static func afterPendingChanges(_ done: @escaping () -> Void) {
+        queue.async { DispatchQueue.main.async(execute: done) }
+    }
+
     /// After an interruption (a call, Siri) the session is made active again; the sound engine restarts itself at
     /// the next sound.
     static func reactivate() {
         guard configured else { return }
         queue.async { try? AVAudioSession.sharedInstance().setActive(true) }
+    }
+}
+
+/// The voice check's hold on the session's category, behind a protocol so tests decide the answers.
+protocol VoiceCheckAudioSession: AnyObject {
+    /// Sets recording or playback; `completion` runs on the main queue with nil, or with what failed.
+    func setCategory(recording: Bool, _ completion: @escaping (String?) -> Void)
+}
+
+/// The device's session (`CueAudioSession`).
+final class CueAudioCategory: VoiceCheckAudioSession {
+    func setCategory(recording: Bool, _ completion: @escaping (String?) -> Void) {
+        CueAudioSession.setVoiceCheckCategory(recording: recording, completion)
     }
 }
 
