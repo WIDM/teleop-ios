@@ -18,8 +18,11 @@ private final class VoiceCheckEars: AxisSpeechRecognizing {
         stops += 1
         listening = nil
     }
-    func hear(_ text: String, final: Bool = false) {
-        onEvent?(starts.last!.epoch, .transcript(text, final: final, capturedAt: 0))
+    /// A partial text, or the final result followed, as from the device's recogniser, by how the listen ended.
+    func hear(_ text: String, final: Bool = false, endedBy end: AxisSpeechEnd = .finalResult) {
+        let epoch = starts.last!.epoch
+        onEvent?(epoch, .transcript(text, final: final, capturedAt: 0))
+        if final, listening == epoch { onEvent?(epoch, .ended(end)) }
     }
     func send(_ event: AxisSpeechEvent) { onEvent?(starts.last!.epoch, event) }
 }
@@ -392,7 +395,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let model = makeModel(on: true)
         model.voiceCheck.tap()
         ears.hear("往前")
-        ears.send(.ended)
+        ears.send(.ended(.limit))
         XCTAssertEqual(model.voiceCheck.lastTry?.heard, "往前")
         XCTAssertNil(model.voiceCheck.lastTry?.latencyMs)
         XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .notUnderstood)
@@ -403,7 +406,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let model = makeModel(on: true)
         let first = model.voiceCheck.check.prompt!
         model.voiceCheck.tap()
-        ears.send(.ended)
+        ears.send(.ended(.noSpeech))
         XCTAssertEqual(model.voiceCheck.check.tries.count, 1)
         XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .nothingHeard)
         XCTAssertEqual(model.voiceCheck.lastTry?.meant, first.meant)
@@ -420,24 +423,86 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.check.summary.read.nothingHeard, 1)
     }
 
-    func testATryThatRunsToTheLimitIsCountedNotTimed() {
+    /// The 6 s rule takes how the listen ended from the recogniser, not from when the final arrived.
+    func testATryTheRecogniserEndedAtTheLimitIsCountedNotTimed() {
         let model = makeModel(on: true)
         let meant = model.voiceCheck.check.prompt!.meant
         model.voiceCheck.tap()
         clock += 1
         ears.hear(meant.canonicalPhrase)
-        clock += 5.2
-        ears.hear(meant.canonicalPhrase, final: true)
+        clock += 0.4
+        ears.hear(meant.canonicalPhrase, final: true, endedBy: .limit)
         let last = model.voiceCheck.lastTry
         XCTAssertEqual(last?.outcome, .right, "counted")
-        XCTAssertEqual(last?.reachedLimit, true)
+        XCTAssertEqual(last?.reachedLimit, true, "the recogniser says the limit ended it, though the final came early")
         XCTAssertNil(last?.latencyMs, "not timed")
         XCTAssertTrue(VoiceCheckWords.result(last!).hasSuffix("ran to the 6 s limit"), VoiceCheckWords.result(last!))
         let one = events.first { $0.0 == "try" }?.1
         XCTAssertEqual(one?["reached_limit"] as? Bool, true)
+        XCTAssertEqual(one?["ended_by"] as? String, "limit")
         XCTAssertTrue(one?["latency_ms"] is NSNull)
         XCTAssertEqual(model.voiceCheck.check.summary.reachedLimit, 1)
         XCTAssertNil(model.voiceCheck.check.summary.medianLatencyMs)
+    }
+
+    /// A final that arrives after 6 s from the tap, but at the end of a phrase, is timed: 800 ms here.
+    func testALateFinalAtTheEndOfAPhraseIsTimed() {
+        let model = makeModel(on: true)
+        let meant = model.voiceCheck.check.prompt!.meant
+        model.voiceCheck.tap()
+        clock += 5.2
+        ears.hear(meant.canonicalPhrase)
+        clock += 0.8
+        ears.hear(meant.canonicalPhrase, final: true, endedBy: .phraseEnd)
+        XCTAssertEqual(model.voiceCheck.lastTry?.reachedLimit, false)
+        XCTAssertEqual(model.voiceCheck.lastTry?.latencyMs, 800)
+        XCTAssertEqual(events.last { $0.0 == "try" }?.1["ended_by"] as? String, "phrase_end")
+    }
+
+    /// Every recogniser error that means no speech counts as nothing heard; a cancel by the system and any other failure
+    /// count as listening failed, on their own line, and as round 1 misses.
+    func testNoSpeechIsNothingHeardAndAnyOtherFailureIsATryOfItsOwn() {
+        for code in [1110, 203] {
+            let event = AxisSpeechRecognizer.completion(
+                for: NSError(domain: "kAFAssistantErrorDomain", code: code), vocabulary: .voiceCommands)
+            guard case .ended(.noSpeech) = event else { return XCTFail("\(code): \(event)") }
+        }
+        for (domain, code) in [("kLSRErrorDomain", 301), ("kAFAssistantErrorDomain", 216)] {
+            let event = AxisSpeechRecognizer.completion(
+                for: NSError(domain: domain, code: code), vocabulary: .voiceCommands)
+            guard case .ended(.cancelled) = event else { return XCTFail("\(domain) \(code): \(event)") }
+        }
+        guard
+            case .failed(.unavailable) = AxisSpeechRecognizer.completion(
+                for: NSError(domain: "kAFAssistantErrorDomain", code: 203))
+        else { return XCTFail("the hidden axis control keeps its rule") }
+
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        ears.hear("往")
+        ears.send(.ended(.noSpeech))
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .nothingHeard, "no speech, whatever partial came")
+        model.voiceCheck.tap()
+        ears.hear("往前")
+        ears.send(.failed(.audio))
+        let failed = model.voiceCheck.lastTry
+        XCTAssertEqual(failed?.outcome, .listeningFailed)
+        XCTAssertEqual(failed?.failure, "audio")
+        XCTAssertNil(model.voiceCheck.notice)
+        XCTAssertEqual(model.voiceCheck.check.prompt?.index, 2, "a try: the prompt advances")
+        XCTAssertEqual(VoiceCheckWords.result(failed!), "Listening failed (audio) → listening failed · counted")
+        model.voiceCheck.tap()
+        ears.send(.ended(.cancelled))
+        XCTAssertEqual(model.voiceCheck.lastTry?.failure, "cancelled")
+        let tries = events.filter { $0.0 == "try" }.map(\.1)
+        XCTAssertEqual(
+            tries.map { $0["outcome"] as? String }, ["nothing_heard", "listening_failed", "listening_failed"])
+        XCTAssertEqual(tries[1]["failure"] as? String, "audio")
+        XCTAssertEqual(tries[1]["ended_by"] as? String, "failure")
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(summary.read.listeningFailed, 2)
+        XCTAssertEqual(summary.read.missed, 3)
+        XCTAssertTrue(VoiceCheckWords.summary(summary).contains("Listening failed: round 1 2, round 2 0"))
     }
 
     func testNoListeningWhileTheAppSpeaks() {
@@ -569,6 +634,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let model = makeModel(on: true)
         model.voiceCheck.tap()
         ears.send(.failed(.permission))
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .listeningFailed, "counted as a try")
         XCTAssertEqual(model.voiceCheck.readiness, .refused)
         XCTAssertFalse(model.voiceCheck.showsMic)
         XCTAssertEqual(category.asked, [true, false], "no longer ready: back to playback")
@@ -647,6 +713,7 @@ final class VoiceCheckControlTests: XCTestCase {
             [
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
+                "Listening failed: round 1 0, round 2 0",
                 "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
                 "Passed: wrong command 0 (redone wrong 0); round 1 missed 0/63, max a tenth",
             ])
@@ -859,7 +926,7 @@ final class VoiceCheckControlTests: XCTestCase {
             switch (prompt.round, prompt.index) {
             case (.read, 0):
                 model.voiceCheck.tap()
-                ears.send(.ended)
+                ears.send(.ended(.noSpeech))
             case (.read, 1):
                 say(model, [], final: "網上一點")
             case (.ownWords, 0):
@@ -881,7 +948,8 @@ final class VoiceCheckControlTests: XCTestCase {
         let summary = events.last { $0.0 == "summary" }?.1 ?? [:]
         let numbers: [String: Int] = [
             "read_right": 61, "read_wrong_command": 0, "read_not_understood": 1, "read_nothing_heard": 1,
-            "own_right": 20, "own_wrong_command": 0, "own_not_understood": 1, "own_nothing_heard": 0,
+            "read_listening_failed": 0, "own_right": 20, "own_wrong_command": 0, "own_not_understood": 1,
+            "own_nothing_heard": 0, "own_listening_failed": 0,
             "median_latency_ms": 400, "worst_latency_ms": 400, "reached_limit": 0, "end_wait_ms": 500,
             "redone_wrong_command": 1,
         ]

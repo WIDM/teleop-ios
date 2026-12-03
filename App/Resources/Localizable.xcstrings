@@ -4448,22 +4448,6 @@
         }
       }
     },
-    "voice_check.notice.failed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listening failed; not counted. Try again."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "聆聽失敗，這次不算。請再試一次。"
-          }
-        }
-      }
-    },
     "voice_check.outcome.nothing_heard": {
       "localizations": {
         "en": {
@@ -4588,6 +4572,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@，一點"
+          }
+        }
+      }
+    },
+    "voice_check.outcome.listening_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "listening failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆聽失敗"
+          }
+        }
+      }
+    },
+    "voice_check.result_listening_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening failed (%@) → listening failed · counted"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆聽失敗（%@）→ 聆聽失敗，這次算一題"
+          }
+        }
+      }
+    },
+    "voice_check.summary.listening_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening failed: round 1 %1$ld, round 2 %2$ld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆聽失敗：第 1 輪 %1$ld，第 2 輪 %2$ld"
           }
         }
       }

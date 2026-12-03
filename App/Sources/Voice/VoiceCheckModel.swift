@@ -18,7 +18,6 @@ final class VoiceCheckModel {
         case notNow
         /// The listen was stopped by an input or a cue before it ended; nothing was counted.
         case stopped
-        case failed(AxisSpeechFailure)
     }
 
     /// The switch in Settings, kept across launches.
@@ -63,8 +62,8 @@ final class VoiceCheckModel {
     @ObservationIgnored private var heard: String?
     /// When the newest partial text changed; the final result never moves it.
     @ObservationIgnored private var changedAt: TimeInterval?
-    /// When the recogniser reported that it captures.
-    @ObservationIgnored private var listeningAt: TimeInterval?
+    /// The final result and its latency, kept until the recogniser says how the listen ended.
+    @ObservationIgnored private var final: (text: String, latencyMs: Int?)?
     /// A later look at the cue audio is already waiting.
     @ObservationIgnored private var lookingAgain = false
 
@@ -218,7 +217,7 @@ final class VoiceCheckModel {
         epoch += 1
         heard = nil
         changedAt = nil
-        listeningAt = nil
+        final = nil
         notice = nil
         listening = true
         record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
@@ -271,36 +270,39 @@ final class VoiceCheckModel {
         guard listening, epoch == self.epoch else { return }
         switch event {
         case .listening:
-            listeningAt = now()
+            break
         case .transcript(let text, let final, _):
             let at = now()
             if final {
-                // Only the partial texts before it start the time; the final result itself never does.
-                let latency = changedAt.map { Int(((at - $0) * 1000).rounded()) }
-                finish(heard: text, latencyMs: latency, at: at)
+                // Only the partial texts before it start the time; the final result itself never does. The try is
+                // counted once the recogniser says how the listen ended, which follows at once.
+                self.final = (text, changedAt.map { Int(((at - $0) * 1000).rounded()) })
                 return
             }
             if text != heard {
                 heard = text
                 changedAt = at
             }
-        case .ended:
-            // With no text at all the try counts as nothing heard.
-            finish(heard: heard ?? "", latencyMs: nil, at: now())
-        case .failed(let failure):
-            listening = false
-            recognizer.stop()
-            notice = .failed(failure)
-            record("listen_failed", ["reason": failure.rawValue])
-            if failure == .permission {
-                readiness = .refused
-                settleCategory()
+        case .ended(let reason):
+            switch reason {
+            case .noSpeech:
+                // Whatever partial came before, the recogniser heard no speech: nothing heard.
+                finish(heard: "", latencyMs: nil, reason: reason)
+            case .cancelled:
+                finish(heard: heard ?? "", latencyMs: nil, reason: reason, failure: reason.rawValue)
+            case .finalResult, .phraseEnd, .limit:
+                // With no final result the last partial counts, untimed; with no text at all, nothing heard.
+                finish(heard: final?.text ?? heard ?? "", latencyMs: final?.latencyMs, reason: reason)
             }
+        case .failed(let failure):
+            if failure == .permission { readiness = .refused }
+            finish(heard: heard ?? "", latencyMs: nil, reason: nil, failure: failure.rawValue)
+            if failure == .permission { settleCategory() }
         }
     }
 
     /// UI tests only (`-voiceCheckFinished YES`): a check already done, whose summary has every line it can have: a
-    /// redone wrong command, round 1 misses of both kinds, and round 2 misses with text. Nothing is recorded.
+    /// redone wrong command, round 1 misses of every kind, and round 2 misses with text. Nothing is recorded.
     func finishForUITests() {
         if let first = check.prompt {
             check.record(heard: VoiceCommand.canonical.first { $0 != first.meant }!.canonicalPhrase, latencyMs: 600)
@@ -315,7 +317,9 @@ final class VoiceCheckModel {
             case (.ownWords, 1): heard = "把夾爪合起來"
             default: heard = prompt.meant.canonicalPhrase
             }
-            check.record(heard: heard, latencyMs: heard == prompt.meant.canonicalPhrase ? 650 : nil)
+            check.record(
+                heard: heard, latencyMs: heard == prompt.meant.canonicalPhrase ? 650 : nil,
+                failure: (prompt.round, prompt.index) == (.read, 2) ? AxisSpeechFailure.unavailable.rawValue : nil)
         }
     }
 
@@ -328,6 +332,7 @@ final class VoiceCheckModel {
             "heard": one.heard,
             "parsed": one.parsed?.code ?? "none",
             "outcome": one.outcome.rawValue,
+            "failure": one.failure ?? NSNull(),
             "latency_ms": one.latencyMs ?? NSNull(),
             "reached_limit": one.reachedLimit,
             // The request requires on-device recognition, and the recogniser does not start without it.
@@ -335,21 +340,20 @@ final class VoiceCheckModel {
         ]
     }
 
-    /// Whether a listen that began capturing at `start` ran to the recogniser's limit by `end`, where the audio is
-    /// ended whatever was said; a little earlier counts, since the capture began just before it was reported.
-    static func reachedLimit(start: TimeInterval?, end: TimeInterval) -> Bool {
-        guard let start else { return false }
-        return end - start >= VoiceAxisEndpoint.listenLimit - 0.05
-    }
-
-    private func finish(heard text: String, latencyMs: Int?, at end: TimeInterval) {
+    /// Counts the listen that ended: how it ended comes from the recogniser (`reason`, nil for a failure); one that
+    /// ended at the limit is counted and not timed, and a failure counts as listening failed.
+    private func finish(heard text: String, latencyMs: Int?, reason: AxisSpeechEnd?, failure: String? = nil) {
         listening = false
         recognizer.stop()
-        let limit = Self.reachedLimit(start: listeningAt, end: end)
-        guard let one = check.record(heard: text, latencyMs: latencyMs, reachedLimit: limit) else { return }
+        guard
+            let one = check.record(
+                heard: text, latencyMs: latencyMs, reachedLimit: reason == .limit, failure: failure)
+        else { return }
         lastTry = one
         notice = nil
-        record("try", Self.details(one))
+        var details = Self.details(one)
+        details["ended_by"] = reason?.rawValue ?? "failure"
+        record("try", details)
         if check.finished {
             let summary = check.summary
             record(
@@ -360,6 +364,8 @@ final class VoiceCheckModel {
                     "own_right": summary.ownWords.right, "own_wrong_command": summary.ownWords.wrongCommand,
                     "own_not_understood": summary.ownWords.notUnderstood,
                     "read_nothing_heard": summary.read.nothingHeard, "own_nothing_heard": summary.ownWords.nothingHeard,
+                    "read_listening_failed": summary.read.listeningFailed,
+                    "own_listening_failed": summary.ownWords.listeningFailed,
                     "median_latency_ms": summary.medianLatencyMs ?? NSNull(),
                     "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "reached_limit": summary.reachedLimit,
                     "end_wait_ms": VoiceCheckWords.endWaitMs, "redone_wrong_command": summary.redoneWrongCommand,

@@ -8,10 +8,25 @@ enum AxisSpeechFailure: String, Error {
     case permission, unavailable, audio, interrupted, unsupportedTool
 }
 
+/// How a listen ended, as the recogniser knows it.
+enum AxisSpeechEnd: String {
+    /// The recogniser gave its final result on its own.
+    case finalResult = "final_result"
+    /// The audio was ended after a partial text that is one of the vocabulary's phrases (`phraseEndWait`).
+    case phraseEnd = "phrase_end"
+    /// The audio was ended at the limit, `VoiceAxisEndpoint.listenLimit` after the start.
+    case limit
+    /// The recogniser reported that it heard no speech.
+    case noSpeech = "no_speech"
+    /// The system cancelled the recognition (the app's own stops are never reported).
+    case cancelled
+}
+
 enum AxisSpeechEvent {
     case listening
     case transcript(String, final: Bool, capturedAt: TimeInterval)
-    case ended
+    /// After the final result, if one came, and once a listen is over for any reason but a failure.
+    case ended(AxisSpeechEnd)
     case failed(AxisSpeechFailure)
 }
 
@@ -37,6 +52,8 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     private var endpoint: VoiceAxisEndpoint?
     private var ending: DispatchWorkItem?
     private var timeout: DispatchWorkItem?
+    /// What ended the audio of this listen, once a deadline did.
+    private var audioEndedBy: AxisSpeechEnd?
     private var interruption: NSObjectProtocol?
 
     init(vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection, preparesAudio: Bool = true) {
@@ -111,14 +128,27 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         return request
     }
 
-    static func completion(for error: Error) -> AxisSpeechEvent {
+    /// The recogniser's errors that mean it heard no speech: 1110 ("No speech detected"), and 203 ("Retry"), which some
+    /// iOS versions report for the same silence. The voice check counts them as nothing heard.
+    static let noSpeechErrors: Set<Int> = [1110, 203]
+    /// The errors of a recognition the system cancelled.
+    static let cancelErrors: Set<String> = ["kLSRErrorDomain/301", "kAFAssistantErrorDomain/216"]
+
+    static func completion(
+        for error: Error, vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection
+    ) -> AxisSpeechEvent {
         let error = error as NSError
         // See the error codes documented on SFSpeechRecognitionTask.error.
         switch (error.domain, error.code) {
-        case ("kAFAssistantErrorDomain", 1110): return .ended
+        case ("kAFAssistantErrorDomain", 1110): return .ended(.noSpeech)
         case ("kAFAssistantErrorDomain", 1700): return .failed(.permission)
-        default: return .failed(.unavailable)
+        default: break
         }
+        // The hidden axis control keeps its own rule: anything else is a failure.
+        guard vocabulary == .voiceCommands else { return .failed(.unavailable) }
+        if error.domain == "kAFAssistantErrorDomain", noSpeechErrors.contains(error.code) { return .ended(.noSpeech) }
+        if cancelErrors.contains("\(error.domain)/\(error.code)") { return .ended(.cancelled) }
+        return .failed(.unavailable)
     }
 
     private func capture(epoch: Int, recognizer: SFSpeechRecognizer) {
@@ -139,7 +169,7 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
                             final: result.isFinal, capturedAt: captured))
                     guard self.epoch == epoch else { return }
                     if result.isFinal {
-                        self.finish(epoch, event: .ended)
+                        self.finish(epoch, event: .ended(self.audioEndedBy ?? .finalResult))
                         return
                     }
                     if let deadlines = self.endpoint?.deadlines(
@@ -149,7 +179,9 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
                         self.schedule(deadlines, epoch: epoch)
                     }
                 }
-                if let error { self.finish(epoch, event: Self.completion(for: error)) }
+                if let error {
+                    self.finish(epoch, event: Self.completion(for: error, vocabulary: self.vocabulary))
+                }
             }
         }
         let input = engine.inputNode
@@ -167,9 +199,13 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         ending?.cancel()
         timeout?.cancel()
         let now = ProcessInfo.processInfo.systemUptime
+        // Earlier than the hard deadline only after a phrase of the vocabulary.
+        let reason: AxisSpeechEnd =
+            endpoint.map { deadlines.endAudioAt < $0.hardDeadlines.endAudioAt } == true ? .phraseEnd : .limit
         if tapInstalled {
             let ending = DispatchWorkItem { [weak self] in
                 guard let self, self.epoch == epoch else { return }
+                self.audioEndedBy = reason
                 self.endCapture()
                 self.request?.endAudio()
             }
@@ -177,7 +213,8 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadlines.endAudioAt - now), execute: ending)
         }
         let timeout = DispatchWorkItem { [weak self] in
-            self?.finish(epoch, event: .ended)
+            guard let self else { return }
+            self.finish(epoch, event: .ended(self.audioEndedBy ?? .limit))
         }
         self.timeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadlines.finishAt - now), execute: timeout)
@@ -200,6 +237,7 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     func stop() {
         epoch = nil
         endpoint = nil
+        audioEndedBy = nil
         ending?.cancel()
         timeout?.cancel()
         ending = nil

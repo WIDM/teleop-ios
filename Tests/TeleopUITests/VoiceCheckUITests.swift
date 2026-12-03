@@ -93,7 +93,7 @@ final class VoiceCheckUITests: XCTestCase {
                 app.launch()
                 expect(app, "voice_check.card")
                 let lines = app.descendants(matching: .any).matching(identifier: "voice_check.line").count
-                XCTAssertEqual(lines, finished ? 6 : 1, "\(what): the card's lines under the first")
+                XCTAssertEqual(lines, finished ? 7 : 1, "\(what): the card's lines under the first")
                 if finished {
                     let title = app.element("voice_check.prompt").label
                     XCTAssertTrue(title == "Check done" || title == "檢查完成", "\(what): \(title)")

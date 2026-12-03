@@ -86,6 +86,7 @@ final class ScriptedVoiceRecognizer: AxisSpeechRecognizing {
                 guard let self, self.epoch == epoch else { return }
                 self.epoch = nil
                 onEvent?(epoch, .transcript(text, final: true, capturedAt: now))
+                onEvent?(epoch, .ended(.finalResult))
             }
         }
     }

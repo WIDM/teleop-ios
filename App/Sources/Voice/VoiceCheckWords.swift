@@ -96,13 +96,18 @@ enum VoiceCheckWords {
         case .wrongCommand: return L10n.string("voice_check.outcome.wrong_command")
         case .notUnderstood: return L10n.string("voice_check.outcome.not_understood")
         case .nothingHeard: return L10n.string("voice_check.outcome.nothing_heard")
+        case .listeningFailed: return L10n.string("voice_check.outcome.listening_failed")
         }
     }
 
     /// Heard 「前進一點」 → forward, a little · right · 420 ms
     /// Heard nothing → nothing heard, counted.
+    /// Listening failed (audio) → listening failed, counted.
     static func result(_ one: VoiceCheck.Try) -> String {
         if one.outcome == .nothingHeard { return L10n.string("voice_check.result_nothing_heard") }
+        if let failure = one.failure {
+            return String(format: L10n.string("voice_check.result_listening_failed"), failure)
+        }
         let parsed = one.parsed.map(meaning) ?? L10n.string("voice_check.parsed_nothing")
         let latency =
             one.reachedLimit
@@ -137,12 +142,15 @@ enum VoiceCheckWords {
             String(
                 format: L10n.string("voice_check.summary.nothing_heard"), summary.read.nothingHeard,
                 summary.ownWords.nothingHeard),
+            String(
+                format: L10n.string("voice_check.summary.listening_failed"), summary.read.listeningFailed,
+                summary.ownWords.listeningFailed),
             latency,
             String(
                 format: L10n.string(
                     summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
                 summary.read.wrongCommand + summary.ownWords.wrongCommand, summary.redoneWrongCommand,
-                summary.read.notUnderstood + summary.read.nothingHeard, summary.read.total),
+                summary.read.missed, summary.read.total),
         ] + misses(summary.ownWordsMisses)
     }
 
@@ -161,7 +169,6 @@ enum VoiceCheckWords {
         switch notice {
         case .notNow: return L10n.string("voice_check.notice.not_now")
         case .stopped: return L10n.string("voice_check.notice.stopped")
-        case .failed: return L10n.string("voice_check.notice.failed")
         }
     }
 

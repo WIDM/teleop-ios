@@ -18,8 +18,11 @@ public struct VoiceCheck: Equatable, Sendable {
         case wrongCommand = "wrong_command"
         /// Parsed to nothing.
         case notUnderstood = "not_understood"
-        /// The listen ended with no text at all: a phrase that was said and not heard is the miss the check looks for.
+        /// The listen ended with no text at all, or the recogniser said it heard no speech: a phrase that was said and
+        /// not heard is the miss the check looks for.
         case nothingHeard = "nothing_heard"
+        /// The recogniser failed, or was cancelled by the system, before it gave a result. A miss like the others.
+        case listeningFailed = "listening_failed"
     }
 
     /// What the screen asks for now.
@@ -44,12 +47,15 @@ public struct VoiceCheck: Equatable, Sendable {
         public let meant: VoiceCommand
         public let heard: String
         public let parsed: VoiceCommand?
+        /// Why the recogniser failed, for a listen that failed; nil otherwise.
+        public let failure: String?
         /// From the last change of the partial text that came before the final result, to the final result; nil when
         /// no final result came, when no partial came before it, or when the listen ran to its limit.
         public let latencyMs: Int?
-        /// The listen ran to the recogniser's limit (`VoiceAxisEndpoint.listenLimit`): counted, not timed.
+        /// The recogniser ended the listen at its limit (`VoiceAxisEndpoint.listenLimit`): counted, not timed.
         public let reachedLimit: Bool
         public var outcome: Outcome {
+            if failure != nil { return .listeningFailed }
             if heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nothingHeard }
             guard let parsed else { return .notUnderstood }
             return parsed == meant ? .right : .wrongCommand
@@ -61,7 +67,10 @@ public struct VoiceCheck: Equatable, Sendable {
         public var wrongCommand = 0
         public var notUnderstood = 0
         public var nothingHeard = 0
-        public var total: Int { right + wrongCommand + notUnderstood + nothingHeard }
+        public var listeningFailed = 0
+        public var total: Int { right + wrongCommand + notUnderstood + nothingHeard + listeningFailed }
+        /// The tries that gave no command: not understood, nothing heard and listening failed.
+        public var missed: Int { notUnderstood + nothingHeard + listeningFailed }
     }
 
     public struct Summary: Equatable, Sendable {
@@ -76,8 +85,8 @@ public struct VoiceCheck: Equatable, Sendable {
         public let redoneWrongCommand: Int
         /// What round 2's misses (not understood, with text) heard, in order: the phrasings to consider adding.
         public let ownWordsMisses: [String]
-        /// Wrong command 0 over both rounds, and round 1's misses (not understood and nothing heard) at most a tenth of
-        /// round 1. Round 2 has no miss limit.
+        /// Wrong command 0 over both rounds, and round 1's misses (not understood, nothing heard and listening failed)
+        /// at most a tenth of round 1. Round 2 has no miss limit.
         public let gatePassed: Bool
     }
 
@@ -111,14 +120,17 @@ public struct VoiceCheck: Equatable, Sendable {
 
     public var finished: Bool { prompt == nil }
 
-    /// Counts what was heard against the prompt and moves on; empty `heard` counts as nothing heard. Nil, and nothing
-    /// counted, once the check is finished.
+    /// Counts what was heard against the prompt and moves on; empty `heard` counts as nothing heard, and a `failure`
+    /// as listening failed. Nil, and nothing counted, once the check is finished.
     @discardableResult
-    public mutating func record(heard: String, latencyMs: Int?, reachedLimit: Bool = false) -> Try? {
+    public mutating func record(
+        heard: String, latencyMs: Int?, reachedLimit: Bool = false, failure: String? = nil
+    ) -> Try? {
         guard let prompt else { return nil }
         let one = Try(
             round: prompt.round, index: prompt.index, meant: prompt.meant, heard: heard,
-            parsed: VoiceCommand.parse(heard), latencyMs: reachedLimit ? nil : latencyMs, reachedLimit: reachedLimit)
+            parsed: failure == nil ? VoiceCommand.parse(heard) : nil, failure: failure,
+            latencyMs: reachedLimit || failure != nil ? nil : latencyMs, reachedLimit: reachedLimit)
         tries.append(one)
         return one
     }
@@ -144,12 +156,13 @@ public struct VoiceCheck: Equatable, Sendable {
             case .wrongCommand: counts[one.round]!.wrongCommand += 1
             case .notUnderstood: counts[one.round]!.notUnderstood += 1
             case .nothingHeard: counts[one.round]!.nothingHeard += 1
+            case .listeningFailed: counts[one.round]!.listeningFailed += 1
             }
         }
         let latencies = tries.filter { $0.parsed != nil }.compactMap(\.latencyMs).sorted()
         let read = counts[.read]!, own = counts[.ownWords]!
         let wrong = read.wrongCommand + own.wrongCommand
-        let readMissed = read.notUnderstood + read.nothingHeard
+        let readMissed = read.missed
         return Summary(
             read: read, ownWords: own, medianLatencyMs: Self.median(latencies), worstLatencyMs: latencies.last,
             reachedLimit: tries.filter(\.reachedLimit).count,

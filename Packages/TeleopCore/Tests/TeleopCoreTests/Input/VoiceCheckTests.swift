@@ -63,6 +63,21 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertEqual(summary.read.total, 3)
     }
 
+    func testAFailedListenCountsAsListeningFailedAndIsARoundOneMiss() {
+        var check = VoiceCheck()
+        let failed = check.record(heard: "前進", latencyMs: 300, failure: "unavailable")
+        XCTAssertEqual(failed?.outcome, .listeningFailed)
+        XCTAssertEqual(failed?.failure, "unavailable")
+        XCTAssertNil(failed?.parsed, "no command from a failed listen")
+        XCTAssertNil(failed?.latencyMs, "not timed")
+        XCTAssertEqual(check.prompt?.index, 1, "the prompt advances")
+        let summary = check.summary
+        XCTAssertEqual(summary.read.listeningFailed, 1)
+        XCTAssertEqual(summary.read.notUnderstood, 0)
+        XCTAssertEqual(summary.read.total, 1)
+        XCTAssertEqual(summary.read.missed, 1)
+    }
+
     func testARedoneTryIsKeptAndARedoneWrongCommandShowsInTheSummary() {
         var check = VoiceCheck()
         let meant = check.prompt!.meant
@@ -130,7 +145,9 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testTheGateWantsNoWrongCommandAndAtMostATenthOfRoundOneMissed() {
-        func run(wrongAt: Set<Int> = [], missedAt: Set<Int> = [], silentAt: Set<Int> = []) -> VoiceCheck.Summary {
+        func run(
+            wrongAt: Set<Int> = [], missedAt: Set<Int> = [], silentAt: Set<Int> = [], failedAt: Set<Int> = []
+        ) -> VoiceCheck.Summary {
             var check = VoiceCheck()
             var index = 0
             while let prompt = check.prompt {
@@ -144,7 +161,7 @@ final class VoiceCheckTests: XCTestCase {
                 } else {
                     heard = prompt.meant.canonicalPhrase
                 }
-                check.record(heard: heard, latencyMs: 200)
+                check.record(heard: heard, latencyMs: 200, failure: failedAt.contains(index) ? "audio" : nil)
                 index += 1
             }
             return check.summary
@@ -154,6 +171,9 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertFalse(run(missedAt: Set(0..<7)).gatePassed, "7 of 63 is over a tenth")
         XCTAssertTrue(run(missedAt: [0, 1, 2], silentAt: [3, 4, 5]).gatePassed, "nothing heard is a miss too")
         XCTAssertFalse(run(missedAt: [0, 1, 2], silentAt: [3, 4, 5, 6]).gatePassed)
+        XCTAssertTrue(run(missedAt: [0, 1], silentAt: [2, 3], failedAt: [4, 5]).gatePassed, "a failed listen too")
+        XCTAssertFalse(run(missedAt: [0, 1], silentAt: [2, 3], failedAt: [4, 5, 6]).gatePassed)
+        XCTAssertTrue(run(failedAt: Set(63..<84)).gatePassed, "round 2 has no miss limit for failures either")
         let ownWords = run(missedAt: Set(63..<84))
         XCTAssertTrue(ownWords.gatePassed, "round 2 has no miss limit")
         XCTAssertEqual(ownWords.ownWordsMisses, (63..<84).map { "聽不懂\($0)" }, "round 2's misses are listed")
