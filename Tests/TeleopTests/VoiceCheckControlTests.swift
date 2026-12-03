@@ -755,6 +755,36 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(events.last { $0.0 == "summary" }?.1["redone_wrong_command"] as? Int, 1)
     }
 
+    /// In round 2, 往前一公分 answers 「往前，一點」: right, the same 1 cm, said back as such, and the record keeps the
+    /// amount word that was said.
+    func testOneCentimetreAnswersALittleInOwnWords() {
+        let model = makeModel(on: true)
+        while let prompt = model.voiceCheck.check.prompt {
+            if prompt.round == .ownWords, case .move(let direction, .little) = prompt.meant {
+                let words = VoiceCommand.move(direction, .centimetres(1))
+                say(model, [], final: oneCentimetre(direction))
+                XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .right, oneCentimetre(direction))
+                XCTAssertEqual(model.voiceCheck.lastTry?.parsed, words)
+                XCTAssertEqual(events.last { $0.0 == "try" }?.1["parsed"] as? String, words.code)
+                XCTAssertEqual(speech.spoken.last, VoiceCheckWords.repeatBack(prompt.meant), "the same sentence")
+            } else {
+                say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase)
+            }
+        }
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(summary.ownWords.right, 21)
+        XCTAssertEqual(summary.ownWords.wrongCommand, 0)
+        XCTAssertTrue(summary.gatePassed)
+    }
+
+    /// 往前一公分, 往左一公分: own words, not the round 1 phrase.
+    private func oneCentimetre(_ direction: VoiceDirection) -> String {
+        let words: [VoiceDirection: String] = [
+            .forward: "往前", .back: "往後", .left: "往左", .right: "往右", .up: "往上", .down: "往下",
+        ]
+        return words[direction]! + "一公分"
+    }
+
     func testRoundTwoMissesAreListedAndDoNotFailTheGate() {
         let model = makeModel(on: true)
         while let prompt = model.voiceCheck.check.prompt {

@@ -5,7 +5,7 @@ import TeleopCore
 enum VoiceCheckWords {
     /// The distances shown for "a little" and "again" in this build. The next step reads them from the robot's
     /// profile; nothing moves by them here.
-    static let littleCentimetres = 1.0
+    static let littleCentimetres = VoiceAmount.littleCentimetres
     static let againCentimetres = 0.5
 
     /// The app's own end-of-phrase wait, which every timed try includes, in milliseconds.
@@ -18,10 +18,7 @@ enum VoiceCheckWords {
     }
 
     static func centimetres(_ amount: VoiceAmount) -> Double {
-        switch amount {
-        case .little: return littleCentimetres
-        case .centimetres(let n): return Double(n)
-        }
+        amount.resolvedCentimetres
     }
 
     static func direction(_ direction: VoiceDirection) -> String {

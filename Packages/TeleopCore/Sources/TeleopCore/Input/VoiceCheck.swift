@@ -12,7 +12,8 @@ public struct VoiceCheck: Equatable, Sendable {
     }
 
     public enum Outcome: String, Equatable, Sendable {
-        /// Parsed to the command meant.
+        /// Parsed to a command that does what the one meant does: the same direction and distance, whatever amount word
+        /// was said (`VoiceCommand.sameMeaning`).
         case right
         /// Parsed to another command: the case that must never happen.
         case wrongCommand = "wrong_command"
@@ -58,7 +59,7 @@ public struct VoiceCheck: Equatable, Sendable {
             if failure != nil { return .listeningFailed }
             if heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nothingHeard }
             guard let parsed else { return .notUnderstood }
-            return parsed == meant ? .right : .wrongCommand
+            return parsed.sameMeaning(as: meant) ? .right : .wrongCommand
         }
     }
 

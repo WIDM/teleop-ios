@@ -10,6 +10,17 @@ public enum VoiceDirection: String, CaseIterable, Equatable, Sendable {
 public enum VoiceAmount: Equatable, Hashable, Sendable {
     case little
     case centimetres(Int)
+
+    /// "A little" in this build, in centimetres; the next step reads it from the robot's profile.
+    public static let littleCentimetres = 1.0
+
+    /// The distance the amount resolves to, in centimetres.
+    public var resolvedCentimetres: Double {
+        switch self {
+        case .little: return Self.littleCentimetres
+        case .centimetres(let n): return Double(n)
+        }
+    }
 }
 
 public enum VoiceJaws: String, Equatable, Sendable {
@@ -95,6 +106,16 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
         case .again: return "again"
         case .gripper(let jaws): return jaws.rawValue
         }
+    }
+
+    /// Whether the two commands do the same: moves in the same direction whose amounts resolve to the same distance
+    /// (in this build "a little" and one centimetre are both 1 cm), or the same other command. The amount words stay
+    /// distinct: `self == other` still tells them apart.
+    public func sameMeaning(as other: VoiceCommand) -> Bool {
+        if case .move(let direction, let amount) = self, case .move(let otherDirection, let otherAmount) = other {
+            return direction == otherDirection && amount.resolvedCentimetres == otherAmount.resolvedCentimetres
+        }
+        return self == other
     }
 
     /// The command named by the whole of `text`, or nil. The text must be exactly one wording of the table once

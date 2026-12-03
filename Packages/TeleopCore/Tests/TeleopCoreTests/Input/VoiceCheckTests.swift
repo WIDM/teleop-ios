@@ -63,6 +63,36 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertEqual(summary.read.total, 3)
     }
 
+    /// Right means the same direction and distance: 一公分 answers 一點, since both resolve to 1 cm in this build; the
+    /// amount word said stays in the try.
+    func testATryIsScoredByWhatItWouldDoNotByItsAmountWord() {
+        var check = VoiceCheck()
+        while check.prompt?.meant != .move(.forward, .little) {
+            check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300)
+        }
+        let index = check.tries.count
+        let oneCm = check.record(heard: "往前一公分", latencyMs: 300)
+        XCTAssertEqual(oneCm?.outcome, .right)
+        XCTAssertEqual(oneCm?.parsed, .move(.forward, .centimetres(1)), "the amount word said is kept")
+        XCTAssertEqual(oneCm?.meant, .move(.forward, .little))
+        for (heard, outcome) in [
+            ("前進1cm", VoiceCheck.Outcome.right), ("前進兩公分", .wrongCommand), ("後退一公分", .wrongCommand),
+            ("再一點", .wrongCommand),
+        ] {
+            check.redoLast()
+            XCTAssertEqual(check.prompt?.index, index)
+            XCTAssertEqual(check.record(heard: heard, latencyMs: 300)?.outcome, outcome, heard)
+        }
+        XCTAssertTrue(VoiceCommand.move(.left, .little).sameMeaning(as: .move(.left, .centimetres(1))))
+        XCTAssertFalse(VoiceCommand.move(.left, .little).sameMeaning(as: .move(.right, .centimetres(1))))
+        XCTAssertFalse(VoiceCommand.move(.up, .centimetres(2)).sameMeaning(as: .move(.up, .centimetres(3))))
+        XCTAssertTrue(VoiceCommand.again.sameMeaning(as: .again), "again matches only again")
+        XCTAssertFalse(VoiceCommand.again.sameMeaning(as: .move(.forward, .little)))
+        XCTAssertFalse(VoiceCommand.move(.forward, .little).sameMeaning(as: .again))
+        XCTAssertFalse(VoiceCommand.gripper(.close).sameMeaning(as: .gripper(.open)))
+        XCTAssertNotEqual(VoiceCommand.move(.left, .little), .move(.left, .centimetres(1)), "still distinct")
+    }
+
     func testAFailedListenCountsAsListeningFailedAndIsARoundOneMiss() {
         var check = VoiceCheck()
         let failed = check.record(heard: "前進", latencyMs: 300, failure: "unavailable")
