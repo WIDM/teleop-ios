@@ -74,7 +74,10 @@ public struct VoiceCheck: Equatable, Sendable {
         public let reachedLimit: Int
         /// Redone tries that had parsed to a wrong command: a pass reached by redoing them shows here.
         public let redoneWrongCommand: Int
-        /// Wrong command 0, and not understood and nothing heard together at most a tenth of all tries.
+        /// What round 2's misses (not understood, with text) heard, in order: the phrasings to consider adding.
+        public let ownWordsMisses: [String]
+        /// Wrong command 0 over both rounds, and round 1's misses (not understood and nothing heard) at most a tenth of
+        /// round 1. Round 2 has no miss limit.
         public let gatePassed: Bool
     }
 
@@ -145,14 +148,14 @@ public struct VoiceCheck: Equatable, Sendable {
         }
         let latencies = tries.filter { $0.parsed != nil }.compactMap(\.latencyMs).sorted()
         let read = counts[.read]!, own = counts[.ownWords]!
-        let total = read.total + own.total
         let wrong = read.wrongCommand + own.wrongCommand
-        let missed = read.notUnderstood + own.notUnderstood + read.nothingHeard + own.nothingHeard
+        let readMissed = read.notUnderstood + read.nothingHeard
         return Summary(
             read: read, ownWords: own, medianLatencyMs: Self.median(latencies), worstLatencyMs: latencies.last,
             reachedLimit: tries.filter(\.reachedLimit).count,
             redoneWrongCommand: redone.filter { $0.outcome == .wrongCommand }.count,
-            gatePassed: total > 0 && wrong == 0 && missed * 10 <= total)
+            ownWordsMisses: tries.filter { $0.round == .ownWords && $0.outcome == .notUnderstood }.map(\.heard),
+            gatePassed: read.total > 0 && wrong == 0 && readMissed * 10 <= read.total)
     }
 
     static func median(_ sorted: [Int]) -> Int? {

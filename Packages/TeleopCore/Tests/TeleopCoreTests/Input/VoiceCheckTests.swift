@@ -129,8 +129,8 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertEqual(VoiceAxisEndpoint.listenLimit, 6)
     }
 
-    func testTheGateWantsNoWrongCommandAndAtMostATenthNotUnderstood() {
-        func run(wrongAt: Set<Int> = [], missedAt: Set<Int> = []) -> VoiceCheck.Summary {
+    func testTheGateWantsNoWrongCommandAndAtMostATenthOfRoundOneMissed() {
+        func run(wrongAt: Set<Int> = [], missedAt: Set<Int> = [], silentAt: Set<Int> = []) -> VoiceCheck.Summary {
             var check = VoiceCheck()
             var index = 0
             while let prompt = check.prompt {
@@ -138,7 +138,9 @@ final class VoiceCheckTests: XCTestCase {
                 if wrongAt.contains(index) {
                     heard = VoiceCommand.canonical.first { $0 != prompt.meant }!.canonicalPhrase
                 } else if missedAt.contains(index) {
-                    heard = "聽不懂"
+                    heard = "聽不懂\(index)"
+                } else if silentAt.contains(index) {
+                    heard = ""
                 } else {
                     heard = prompt.meant.canonicalPhrase
                 }
@@ -148,9 +150,16 @@ final class VoiceCheckTests: XCTestCase {
             return check.summary
         }
         XCTAssertTrue(run().gatePassed)
-        XCTAssertTrue(run(missedAt: Set(0..<8)).gatePassed, "8 of 84 is under a tenth")
-        XCTAssertFalse(run(missedAt: Set(0..<9)).gatePassed, "9 of 84 is over a tenth")
-        XCTAssertFalse(run(wrongAt: [70]).gatePassed, "one wrong command fails")
+        XCTAssertTrue(run(missedAt: Set(0..<6)).gatePassed, "6 of round 1's 63 is under a tenth")
+        XCTAssertFalse(run(missedAt: Set(0..<7)).gatePassed, "7 of 63 is over a tenth")
+        XCTAssertTrue(run(missedAt: [0, 1, 2], silentAt: [3, 4, 5]).gatePassed, "nothing heard is a miss too")
+        XCTAssertFalse(run(missedAt: [0, 1, 2], silentAt: [3, 4, 5, 6]).gatePassed)
+        let ownWords = run(missedAt: Set(63..<84))
+        XCTAssertTrue(ownWords.gatePassed, "round 2 has no miss limit")
+        XCTAssertEqual(ownWords.ownWordsMisses, (63..<84).map { "聽不懂\($0)" }, "round 2's misses are listed")
+        XCTAssertEqual(run(missedAt: [1, 70], silentAt: [71]).ownWordsMisses, ["聽不懂70"], "with text, round 2 only")
+        XCTAssertFalse(run(wrongAt: [70]).gatePassed, "one wrong command fails, in either round")
+        XCTAssertFalse(run(wrongAt: [5]).gatePassed)
         let split = run(wrongAt: [70], missedAt: [1, 2])
         XCTAssertEqual(split.read.notUnderstood, 2)
         XCTAssertEqual(split.ownWords.wrongCommand, 1)

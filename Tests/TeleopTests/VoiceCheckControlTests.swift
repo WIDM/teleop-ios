@@ -453,6 +453,25 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(events.last { $0.0 == "summary" }?.1["redone_wrong_command"] as? Int, 1)
     }
 
+    func testRoundTwoMissesAreListedAndDoNotFailTheGate() {
+        let model = makeModel(on: true)
+        while let prompt = model.voiceCheck.check.prompt {
+            if prompt.round == .ownWords, prompt.index < 2 {
+                say(model, [], final: prompt.index == 0 ? "再半公分" : "合起來")
+            } else {
+                say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase, latency: 0.3)
+            }
+        }
+        let summary = model.voiceCheck.check.summary
+        XCTAssertTrue(summary.gatePassed)
+        XCTAssertEqual(summary.ownWords.notUnderstood, 2)
+        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "Round 2 misses: “再半公分”, “合起來”")
+        XCTAssertEqual(
+            events.last { $0.0 == "summary" }?.1["own_missed_heard"] as? [String], ["再半公分", "合起來"])
+        L10n.language = .zhHant
+        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：「再半公分」、「合起來」")
+    }
+
     func testTheWholeCheckEndsWithItsSummaryAndTheMicStopsListening() {
         let model = makeModel(on: true)
         while let prompt = model.voiceCheck.check.prompt {
@@ -473,7 +492,7 @@ final class VoiceCheckControlTests: XCTestCase {
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
                 "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
-                "Passed: no wrong command, not understood at most a tenth; redone wrong commands 0",
+                "Passed: wrong command 0; round 1 misses 0 of 63, at most a tenth; redone wrong commands 0",
             ])
     }
 

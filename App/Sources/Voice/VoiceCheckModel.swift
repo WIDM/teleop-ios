@@ -284,7 +284,7 @@ final class VoiceCheckModel {
                     "median_latency_ms": summary.medianLatencyMs ?? NSNull(),
                     "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "reached_limit": summary.reachedLimit,
                     "end_wait_ms": VoiceCheckWords.endWaitMs, "redone_wrong_command": summary.redoneWrongCommand,
-                    "gate_passed": summary.gatePassed,
+                    "own_missed_heard": summary.ownWordsMisses, "gate_passed": summary.gatePassed,
                 ])
         }
         repeatBack = one.parsed.map(VoiceCheckWords.repeatBack)

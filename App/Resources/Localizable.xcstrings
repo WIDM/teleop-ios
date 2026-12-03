@@ -4389,13 +4389,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passed: no wrong command, not understood at most a tenth; redone wrong commands %ld"
+            "value": "Passed: wrong command 0; round 1 misses %1$ld of %2$ld, at most a tenth; redone wrong commands %3$ld"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "通過：沒有聽成別的指令，沒聽懂不超過一成；重做掉的聽錯 %ld 題"
+            "value": "通過：聽成別的指令 0；第 1 輪漏掉 %1$ld/%2$ld，不超過一成；重做掉的聽錯 %3$ld 題"
           }
         }
       }
@@ -4405,13 +4405,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not passed: wrong command must be 0, not understood at most a tenth; redone wrong commands %ld"
+            "value": "Not passed: wrong command must be 0, round 1 misses at most a tenth (%1$ld of %2$ld); redone wrong commands %3$ld"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "未通過：聽成別的指令必須是 0，沒聽懂不超過一成；重做掉的聽錯 %ld 題"
+            "value": "未通過：聽成別的指令須為 0，第 1 輪漏掉不超過一成（%1$ld/%2$ld）；重做掉的聽錯 %3$ld 題"
           }
         }
       }
@@ -4524,6 +4524,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "聽到 %ld 秒上限"
+          }
+        }
+      }
+    },
+    "voice_check.summary.own_words_misses": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round 2 misses: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 2 輪沒聽懂：%@"
+          }
+        }
+      }
+    },
+    "voice_check.summary.quoted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」"
+          }
+        }
+      }
+    },
+    "voice_check.summary.separator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
           }
         }
       }

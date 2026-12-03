@@ -137,7 +137,19 @@ enum VoiceCheckWords {
             String(
                 format: L10n.string(
                     summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
+                summary.read.notUnderstood + summary.read.nothingHeard, summary.read.total,
                 summary.redoneWrongCommand),
+        ] + misses(summary.ownWordsMisses)
+    }
+
+    /// Round 2's misses as heard, on a line of their own when there are any.
+    static func misses(_ heard: [String]) -> [String] {
+        guard !heard.isEmpty else { return [] }
+        let quoted = heard.map { String(format: L10n.string("voice_check.summary.quoted"), $0) }
+        return [
+            String(
+                format: L10n.string("voice_check.summary.own_words_misses"),
+                quoted.joined(separator: L10n.string("voice_check.summary.separator")))
         ]
     }
 
