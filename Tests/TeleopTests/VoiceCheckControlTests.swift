@@ -71,14 +71,22 @@ private final class VoiceCheckWire: LinkTransport {
     }
 }
 
-/// The launch's choice of category for the voice check: counts the asks for recording and answers at once.
+/// The launch's choice of category for the voice check: counts the asks for recording and answers at once, or, with
+/// `answersLate`, keeps the answer until the test gives it (`answer`).
 private final class VoiceCheckCategory: VoiceCheckAudioSession {
     var asked = 0
     /// What the launch answers: whether recording was set.
     var sets = true
+    var answersLate = false
+    private var pending: ((Bool) -> Void)?
     func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
         asked += 1
-        answer(sets)
+        if answersLate { pending = answer } else { answer(sets) }
+    }
+    /// The late answer: whether recording was set.
+    func answer(_ set: Bool) {
+        pending?(set)
+        pending = nil
     }
 }
 
@@ -306,6 +314,61 @@ final class VoiceCheckControlTests: XCTestCase {
             L10n.string("voice_check.status.refused") + "\n" + L10n.string("voice_check.status.reopen_microphone"))
         failed.voiceCheck.tap()
         XCTAssertTrue(busyEars.starts.isEmpty)
+    }
+
+    /// The launch's answer still pending, with the phone ready: no mic, and a tap listens to nothing. Then "recording
+    /// set" shows the mic and a tap listens; "not set" shows the line about the microphone at launch. Turned off while
+    /// pending, the check stays off after the answer arrives.
+    func testNothingListensWhileTheLaunchAnswerIsPending() {
+        func launch() -> (AppModel, VoiceCheckCategory, VoiceCheckEars) {
+            let late = VoiceCheckCategory()
+            late.answersLate = true
+            let ears = VoiceCheckEars()
+            let model = AppModel(
+                start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
+                repeatBackSpeech: { SpySpeech() }, pose: { TestPose.portrait }, liveLink: false,
+                voiceCheckRecognizer: ears, voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: late,
+                voiceCheckOn: true, sessionRecord: SessionRecord(url: nil))
+            XCTAssertEqual(model.voiceCheck.readiness, .ready)
+            XCTAssertNil(model.voiceCheck.recordingAtLaunch, "the answer has not come")
+            XCTAssertFalse(model.voiceCheck.showsMic, "no mic before the answer")
+            XCTAssertNil(model.voiceCheck.reopen)
+            model.voiceCheck.tap()
+            XCTAssertTrue(ears.starts.isEmpty, "a tap before the answer listens to nothing")
+            XCTAssertFalse(model.voiceCheck.listening)
+            return (model, late, ears)
+        }
+
+        let (set, setAnswer, setEars) = launch()
+        setAnswer.answer(true)
+        XCTAssertEqual(set.voiceCheck.recordingAtLaunch, true)
+        XCTAssertTrue(set.voiceCheck.showsMic, "recording set: the mic shows")
+        set.voiceCheck.tap()
+        XCTAssertEqual(setEars.starts.count, 1)
+        XCTAssertTrue(set.voiceCheck.listening)
+
+        let (notSet, notSetAnswer, notSetEars) = launch()
+        notSetAnswer.answer(false)
+        XCTAssertEqual(notSet.voiceCheck.recordingAtLaunch, false)
+        XCTAssertFalse(notSet.voiceCheck.showsMic)
+        XCTAssertEqual(notSet.voiceCheck.reopen, .microphoneUnavailable)
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: true, readiness: .ready, reopen: notSet.voiceCheck.reopen),
+            L10n.string("voice_check.status.reopen_microphone"))
+        notSet.voiceCheck.tap()
+        XCTAssertTrue(notSetEars.starts.isEmpty)
+
+        let (off, offAnswer, offEars) = launch()
+        off.voiceCheck.setOn(false, save: false)
+        offAnswer.answer(true)
+        XCTAssertFalse(off.voiceCheck.on, "still off after the answer")
+        XCTAssertFalse(off.voiceCheck.showsMic)
+        XCTAssertNil(off.voiceCheck.reopen)
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: false, readiness: off.voiceCheck.readiness, reopen: off.voiceCheck.reopen),
+            L10n.string("voice_check.status.off"))
+        off.voiceCheck.tap()
+        XCTAssertTrue(offEars.starts.isEmpty)
     }
 
     private func makeModel(
