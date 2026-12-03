@@ -67,7 +67,8 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   the person testing, in short lines, to use a phone mode, that every listen counts unless it is stopped (redo only for
   a false start), to use their own
   words in round 2, that the guide is smaller while the switch is on, that the switch takes effect the next time the
-  app is opened, and what each summary line means. The
+  app is opened, that the app's sounds may be silent during a phone call (do not operate during one), and what each
+  summary line means. The
   operating screen in the phone modes, practice included, then shows a mic button with redo and restart beside Fine
   controls and a card with the prompt above them. Each tap listens once, only while no input is held, nothing moves
   and no cue plays, for one of 21 fixed phrases: round 1 reads them three times each (63 tries), round 2 asks each

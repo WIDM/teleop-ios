@@ -23,7 +23,8 @@ What a person using the app notices:
   Recognition stays on the phone; it never uses the network. When ready, the row says how to test, in short lines: in
   Screen turns or Key turns (there is no mic in Buttons); every listen counts as a try unless it is stopped, so redo
   is only for a false start; in round 2 say the meaning your own way; the guide is smaller while the switch is on;
-  the switch takes effect the next time the app is opened; and what each summary line means, latency measured from the last change of the heard text, with the app's 500 ms
+  the switch takes effect the next time the app is opened; that the app's sounds may be silent during a phone call;
+  and what each summary line means, latency measured from the last change of the heard text, with the app's 500 ms
   wait only when the listen ended at a phrase.
 - **When ready, a mic button on the operating screen, in the phone modes and in practice,** with redo and restart
   beside Fine controls and a card with the prompt above them; the guide and its read-outs move up and get smaller to
@@ -46,7 +47,10 @@ What a person using the app notices:
   switch takes effect the next time the app is opened: turned on later, the row says to close the app (swipe it up in
   the app switcher) and open it again; turned off, the mic goes at once and the audio setting stays until the app is
   next opened. If the microphone cannot be had when the app opens (for example during a call), the check cannot be
-  used in that run, the row says so, and the cues play as in 1.6.0.
+  used in that run, the row says so, and the cues play as in 1.6.0. While the switch is on, the app's sounds and
+  speech may be silent during a phone call (the STOP sentence and the link-lost tones included): do not operate
+  during a call. STOP itself still stops the arm. This follows from Apple's documents and has not been measured on a
+  phone yet.
 - **The phrase table also takes 一公分 and 1公分** as one centimetre, and reads cm, CM and ㎝ as 公分.
 - **The microphone and speech permission texts** now cover speaking commands, not only choosing an axis.
 
