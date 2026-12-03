@@ -163,7 +163,7 @@ final class VoiceCheckControlTests: XCTestCase {
     private func makeModel(
         on: Bool, readiness: VoiceCheckReadiness? = .ready, answer: VoiceCheckReadiness = .ready,
         timing: ExperimentTiming? = nil, record: SessionRecord = SessionRecord(url: nil), wire: VoiceCheckWire? = nil,
-        holdCategory: Bool = false, queueSpeech: Bool = false
+        holdCategory: Bool = false, queueSpeech: Bool = false, realCueLink: Bool = false
     ) -> AppModel {
         ears = VoiceCheckEars()
         gate = VoiceCheckGate(now: readiness, answer: answer)
@@ -187,7 +187,8 @@ final class VoiceCheckControlTests: XCTestCase {
             voiceCheckAccess: gate, voiceCheckAudio: category, voiceCheckOn: on, sessionRecord: record,
             experimentTiming: timing)
         model.voiceCheck.now = { [unowned self] in clock }
-        model.voiceCheck.cueAudioPlaying = { [unowned self] in cuePlaying }
+        // `realCueLink` keeps the app's own link from the cues (`cues.hasAudio`) in place of the test's flag.
+        if !realCueLink { model.voiceCheck.cueAudioPlaying = { [unowned self] in cuePlaying } }
         model.voiceCheck.later = { [unowned self] delay, work in
             if delay == 0 { work() } else { deferred.append(work) }
         }
@@ -1367,6 +1368,27 @@ final class VoiceCheckControlTests: XCTestCase {
         category.answer()
         XCTAssertEqual(speech.spoken.count, before + 1, "not played twice")
         XCTAssertEqual(third.voiceCheck.recordingCategory, true)
+    }
+
+    /// The app's own link from the cues to the check (`cues.hasAudio`), not the test's flag: a real cue held playing
+    /// keeps a category change the switch asks for waiting, and once the cue ends the change is made.
+    func testACategoryChangeWaitsForARealCueThroughTheAppsOwnLink() {
+        let model = makeModel(on: false, realCueLink: true)
+        speech.holds = true
+        model.send(.stop)
+        XCTAssertFalse(speech.speaking.isEmpty, "the stop's sentence is being said")
+        XCTAssertTrue(model.voiceCheck.cueAudioPlaying(), "the cues say audio plays")
+        model.voiceCheck.setOn(true, save: false)
+        XCTAssertTrue(category.asked.isEmpty, "the change waits for the cue")
+        runLater()
+        XCTAssertTrue(category.asked.isEmpty, "still waiting while the cue plays")
+        XCTAssertFalse(model.voiceCheck.audioReady)
+        speech.finish()
+        XCTAssertFalse(model.voiceCheck.cueAudioPlaying(), "the cue ended")
+        runLater()
+        XCTAssertEqual(category.asked, [true], "made once the cue ended")
+        XCTAssertEqual(model.voiceCheck.recordingCategory, true)
+        XCTAssertTrue(model.voiceCheck.audioReady)
     }
 
     /// Over a whole check on a live link, the app sends the server nothing that moves anything: every message that
