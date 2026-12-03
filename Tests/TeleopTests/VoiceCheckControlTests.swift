@@ -73,6 +73,8 @@ private final class VoiceCheckWire: LinkTransport {
 /// once, or when the test says while `held` is not nil.
 private final class VoiceCheckCategory: VoiceCheckAudioSession {
     var asked: [Bool] = []
+    /// Each hold and release of the session, oldest first.
+    var holds: [Bool] = []
     /// What a change answers: nil for done, else what failed.
     var failure: String?
     /// Answers held back by the test, oldest first; nil answers each at once.
@@ -83,6 +85,23 @@ private final class VoiceCheckCategory: VoiceCheckAudioSession {
     }
     /// Answers the oldest held change.
     func answer(_ failure: String? = nil) { held?.removeFirst()(failure) }
+    func hold(_ held: Bool) { holds.append(held) }
+}
+
+/// The audio session as `CueAudioSession` sets it, scripted: keeps each call, and fails `setActive` while told to.
+/// Used on the session's queue; read on the main queue after `CueAudioSession.afterPendingChanges`.
+private final class ScriptedAudioSession: CueSessionSetting {
+    var calls: [String] = []
+    var activeFails = false
+    func setCategory(
+        _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
+    ) throws {
+        calls.append(category == .playAndRecord ? "record" : category == .playback ? "playback" : category.rawValue)
+    }
+    func setActive(_ active: Bool) throws {
+        calls.append("active")
+        if activeFails { throw NSError(domain: "test", code: 1) }
+    }
 }
 
 private final class VoiceCheckGate: VoiceCheckAccessing {
@@ -276,6 +295,68 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertFalse(session.categoryOptions.contains(.defaultToSpeaker))
         XCTAssertEqual(off.voiceCheck.recordingCategory, false, "never changed")
         XCTAssertFalse(off.voiceCheck.changingCategory)
+    }
+
+    /// The device's players with a scripted session: the change to recording sets the category and then fails to make
+    /// the session active. While the switch is on no player sets the category when it plays, so with a cue sentence
+    /// and a sound playing no category call is made; a tap asks for the change again, and it is made only once the
+    /// cue is over, through the voice check's own rule. With the switch off the players set playback as before.
+    func testAfterAFailedChangeNoPlayerSetsTheCategoryWhileACuePlays() {
+        func settled() {
+            let done = expectation(description: "the session's changes are applied")
+            CueAudioSession.afterPendingChanges { done.fulfill() }
+            wait(for: [done], timeout: 10)
+        }
+        // The players are made first, as at launch; the session is scripted from the voice check's model on.
+        let sounds = SoundPlayer()
+        let speech = SpeechPlayer()
+        settled()
+        let session = ScriptedAudioSession()
+        session.activeFails = true
+        CueAudioSession.useForTests(session)
+        defer { CueAudioSession.useForTests(nil) }
+        let model = AppModel(
+            start: .p4, haptics: NoHaptics(), sounds: sounds, speech: speech,
+            repeatBackSpeech: { SpeechPlayer() }, liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
+            voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckOn: true, sessionRecord: SessionRecord(url: nil))
+        settled()
+        XCTAssertEqual(session.calls, ["record", "active"], "only the voice check's change, and it failed")
+        XCTAssertNil(model.voiceCheck.recordingCategory)
+        session.calls = []
+        session.activeFails = false
+        model.send(.stop)
+        sounds.play(.saved)
+        XCTAssertTrue(model.voiceCheck.cueAudioPlaying(), "the stop's sentence plays")
+        model.voiceCheck.tap()
+        XCTAssertEqual(model.voiceCheck.notice, .notNow)
+        settled()
+        XCTAssertEqual(session.calls, [], "no category call while the cue plays")
+        let changed = expectation(description: "the change is made again")
+        changed.assertForOverFulfill = false
+        var playingWhenAsked: Bool?
+        let record = model.voiceCheck.record
+        model.voiceCheck.record = { [unowned model] kind, details in
+            record(kind, details)
+            if kind == "category" {
+                playingWhenAsked = model.voiceCheck.cueAudioPlaying()
+                changed.fulfill()
+            }
+        }
+        wait(for: [changed], timeout: 30)
+        XCTAssertEqual(playingWhenAsked, false, "made once the cue was over")
+        XCTAssertEqual(session.calls, ["record", "active"], "through the voice check, and no player's call")
+        XCTAssertEqual(model.voiceCheck.recordingCategory, true)
+
+        session.calls = []
+        model.voiceCheck.setOn(false, save: false)
+        settled()
+        XCTAssertEqual(session.calls, ["playback", "active"], "the switch off: back to playback")
+        session.calls = []
+        CueAudioSession.useForTests(session)
+        sounds.play(.saved)
+        settled()
+        XCTAssertEqual(session.calls, ["playback", "active"], "switch off: the player sets playback as before")
+        XCTAssertEqual(CueAudioSession.heldByVoiceCheck, false)
     }
 
     func testTheSwitchIsOffByDefault() {
@@ -615,6 +696,7 @@ final class VoiceCheckControlTests: XCTestCase {
         model.voiceCheck.tap()
         model.voiceCheck.setOn(false, save: false)
         XCTAssertEqual(category.asked, [true, true, false], "back to playback with the switch off")
+        XCTAssertEqual(category.holds, [false, true, false], "the session held only while the switch is on")
     }
 
     func testTheRepeatBackIsSaidAtOnceInTheRecordingCategory() {

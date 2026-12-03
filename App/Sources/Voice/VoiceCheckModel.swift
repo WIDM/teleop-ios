@@ -7,7 +7,9 @@ import TeleopCore
 /// recorded and, when it parsed to a command, said back.
 /// While the switch is on and ready the audio session stays in the recording category, so a listen changes no
 /// category; it goes back to playback when the switch goes off or stops being ready. A category change is made only
-/// while none of the app's cue audio plays, and cue audio that wants to start during a change waits for it.
+/// while none of the app's cue audio plays, and cue audio that wants to start during a change waits for it. While the
+/// switch is on the sound and speech players set no category when they play, also after a failed change; the change
+/// is asked for again through the same rule (`tap`, the switch, the readiness).
 /// Nothing here moves the arm. Main queue only.
 @Observable
 final class VoiceCheckModel {
@@ -82,6 +84,7 @@ final class VoiceCheckModel {
         self.recognizer = recognizer
         self.access = access
         self.audio = audio
+        audio.hold(on)
         recognizer.onEvent = { [weak self] epoch, event in self?.recognition(epoch: epoch, event: event) }
         if on { findReadiness() }
     }
@@ -95,6 +98,7 @@ final class VoiceCheckModel {
     func setOn(_ value: Bool, save: Bool = true) {
         guard value != on else { return }
         on = value
+        audio.hold(value)
         if save { UserDefaults.standard.set(value, forKey: Self.key) }
         record("switch", ["on": value])
         if value {
