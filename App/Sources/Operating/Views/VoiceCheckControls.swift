@@ -12,6 +12,8 @@ struct VoiceCheckControls: View {
 
     static let rowHeight = 44.0
     static let iconWidth = 44.0
+    /// Between the card and the bottom row: room for the scheme's hint line, which stays readable under the card.
+    static let hintRoom = 34.0
 
     var body: some View {
         let row = SurfaceLayout.Rect(
@@ -43,7 +45,8 @@ struct VoiceCheckControls: View {
             .accessibilityIdentifier("voice_check.card")
             .place(
                 SurfaceLayout.Rect(
-                    x: surface.x + 16, y: row.y - 8 - cardHeight, width: surface.width - 32, height: cardHeight))
+                    x: surface.x + 16, y: row.y - Self.hintRoom - cardHeight, width: surface.width - 32,
+                    height: cardHeight))
             HStack(spacing: 8) {
                 Button {
                     check.tap()
