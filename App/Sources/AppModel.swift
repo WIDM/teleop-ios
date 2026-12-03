@@ -321,7 +321,7 @@ final class AppModel {
     ///     nothing; nil reads the saved settings.
     ///   - voiceCheckRecognizer, voiceCheckAccess, voiceCheckOn: the voice check's recogniser, permissions and switch;
     ///     nil uses the device's and the saved switch, or under the UI tests' `-voiceCheckReadiness` and
-    ///     `-voiceCheckHears` stand-ins.
+    ///     `-voiceCheckHears` stand-ins; `-voiceCheckFinished YES` starts with the check done.
     init(
         start: Route = .s2,
         haptics: HapticsPlaying? = nil,
@@ -352,6 +352,7 @@ final class AppModel {
             on: voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false),
             recognizer: voiceCheckRecognizer ?? Self.voiceCheckRecognizer(),
             access: voiceCheckAccess ?? Self.voiceCheckAccess())
+        if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
         state.liveLink = liveLink
         // Loaded in practice too, so leaving practice connects to it.

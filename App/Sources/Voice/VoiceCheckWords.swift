@@ -141,8 +141,8 @@ enum VoiceCheckWords {
             String(
                 format: L10n.string(
                     summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
-                summary.read.notUnderstood + summary.read.nothingHeard, summary.read.total,
-                summary.redoneWrongCommand),
+                summary.read.wrongCommand + summary.ownWords.wrongCommand, summary.redoneWrongCommand,
+                summary.read.notUnderstood + summary.read.nothingHeard, summary.read.total),
         ] + misses(summary.ownWordsMisses)
     }
 

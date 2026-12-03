@@ -76,6 +76,59 @@ final class VoiceCheckUITests: XCTestCase {
         }
     }
 
+    /// The card covers nothing on the operating screen: not the guide's read-outs (height, jaws, target), its views,
+    /// the state, the hint or any button, while a try is asked and with the whole summary at the end, at 874 pt and
+    /// 667 pt, in both languages. `-voiceCheckFinished YES` starts with a check done whose summary has every line.
+    func testTheCardCoversNoneOfTheGuidesReadOutsNorAnythingElse() {
+        for finished in [false, true] {
+            for (language, short) in [("en", false), ("zh-Hant", false), ("en", true), ("zh-Hant", true)] {
+                let what = "\(finished ? "summary" : "asking") \(language) \(short ? 667 : 874)"
+                let app = XCUIApplication.teleop(
+                    [
+                        "-assist", "YES", "-lockVariant", "off", "-operatingFixture", "ready_aids", "-startRoute",
+                        "p4_standby", "-voiceCheck", "YES", "-voiceCheckReadiness", "ready",
+                    ] + (finished ? ["-voiceCheckFinished", "YES"] : [])
+                        + (short ? ["-screenFrame", "375x667x20x0"] : []),
+                    language: language)
+                app.launch()
+                expect(app, "voice_check.card")
+                let lines = app.descendants(matching: .any).matching(identifier: "voice_check.line").count
+                XCTAssertEqual(lines, finished ? 6 : 1, "\(what): the card's lines under the first")
+                if finished {
+                    let title = app.element("voice_check.prompt").label
+                    XCTAssertTrue(title == "Check done" || title == "檢查完成", "\(what): \(title)")
+                }
+                let readouts = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "identifier BEGINSWITH 'readout.'")).allElementsBoundByIndex
+                let readoutIDs = Set(readouts.map(\.identifier))
+                for id in ["readout.height", "readout.jaws", "readout.target"] {
+                    XCTAssertTrue(readoutIDs.contains(id), "\(what): \(id) is drawn")
+                }
+                let screen = short ? CGRect(x: 0, y: 0, width: 375, height: 667) : app.windows.firstMatch.frame
+                let card = app.element("voice_check.card").frame
+                XCTAssertTrue(screen.insetBy(dx: -0.5, dy: -0.5).contains(card), "\(what): the card \(card) leaves")
+                var others = readouts.map { ($0.identifier, $0.frame) }
+                for id in [
+                    "operating.state", "operating.detail", "guide.above", "guide.behind", "operating.hint",
+                    "operating.hint_open", "operating.hint_close", "precision.open", "voice_check.mic",
+                    "voice_check.redo", "voice_check.restart", "operating.stop", "operating.gear",
+                ] where app.element(id).exists {
+                    others.append((id, app.element(id).frame))
+                }
+                XCTAssertGreaterThanOrEqual(others.count, 12, "\(what): \(others.map(\.0))")
+                for (id, frame) in others {
+                    let overlap = card.intersection(frame)
+                    XCTAssertFalse(
+                        !overlap.isNull && overlap.width > 0.5 && overlap.height > 0.5,
+                        "\(what): the card \(card) covers \(id) \(frame)")
+                }
+                attachScreenshot(
+                    "voice-check-guide-\(finished ? "summary" : "asking")-\(language)-\(short ? 667 : 874)")
+                app.terminate()
+            }
+        }
+    }
+
     func testATapListensOnceCountsTheTryAndMovesToTheNextPrompt() {
         let app = launch(["-voiceCheck", "YES", "-voiceCheckReadiness", "ready", "-voiceCheckHears", "前進一點"])
         expect(app, "voice_check.mic")

@@ -237,6 +237,26 @@ final class VoiceCheckModel {
         }
     }
 
+    /// UI tests only (`-voiceCheckFinished YES`): a check already done, whose summary has every line it can have: a
+    /// redone wrong command, round 1 misses of both kinds, and round 2 misses with text. Nothing is recorded.
+    func finishForUITests() {
+        if let first = check.prompt {
+            check.record(heard: VoiceCommand.canonical.first { $0 != first.meant }!.canonicalPhrase, latencyMs: 600)
+            check.redoLast()
+        }
+        while let prompt = check.prompt {
+            let heard: String
+            switch (prompt.round, prompt.index) {
+            case (.read, 0): heard = ""
+            case (.read, 1): heard = "網上一點"
+            case (.ownWords, 0): heard = "再半公分"
+            case (.ownWords, 1): heard = "把夾爪合起來"
+            default: heard = prompt.meant.canonicalPhrase
+            }
+            check.record(heard: heard, latencyMs: heard == prompt.meant.canonicalPhrase ? 650 : nil)
+        }
+    }
+
     /// A try as the record and telemetry carry it.
     static func details(_ one: VoiceCheck.Try) -> [String: Any] {
         [

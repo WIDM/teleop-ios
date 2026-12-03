@@ -78,6 +78,13 @@ private struct OperatingSurface: View {
     let display: OperatingDisplay
     let surface: SurfaceSize
 
+    /// The room the voice check's card and buttons take at the bottom of the control surface, while they show; nil
+    /// otherwise, and then nothing is laid out differently.
+    private var voiceCheckFooter: Double? {
+        guard model.voiceCheck.showsMic, !model.voiceEntryShown, display.mode != .buttons else { return nil }
+        return VoiceCheckControls.footerHeight(model.voiceCheck)
+    }
+
     var body: some View {
         let layout = display.layout ?? surface.layout(model.profile.inputConstants)
         let look = OperatingWords.look(display)
@@ -85,8 +92,10 @@ private struct OperatingSurface: View {
         ZStack(alignment: .topLeading) {
             ZoneFills(layout: layout, colour: look.colour, practice: display.practice)
             TouchLayer { sample, time in model.touch(sample, at: time) }
-            OperatingDrawing(display: display, layout: layout, look: look, scale: scale)
-                .allowsHitTesting(false)
+            OperatingDrawing(
+                display: display, layout: layout, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter
+            )
+            .allowsHitTesting(false)
         }
         .overlayPreferenceValue(StateWordsBounds.self) { words in
             GeometryReader { proxy in
@@ -228,6 +237,7 @@ private struct OperatingDrawing: View {
     let layout: SurfaceLayout
     let look: OperatingWords.Look
     let scale: Double
+    var voiceCheckFooter: Double?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -236,8 +246,10 @@ private struct OperatingDrawing: View {
                 ButtonsStrip(display: display, look: look, scale: scale)
                     .place(Self.strip(display, layout: layout, scale: scale))
             } else {
-                PhoneSurface(display: display, layout: layout, look: look, scale: scale)
-                    .place(layout.controlSurface)
+                PhoneSurface(
+                    display: display, layout: layout, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter
+                )
+                .place(layout.controlSurface)
             }
             BottomBandLabel(scale: scale).place(layout.bottomBand)
         }
@@ -412,6 +424,8 @@ private struct PhoneSurface: View {
     let layout: SurfaceLayout
     let look: OperatingWords.Look
     let scale: Double
+    /// The voice check's room at the bottom, while it shows (`VoiceCheckControls.footerHeight`).
+    var voiceCheckFooter: Double?
 
     /// Smaller than §7.2's 56 pt, so the guide has room under it.
     static func wordSize(_ scale: Double) -> Double { max(30, 44 * scale) }
@@ -429,8 +443,12 @@ private struct PhoneSurface: View {
         }
     }
 
+    /// The bottom row's room, and with the voice check on, its card's too.
     private var precisionFooterHeight: Double {
-        display.linkUp && !OperatingWords.offersRelease(display) && !OperatingWords.offersReconnect(display) ? 48 : 0
+        guard display.linkUp, !OperatingWords.offersRelease(display), !OperatingWords.offersReconnect(display) else {
+            return 0
+        }
+        return max(48, voiceCheckFooter ?? 0)
     }
 
     private var usesFixedLayout: Bool {

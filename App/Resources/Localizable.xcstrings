@@ -4389,13 +4389,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passed: wrong command 0; round 1 misses %1$ld of %2$ld, at most a tenth; redone wrong commands %3$ld"
+            "value": "Passed: wrong command %1$ld (redone wrong %2$ld); round 1 missed %3$ld/%4$ld, max a tenth"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "通過：聽成別的指令 0；第 1 輪漏掉 %1$ld/%2$ld，不超過一成；重做掉的聽錯 %3$ld 題"
+            "value": "通過：聽錯 %1$ld（重做掉的聽錯 %2$ld）；第 1 輪漏掉 %3$ld/%4$ld，上限一成"
           }
         }
       }
@@ -4405,13 +4405,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not passed: wrong command must be 0, round 1 misses at most a tenth (%1$ld of %2$ld); redone wrong commands %3$ld"
+            "value": "Not passed: wrong command %1$ld (redone wrong %2$ld); round 1 missed %3$ld/%4$ld, max a tenth"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "未通過：聽成別的指令須為 0，第 1 輪漏掉不超過一成（%1$ld/%2$ld）；重做掉的聽錯 %3$ld 題"
+            "value": "未通過：聽錯 %1$ld（重做掉的聽錯 %2$ld）；第 1 輪漏掉 %3$ld/%4$ld，上限一成"
           }
         }
       }

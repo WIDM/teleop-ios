@@ -467,7 +467,8 @@ final class VoiceCheckControlTests: XCTestCase {
         let summary = model.voiceCheck.check.summary
         XCTAssertEqual(summary.read.wrongCommand, 0)
         XCTAssertEqual(summary.redoneWrongCommand, 1)
-        XCTAssertTrue(VoiceCheckWords.summary(summary).contains { $0.hasSuffix("redone wrong commands 1") })
+        XCTAssertTrue(
+            VoiceCheckWords.summary(summary).contains { $0.hasPrefix("Passed: wrong command 0 (redone wrong 1);") })
         XCTAssertEqual(events.last { $0.0 == "summary" }?.1["redone_wrong_command"] as? Int, 1)
     }
 
@@ -510,7 +511,7 @@ final class VoiceCheckControlTests: XCTestCase {
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
                 "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
-                "Passed: wrong command 0; round 1 misses 0 of 63, at most a tenth; redone wrong commands 0",
+                "Passed: wrong command 0 (redone wrong 0); round 1 missed 0/63, max a tenth",
             ])
     }
 
