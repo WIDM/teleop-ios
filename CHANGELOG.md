@@ -9,7 +9,7 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
-## 1.7.0 (build 40, not released yet)
+## 1.7.0 (2026-12-04)
 
 A test build to find out, on the owner's iPhone, whether on-device recognition of Taiwan Mandarin is good enough for
 spoken fine moves. Nothing moves by voice in this version.
