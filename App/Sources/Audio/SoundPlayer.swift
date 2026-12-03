@@ -110,7 +110,8 @@ enum CueAudioSession {
 /// The voice check's one say in the audio session, behind a protocol so tests decide the answer.
 protocol VoiceCheckAudioSession: AnyObject {
     /// Called once at launch, before the players are made, when the switch is stored on. `answer` runs on the main
-    /// queue with whether the recording category was set; false means playback was set instead.
+    /// queue with whether the recording category was set; false means recording was unavailable and playback was
+    /// attempted.
     func recordAtLaunch(_ answer: @escaping (Bool) -> Void)
 }
 

@@ -548,16 +548,21 @@ app from the app switcher and open it again: the switch was turned on after the 
 not available at launch (for example during a call). Turning the switch off hides the mic at once, ends a listen
 uncounted and cuts a repeat-back; the session stays as it is until the app is next opened. A cue that starts during a listen
 (`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
+
 A known limit of the launch-time rule, read from Apple's documents and not yet measured on a device: with the switch
 on at launch the session stays in `.playAndRecord`, and a phone call taken after the launch interrupts it. Until the
 call ends the players' `activate` is a no-op and the session is made active again only when the interruption ends
-(`CueAudioSession.reactivate`), and Apple documents that a recording category cannot be activated during a call while
-1.6.0's `.playback` with `.mixWithOthers` can. So for the length of the call the app's sounds and speech, the STOP
-sentence and the link-lost tones included, may be silent where 1.6.0's would play. The commands still go out: STOP
+(`CueAudioSession.reactivate`), and Apple's documents read as if a recording category cannot be activated during a
+call while 1.6.0's `.playback` with `.mixWithOthers` can. So for the length of the call the app's sounds and
+speech, the STOP sentence and the link-lost tones included, may be silent where 1.6.0's would play. The commands
+still go out: STOP
 itself still stops the arm. The text under the switch says so and tells the person not to operate during a call; the
-build makes no change of category when an interruption begins. The hand check on a phone: switch on, the app closed
-from the app switcher and opened again, a call from a second phone answered, back in the app, STOP pressed and the
-link lost: are the STOP sentence and the tones heard; then the same with the switch off.
+build makes no change of category when an interruption begins. The hand check on a phone needs no server for its
+first part: switch on, the app closed from the app switcher and opened again, practice entered, a call from a second
+phone answered, back in the app, STOP pressed: is the STOP sentence heard; then the call ended, the stop reset and
+STOP pressed again: is it heard now; then all of it with the switch off. The link-lost tones need a connected
+server and are checked the same way when one is at hand.
+
 After a try `CuePlayer.sayVoiceCheck` says the repeat-back sentence at once (`VoiceCheckWords.repeatBack`, the
 distances of "a little" and "again" shown as 1 and 0.5 cm until the profile holds them), on a speech player of its own
 with its own synthesiser, made at the first repeat-back (never with the switch off). Any cue that plays cuts off a
