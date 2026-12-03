@@ -3733,13 +3733,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ready. The mic button is on the operating screen; it only listens, nothing moves."
+            "value": "Ready. The mic button is on the operating screen in the phone modes, Screen turns or Key turns, not in Buttons, so do the check in one of those. It only listens; nothing moves."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以用了。麥克風按鈕在操作畫面上，只聽不動。"
+            "value": "可以用了。麥克風按鈕只出現在「螢幕轉腕」或「按鍵轉腕」模式的操作畫面，「按鈕」模式沒有，請用這兩種模式做檢查。只聽不動。"
           }
         }
       }

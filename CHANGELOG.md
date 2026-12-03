@@ -16,34 +16,54 @@ spoken fine moves. Nothing moves by voice in this version.
 
 What a person using the app notices:
 
-- **A test switch, "Voice fine control (test)" (語音微調（測試）), last on the Aids page.** Off by default; with it
-  off the app is as in 1.6.0. Turning it on asks for the microphone and speech recognition, and the row then says
+- **A test switch, "Voice fine control (test)" (語音微調（測試）), last on the Aids page.** The Aids page gains this
+  section, so that page looks different even with the switch off; everything else is as in 1.6.0 while it is off. Turning it on asks for the microphone and speech recognition, and the row then says
   the check is ready, that a permission was refused and where to allow it, or that this iPhone cannot recognise
   Taiwan Mandarin on the device. Recognition stays on the phone; it never uses the network.
 - **When ready, a mic button on the operating screen, in the phone modes and in practice,** with redo and restart
-  beside Fine controls and a card with the prompt above them. One tap listens once, only while nothing is held or
-  moving and the app is quiet. Round 1 asks the 21 fixed phrases (such as 前進一點, 往左兩公分, 再一點, 夾緊) three
-  times each; round 2 asks each meaning in your own words. After each try the card shows what was heard, what it
-  means, whether that was right, the wrong command or not understood, and the time to the final result; the phone
-  says the sentence the real feature will say (前進 1 公分。). The arm does not move. At the end a summary shows the
-  counts per round, the median and worst latency, and whether the gate passed (wrong command 0, not understood at
-  most a tenth).
+  beside Fine controls and a card with the prompt above them; the guide and its read-outs move up to make room, so the
+  card covers nothing. There is no mic in buttons mode, so the check is done in a phone mode; the row under the
+  switch says so. One tap listens once, only while nothing is held or moving and the app is quiet. Round 1 asks the
+  21 fixed phrases (such as 前進一點, 往左兩公分, 再一點, 夾緊) three times each; round 2 asks each meaning in your own
+  words, worded so that saying it as written is a phrase the table accepts. Every listen that ends is a try. After
+  each try the card shows what was heard, what it means, whether that was right, the wrong command, not understood
+  or nothing heard, and the time to the final result; the phone says the sentence the real feature will say (前進 1
+  公分。). The arm does not move. A redone try is kept and marked. At the end a summary shows the counts per round,
+  nothing heard on its own line, the median and worst latency with the app's own 500 ms end-of-phrase wait named,
+  how many listens ran to the 6 s limit, whether the gate passed (wrong command 0 over both rounds, not understood
+  plus nothing heard at most a tenth of round 1) with the redone wrong commands beside it, and what round 2's misses
+  heard.
+- **The phrase table also takes 一公分 and 1公分** as one centimetre (its own amount, not "a little"), and reads cm,
+  CM and ㎝ as 公分.
 - **The microphone and speech permission texts** now cover speaking commands, not only choosing an axis.
 
 What a maintainer needs to know:
 
 - `VoiceCommand` (TeleopCore) is the phrase table and its parser: the whole utterance must be one wording once spaces,
   punctuation and full-width digits are normalised; it yields the amount word's meaning (`.little`,
-  `.centimetres(2)`, `.centimetres(3)`, `.again`), not distances. Its contextual strings (45) come from the table.
+  `.centimetres(1)`, `.centimetres(2)`, `.centimetres(3)`, `.again`), not distances; 一公分 and 1公分 are accepted and
+  not canonical, so the check still asks 63 and 21. Its contextual strings (47) come from the table.
   The old `VoiceAction` lists are untouched and still feed only the hidden axis control; `VoiceAxisEndpoint` takes a
   vocabulary, the axis control's by default.
 - `VoiceCheck` (TeleopCore) is the script: the fixed shuffled order, the outcome of a try, redo, restart and the
   summary. `VoiceCheckModel` (app) runs it behind `AxisSpeechRecognizing` and `VoiceCheckAccessing`, so tests feed text
   and decide permissions; UI tests use `-voiceCheckReadiness` and `-voiceCheckHears`.
-- After every voice check listen `CueAudioSession.endRecording` puts the session back to `.playback`. The hidden axis
-  control still leaves it in `.playAndRecord`, as before.
-- New telemetry kind `voice_check_try` (round, index, meant, heard, parsed, outcome, latency_ms, on_device); every
-  voice check event is written to `session.log` as `voice_check ...`, and the settings line gains `voiceCheck=`.
+- After a voice check listen the session is asked to go back to `.playback` (`CueAudioSession.endRecording`) only once
+  no cue audio plays: a listen a cue cancels leaves the category as it is until the cue is over, and a switch to
+  recording not yet applied is dropped (`abandonRecording`). The switch back is asked for, not guaranteed: when it
+  fails, `playback_failed` is written to `session.log`, the session is marked unconfigured so the next activation sets
+  it again, and no repeat-back is said. Any cue cuts off a repeat-back, and one still waiting is dropped when the
+  switch goes off, the screen or the app is left, the check restarts or a new listen starts. The hidden axis control
+  still leaves the session in `.playAndRecord`, as before.
+- Latency runs from the last change of the partial text before the final result to the final result; null with no
+  partial before it or no final; a listen that ran to the 6 s limit is counted, not timed. Median and worst are over
+  tries that parsed to a command.
+- New telemetry kind `voice_check_try` (round, index, meant, heard, parsed, outcome, latency_ms, reached_limit,
+  on_device); every voice check event is written to `session.log` as `voice_check ...` (a redo with the redone try,
+  the summary with every count). The `settings` line of `session.log` gains ` voiceCheck=true|false` at every
+  launch, switch on or off.
+- Settings re-reads the permissions when the app is active again. UI tests also use `-voiceCheckFinished YES`, a check
+  already done.
 
 ## 1.6.0 (2026-12-03)
 

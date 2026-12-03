@@ -485,26 +485,48 @@ Settings → Aids → "Voice fine control (test)" (`AppModel.voiceCheckOn`, kept
 a check of on-device recognition of Taiwan Mandarin. It moves nothing. On, `VoiceCheckModel` asks
 `VoiceCheckAccessing` for the microphone and speech permissions not yet answered and for whether the phone recognises
 `zh-TW` on the device; the row under the switch says ready, refused (and where to allow it) or unsupported, and only
-ready shows the mic. There is no network fallback: the request requires on-device recognition.
+ready shows the mic. There is no network fallback: the request requires on-device recognition. The permissions are
+read again whenever the app is active again (`appBecameActive`), so allowing them in the iPhone's Settings shows the
+mic without turning the switch. The section changes the aids' page with the switch off too, and the `settings` line of
+`session.log` always carries `voiceCheck=`.
 
 On the operating screen, in the phone modes on the bottom row where the hidden axis control would be (not when
 `-voiceEntry YES` shows that control), `VoiceCheckControls` draws the mic, redo and restart beside Fine controls, and
-above them a card with the prompt and the last result; only the three buttons take touches. A tap starts one listen
+above them a card with the prompt and the last result; only the three buttons take touches. The control surface keeps
+room at its bottom for the row and the card as it is now (`VoiceCheckControls.footerHeight`, passed to `GuideLayout`
+as its footer and to the flowing layout as its bottom padding), so the guide, its read-outs and the hint lie above the
+card. There is no mic in buttons mode, so the check is done in a phone mode. A tap starts one listen
 with an `AxisSpeechRecognizer(vocabulary: .voiceCommands)`, only when `AppModel.voiceCheckMayListen` holds: the app in
 front, an operating route, no cue audio, and input idle as the hidden control needs it (no hold, no pad button, the
 panel closed, nothing moving). A volume key, any input that is not idle, a cue, leaving the screen or the app, or a
-second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (0.5 s after a partial that is one,
-`VoiceAxisEndpoint`), at the recogniser's final result, or after 6 s.
+second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
+0.5 s after a partial that is one), at the recogniser's final result, or after `listenLimit`, 6 s.
 
 The script is `VoiceCheck` in the core: round 1 asks the 21 canonical phrases of `VoiceCommand` three times each in a
-fixed shuffled order, round 2 asks each meaning once in the person's own words. A try is the final text (or the last
-partial when no final came) parsed by `VoiceCommand.parse`: right, wrong command or not understood, with the time from
-the last change of the partial text to the final result. A listen that heard nothing is not a try. After each try the
-audio session goes back to `.playback` (`CueAudioSession.endRecording`), then `CuePlayer.sayVoiceCheck` says the
-repeat-back sentence (`VoiceCheckWords.repeatBack`, the distances of "a little" and "again" shown as 1 and 0.5 cm
-until the profile holds them). Each event is written to `session.log` as `voice_check <event> ...`; each try is also
-telemetry kind `voice_check_try`. The summary at the end gives the counts per round, the median and worst latency and
-the gate: wrong command 0, not understood at most a tenth of all tries.
+fixed shuffled order, round 2 asks each meaning once in the person's own words; each meaning, said as written in
+Chinese, is a wording the table accepts for it. Every listen that ends is a try: the final text (or the last partial
+when no final came) parsed by `VoiceCommand.parse`, right, wrong command or not understood, and a listen with no text
+at all is nothing heard. Its latency runs from the last change of the partial text before the final result to the
+final result; the final never moves that start, and with no partial before it the latency is null. A listen that ran
+to the 6 s limit is counted and not timed. Redo takes a try back and keeps it among `VoiceCheck.redone`.
+
+The audio session is never switched while cue audio plays or is about to. A cue that starts during a listen
+(`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once, drops a switch to recording not yet applied
+(`CueAudioSession.abandonRecording`) and leaves the category as it is; every other end of a listen looks on the next
+turn of the main queue. `.playback` is then asked for (`CueAudioSession.endRecording`) once `CuePlayer.hasAudio` is
+false, looking again every 0.25 s while it is not. So the session does not always return to playback at once, and it
+may not return: a failed switch is written to `session.log` as `playback_failed`, the session is marked unconfigured
+so the next `activate` sets it again, and the repeat-back is not said. After a good switch `CuePlayer.sayVoiceCheck`
+says the repeat-back sentence (`VoiceCheckWords.repeatBack`, the distances of "a little" and "again" shown as 1 and
+0.5 cm until the profile holds them). Any cue that plays cuts off a repeat-back being said; one still waiting is
+dropped when the switch goes off, the screen or the app is left, the check restarts, a new listen starts or a cue
+starts.
+
+Each event is written to `session.log` as `voice_check <event> ...`; each try is also telemetry kind
+`voice_check_try`. The summary at the end gives the counts per round, nothing heard on its own line, the median and
+worst latency over tries that parsed to a command with the 500 ms end-of-phrase wait named, the listens that ran to
+the limit, the gate (wrong command 0 over both rounds, not understood plus nothing heard at most a tenth of round 1;
+round 2 has no miss limit) with the redone wrong commands beside it, and what round 2's misses heard.
 
 ### One configuration, and off means no aid
 

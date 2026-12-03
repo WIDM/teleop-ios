@@ -67,11 +67,14 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   operating screen in the phone modes, practice included, shows a mic button with redo and restart beside Fine
   controls and a card with the prompt above them. Each tap listens once, only while no input is held, nothing moves
   and no cue plays, for one of 21 fixed phrases: round 1 reads them three times each (63 tries), round 2 asks each
-  meaning in the person's own words (21 tries). Each try is counted right, wrong command or not understood, with the
-  time from the last change of the partial text to the final result; the sentence the later feature will say back
-  ("前進 1 公分。") is spoken; the audio session goes back to playback after every listen. Each try is written to
-  `session.log` and sent as telemetry kind `voice_check_try`. The summary at the end names the gate: wrong command 0,
-  not understood at most a tenth. The tests feed the recogniser text; the microphone, the on-device recogniser, the
+  meaning in the person's own words (21 tries). Every listen that ends is a try, counted right, wrong command, not
+  understood or nothing heard, with the time from the last change of the partial text before the final result to the
+  final result; the sentence the later feature will say back ("前進 1 公分。") is spoken; once no cue plays, the audio
+  session is asked to go back to playback after each listen (a failure is recorded). Each try is written to
+  `session.log` and sent as telemetry kind `voice_check_try`. The summary at the end names the gate: wrong command 0
+  over both rounds, not understood plus nothing heard at most a tenth of round 1, with redone wrong commands beside
+  it. The mic is not shown in buttons mode, so the check is done in a phone mode. The Aids page gains the switch's
+  section, so its picture differs from 1.6.0 even with the switch off. The tests feed the recogniser text; the microphone, the on-device recogniser, the
   latency and the volume keys after a listen need a phone. The control is a test and will change in the next
   version, so it has no Figma frame.
   - Lock, chosen on the same page, in the two phone modes: a press of vol+, or a thumb slid up the glass while vol+ is
