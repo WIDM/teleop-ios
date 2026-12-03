@@ -27,6 +27,13 @@ public struct VoiceCheck: Equatable, Sendable {
         public let index: Int
         public let count: Int
         public let meant: VoiceCommand
+
+        public init(round: Round, index: Int, count: Int, meant: VoiceCommand) {
+            self.round = round
+            self.index = index
+            self.count = count
+            self.meant = meant
+        }
     }
 
     public struct Try: Equatable, Sendable {

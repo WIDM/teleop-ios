@@ -31,6 +31,7 @@ struct OperatingScreen: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             model.setPrecisionPanelOpen(false)
+            model.operatingScreenLeft()
             UIApplication.shared.isIdleTimerDisabled = false
         }
     }
@@ -624,7 +625,8 @@ private struct BottomBandLabel: View {
 }
 
 /// The controls that take their own touches: the button pad in buttons mode, the release button in the stopped
-/// state when the stop exits offer it, and the not-connected word, which opens Connect (§7.2).
+/// state when the stop exits offer it, the not-connected word, which opens Connect (§7.2), and the voice check's
+/// buttons while its test switch is on.
 private struct OperatingControls: View {
     let model: AppModel
     let display: OperatingDisplay
@@ -732,6 +734,8 @@ private struct OperatingControls: View {
                     .accessibilityIdentifier("voice.axis")
                     .place(
                         SurfaceLayout.Rect(x: cs.x + 16, y: cs.maxY - 52, width: max(100, cs.width - 176), height: 44))
+                } else if model.voiceCheck.showsMic {
+                    VoiceCheckControls(check: model.voiceCheck, surface: cs)
                 }
                 Button {
                     model.setPrecisionPanelOpen(true)

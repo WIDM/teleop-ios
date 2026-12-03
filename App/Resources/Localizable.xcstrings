@@ -3679,6 +3679,806 @@
           }
         }
       }
+    },
+    "settings.voice_check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice fine control (test)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音微調（測試）"
+          }
+        }
+      }
+    },
+    "voice_check.status.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A test: the operating screen gets a mic button that only listens. Nothing moves."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測試用：操作畫面會多一個只聽不動的麥克風按鈕。"
+          }
+        }
+      }
+    },
+    "voice_check.status.asking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking for the microphone and speech recognition…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在詢問麥克風和語音辨識權限…"
+          }
+        }
+      }
+    },
+    "voice_check.status.ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready. The mic button is on the operating screen; it only listens, nothing moves."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以用了。麥克風按鈕在操作畫面上，只聽不動。"
+          }
+        }
+      }
+    },
+    "voice_check.status.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone or speech recognition is not allowed. Allow both in the iPhone's Settings, under Privacy & Security."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有麥克風或語音辨識權限。請到 iPhone 的「設定」→「隱私權與安全性」開啟這兩項。"
+          }
+        }
+      }
+    },
+    "voice_check.status.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone cannot recognise Taiwan Mandarin on the device, so the check cannot run. It never uses the network."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這支 iPhone 無法在手機上辨識台灣華語，所以不能檢查。不會改用網路辨識。"
+          }
+        }
+      }
+    },
+    "voice_check.listen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽"
+          }
+        }
+      }
+    },
+    "voice_check.listening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆聽中…"
+          }
+        }
+      }
+    },
+    "voice_check.redo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo the last try"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重做上一題"
+          }
+        }
+      }
+    },
+    "voice_check.restart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart the check"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新開始檢查"
+          }
+        }
+      }
+    },
+    "voice_check.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the mic, then say it."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按麥克風，再說出來。"
+          }
+        }
+      }
+    },
+    "voice_check.prompt.read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say: %1$@ (%2$ld/%3$ld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請說：%1$@（%2$ld/%3$ld）"
+          }
+        }
+      }
+    },
+    "voice_check.prompt.own_words": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your own words: %1$@ (%2$ld/%3$ld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用你自己的說法：%1$@（%2$ld/%3$ld）"
+          }
+        }
+      }
+    },
+    "voice_check.direction.forward": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "forward"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往前"
+          }
+        }
+      }
+    },
+    "voice_check.direction.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "back"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往後"
+          }
+        }
+      }
+    },
+    "voice_check.direction.left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "left"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往左"
+          }
+        }
+      }
+    },
+    "voice_check.direction.right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "right"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往右"
+          }
+        }
+      }
+    },
+    "voice_check.direction.up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往上"
+          }
+        }
+      }
+    },
+    "voice_check.direction.down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "down"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往下"
+          }
+        }
+      }
+    },
+    "voice_check.meaning.move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@ cm"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，%2$@ 公分"
+          }
+        }
+      }
+    },
+    "voice_check.meaning.again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cm more the same way"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同方向再 %@ 公分"
+          }
+        }
+      }
+    },
+    "voice_check.meaning.close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "close the jaws"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把夾爪合起來"
+          }
+        }
+      }
+    },
+    "voice_check.meaning.open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open the jaws"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把夾爪鬆開"
+          }
+        }
+      }
+    },
+    "voice_check.say.forward": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前進 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後退 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往左 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往右 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往上 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往下 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Again %@ cm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再 %@ 公分。"
+          }
+        }
+      }
+    },
+    "voice_check.say.close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夾緊。"
+          }
+        }
+      }
+    },
+    "voice_check.say.open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "張開。"
+          }
+        }
+      }
+    },
+    "voice_check.outcome.right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "right"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正確"
+          }
+        }
+      }
+    },
+    "voice_check.outcome.wrong_command": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wrong command"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽成別的指令"
+          }
+        }
+      }
+    },
+    "voice_check.outcome.not_understood": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not understood"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒聽懂"
+          }
+        }
+      }
+    },
+    "voice_check.parsed_nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no command"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不是指令"
+          }
+        }
+      }
+    },
+    "voice_check.latency": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%ld ms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%ld 毫秒"
+          }
+        }
+      }
+    },
+    "voice_check.latency_none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no final result"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有最終結果"
+          }
+        }
+      }
+    },
+    "voice_check.result": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heard “%1$@” → %2$@ · %3$@ · %4$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽到「%1$@」→ %2$@，%3$@，%4$@"
+          }
+        }
+      }
+    },
+    "voice_check.summary.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check done"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查完成"
+          }
+        }
+      }
+    },
+    "voice_check.summary.read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round 1: right %1$ld, wrong command %2$ld, not understood %3$ld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 1 輪：正確 %1$ld，聽成別的指令 %2$ld，沒聽懂 %3$ld"
+          }
+        }
+      }
+    },
+    "voice_check.summary.own_words": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round 2: right %1$ld, wrong command %2$ld, not understood %3$ld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 2 輪：正確 %1$ld，聽成別的指令 %2$ld，沒聽懂 %3$ld"
+          }
+        }
+      }
+    },
+    "voice_check.summary.latency": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latency: median %1$ld ms, worst %2$ld ms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延遲：中位數 %1$ld 毫秒，最慢 %2$ld 毫秒"
+          }
+        }
+      }
+    },
+    "voice_check.summary.latency_none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latency: no final results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延遲：沒有最終結果"
+          }
+        }
+      }
+    },
+    "voice_check.summary.gate_passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passed: no wrong command, not understood at most a tenth"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通過：沒有聽成別的指令，沒聽懂不超過一成"
+          }
+        }
+      }
+    },
+    "voice_check.summary.gate_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not passed: wrong command must be 0, not understood at most a tenth"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未通過：聽成別的指令必須是 0，沒聽懂不超過一成"
+          }
+        }
+      }
+    },
+    "voice_check.notice.not_now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now: let go, and wait until nothing moves and the app is quiet."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在不能聽：請先放開，等手臂停下、提示說完。"
+          }
+        }
+      }
+    },
+    "voice_check.notice.nothing_heard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing heard; not counted. Tap the mic and say it again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有聽到聲音，這次不算。請再按麥克風說一次。"
+          }
+        }
+      }
+    },
+    "voice_check.notice.stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped before the end; not counted."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒聽完就停了，這次不算。"
+          }
+        }
+      }
+    },
+    "voice_check.notice.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening failed; not counted. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆聽失敗，這次不算。請再試一次。"
+          }
+        }
+      }
     }
   },
   "sourceLanguage": "en",

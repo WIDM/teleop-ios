@@ -1,0 +1,143 @@
+import Foundation
+import TeleopCore
+
+/// The voice check's words in the app's language. The phrases to read stay as the table writes them, in Chinese.
+enum VoiceCheckWords {
+    /// The distances shown for "a little" and "again" in this build. The next step reads them from the robot's
+    /// profile; nothing moves by them here.
+    static let littleCentimetres = 1.0
+    static let againCentimetres = 0.5
+
+    static func number(_ value: Double) -> String {
+        String(format: "%g", value)
+    }
+
+    static func centimetres(_ amount: VoiceAmount) -> Double {
+        switch amount {
+        case .little: return littleCentimetres
+        case .centimetres(let n): return Double(n)
+        }
+    }
+
+    static func direction(_ direction: VoiceDirection) -> String {
+        switch direction {
+        case .forward: return L10n.string("voice_check.direction.forward")
+        case .back: return L10n.string("voice_check.direction.back")
+        case .left: return L10n.string("voice_check.direction.left")
+        case .right: return L10n.string("voice_check.direction.right")
+        case .up: return L10n.string("voice_check.direction.up")
+        case .down: return L10n.string("voice_check.direction.down")
+        }
+    }
+
+    /// What a command means, for round 2's prompt and the result line: forward, 1 cm.
+    static func meaning(_ command: VoiceCommand) -> String {
+        switch command {
+        case .move(let to, let amount):
+            return String(
+                format: L10n.string("voice_check.meaning.move"), direction(to), number(centimetres(amount)))
+        case .again:
+            return String(format: L10n.string("voice_check.meaning.again"), number(againCentimetres))
+        case .gripper(.close): return L10n.string("voice_check.meaning.close")
+        case .gripper(.open): return L10n.string("voice_check.meaning.open")
+        }
+    }
+
+    /// The sentence the feature will say back before it moves: 前進 1 公分。
+    static func repeatBack(_ command: VoiceCommand) -> String {
+        switch command {
+        case .move(let to, let amount):
+            return String(format: sayMove(to), number(centimetres(amount)))
+        case .again:
+            return String(format: L10n.string("voice_check.say.again"), number(againCentimetres))
+        case .gripper(.close): return L10n.string("voice_check.say.close")
+        case .gripper(.open): return L10n.string("voice_check.say.open")
+        }
+    }
+
+    /// The repeat-back sentence of a move, with the distance left to fill in. The words are those of the phrases to
+    /// read (前進, 後退), not of round 2's meanings (往前, 往後).
+    private static func sayMove(_ direction: VoiceDirection) -> String {
+        switch direction {
+        case .forward: return L10n.string("voice_check.say.forward")
+        case .back: return L10n.string("voice_check.say.back")
+        case .left: return L10n.string("voice_check.say.left")
+        case .right: return L10n.string("voice_check.say.right")
+        case .up: return L10n.string("voice_check.say.up")
+        case .down: return L10n.string("voice_check.say.down")
+        }
+    }
+
+    static func prompt(_ prompt: VoiceCheck.Prompt) -> String {
+        switch prompt.round {
+        case .read:
+            return String(
+                format: L10n.string("voice_check.prompt.read"), prompt.meant.canonicalPhrase, prompt.index + 1,
+                prompt.count)
+        case .ownWords:
+            return String(
+                format: L10n.string("voice_check.prompt.own_words"), meaning(prompt.meant), prompt.index + 1,
+                prompt.count)
+        }
+    }
+
+    static func outcome(_ outcome: VoiceCheck.Outcome) -> String {
+        switch outcome {
+        case .right: return L10n.string("voice_check.outcome.right")
+        case .wrongCommand: return L10n.string("voice_check.outcome.wrong_command")
+        case .notUnderstood: return L10n.string("voice_check.outcome.not_understood")
+        }
+    }
+
+    /// Heard 「前進一點」 → forward, 1 cm · right · 420 ms
+    static func result(_ one: VoiceCheck.Try) -> String {
+        let parsed = one.parsed.map(meaning) ?? L10n.string("voice_check.parsed_nothing")
+        let latency =
+            one.latencyMs.map { String(format: L10n.string("voice_check.latency"), $0) }
+            ?? L10n.string("voice_check.latency_none")
+        return String(format: L10n.string("voice_check.result"), one.heard, parsed, outcome(one.outcome), latency)
+    }
+
+    static func counts(_ counts: VoiceCheck.Counts, round: VoiceCheck.Round) -> String {
+        String(
+            format: L10n.string(round == .read ? "voice_check.summary.read" : "voice_check.summary.own_words"),
+            counts.right, counts.wrongCommand, counts.notUnderstood)
+    }
+
+    /// The lines of the summary at the end.
+    static func summary(_ summary: VoiceCheck.Summary) -> [String] {
+        let latency =
+            summary.medianLatencyMs.flatMap { median in
+                summary.worstLatencyMs.map {
+                    String(format: L10n.string("voice_check.summary.latency"), median, $0)
+                }
+            } ?? L10n.string("voice_check.summary.latency_none")
+        return [
+            L10n.string("voice_check.summary.title"),
+            counts(summary.read, round: .read),
+            counts(summary.ownWords, round: .ownWords),
+            latency,
+            L10n.string(summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
+        ]
+    }
+
+    static func notice(_ notice: VoiceCheckModel.Notice) -> String {
+        switch notice {
+        case .notNow: return L10n.string("voice_check.notice.not_now")
+        case .nothingHeard: return L10n.string("voice_check.notice.nothing_heard")
+        case .stopped: return L10n.string("voice_check.notice.stopped")
+        case .failed: return L10n.string("voice_check.notice.failed")
+        }
+    }
+
+    /// The Settings row's line under the switch.
+    static func status(on: Bool, readiness: VoiceCheckReadiness?) -> String {
+        guard on else { return L10n.string("voice_check.status.off") }
+        switch readiness {
+        case nil: return L10n.string("voice_check.status.asking")
+        case .ready: return L10n.string("voice_check.status.ready")
+        case .refused: return L10n.string("voice_check.status.refused")
+        case .unsupported: return L10n.string("voice_check.status.unsupported")
+        }
+    }
+}

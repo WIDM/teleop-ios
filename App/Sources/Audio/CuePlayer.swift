@@ -72,6 +72,20 @@ final class CuePlayer {
         keepTicking()
     }
 
+    /// The voice check's repeat-back sentence, said as it is, outside the cue table, so its loudness can be heard after
+    /// the microphone was used. It counts as the app's own audio while it plays. Its ids are negative, apart from the
+    /// scheduler's.
+    func sayVoiceCheck(_ text: String) {
+        let id = nextVoiceCheckSpeechID
+        nextVoiceCheckSpeechID -= 1
+        onAudioWillPlay?()
+        activeSpeechIDs.insert(id)
+        onSpeechEvent?("submit", id, DispatchTime.now().uptimeNanoseconds)
+        onSpeechLog?("speech voice_check id=\(id)")
+        speech.speak(text, language: SpeechText.voiceLanguage(), interrupt: false, id: id)
+    }
+    private var nextVoiceCheckSpeechID = -1
+
     /// Grasp hints about an attempt that is over are not said (`CueScheduler.dropGraspHints`).
     func dropGraspHints(keepingOffTarget: Bool = false) {
         run(scheduler.dropGraspHints(at: nowMs(), keepOffTarget: keepingOffTarget))

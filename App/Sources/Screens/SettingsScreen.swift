@@ -214,7 +214,7 @@ struct SettingsScreen: View {
     }
 
     /// The aids' page: their master switch, with what Off turns off under it, and, when the robot allows lock, lock's
-    /// choices under their own header, with where lock works under them. Off makes the operating screen, its cues and
+    /// choices under their own header, with where lock works under them; last, the voice check's test switch. Off makes the operating screen, its cues and
     /// its guide those of version 1.0.1, so the choices are disabled while the switch is off; the page stays reachable
     /// then, since the switch is turned on here again.
     private var aidsPage: some View {
@@ -239,6 +239,19 @@ struct SettingsScreen: View {
                     Text("settings.lock_help")
                 }
             }
+            voiceCheck
+        }
+    }
+
+    /// The voice check's test switch, last on the page and outside the master switch: it listens and moves nothing.
+    /// Under it, what the check can do on this phone now.
+    private var voiceCheck: some View {
+        Section {
+            Toggle(isOn: $model.voiceCheckOn) { Text("settings.voice_check") }
+                .accessibilityIdentifier("settings.voice_check")
+        } footer: {
+            Text(verbatim: VoiceCheckWords.status(on: model.voiceCheck.on, readiness: model.voiceCheck.readiness))
+                .accessibilityIdentifier("settings.voice_check_status")
         }
     }
 

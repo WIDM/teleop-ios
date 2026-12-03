@@ -1,0 +1,408 @@
+import TeleopCore
+import XCTest
+@testable import Teleop
+
+/// A recogniser the test speaks for: it records each start and stop, and the test sends the results.
+private final class VoiceCheckEars: AxisSpeechRecognizing {
+    var onEvent: ((Int, AxisSpeechEvent) -> Void)?
+    var starts: [(epoch: Int, language: String)] = []
+    var stops = 0
+    var listening: Int?
+    func start(epoch: Int, language: String) {
+        starts.append((epoch, language))
+        listening = epoch
+        onEvent?(epoch, .listening)
+    }
+    func stop() {
+        stops += 1
+        listening = nil
+    }
+    func hear(_ text: String, final: Bool = false) {
+        onEvent?(starts.last!.epoch, .transcript(text, final: final, capturedAt: 0))
+    }
+    func send(_ event: AxisSpeechEvent) { onEvent?(starts.last!.epoch, event) }
+}
+
+private final class VoiceCheckGate: VoiceCheckAccessing {
+    var now: VoiceCheckReadiness?
+    var answer: VoiceCheckReadiness
+    var asked = 0
+    init(now: VoiceCheckReadiness?, answer: VoiceCheckReadiness = .ready) {
+        self.now = now
+        self.answer = answer
+    }
+    func current() -> VoiceCheckReadiness? { now }
+    func request(_ completion: @escaping (VoiceCheckReadiness) -> Void) {
+        asked += 1
+        now = answer
+        completion(answer)
+    }
+}
+
+/// The voice check behind Settings' test switch: off by default and then nothing changes; on, it asks for the
+/// permissions not yet answered and shows the mic only when ready; each tap listens once, only while input is idle and
+/// no cue plays; a try counts as right, wrong command or not understood, with the latency from the last change of the
+/// partial text to the final result; the repeat-back is said, nothing moves, and the audio session is put back after
+/// every listen; each try is recorded and sent as telemetry.
+final class VoiceCheckControlTests: XCTestCase {
+    private var savedLanguage = L10n.language
+    private var ears: VoiceCheckEars!
+    private var gate: VoiceCheckGate!
+    private var speech: SpySpeech!
+    private var clock = 100.0
+    private var restored = 0
+    private var events: [(String, [String: Any])] = []
+
+    override func setUp() {
+        super.setUp()
+        savedLanguage = L10n.language
+        L10n.language = .en
+    }
+
+    override func tearDown() {
+        L10n.language = savedLanguage
+        super.tearDown()
+    }
+
+    private func makeModel(
+        on: Bool, readiness: VoiceCheckReadiness? = .ready, answer: VoiceCheckReadiness = .ready,
+        timing: ExperimentTiming? = nil, record: SessionRecord = SessionRecord(url: nil)
+    ) -> AppModel {
+        ears = VoiceCheckEars()
+        gate = VoiceCheckGate(now: readiness, answer: answer)
+        speech = SpySpeech()
+        let model = AppModel(
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech, liveLink: false,
+            voiceCheckRecognizer: ears, voiceCheckAccess: gate, voiceCheckOn: on, sessionRecord: record,
+            experimentTiming: timing)
+        model.voiceCheck.now = { [unowned self] in clock }
+        model.voiceCheck.endRecording = { [unowned self] done in
+            restored += 1
+            done()
+        }
+        let recordOne = model.voiceCheck.record
+        model.voiceCheck.record = { [unowned self] kind, details in
+            events.append((kind, details))
+            recordOne(kind, details)
+        }
+        speech.spoken = []
+        return model
+    }
+
+    /// One whole try: a tap, partials, and the final result `latency` seconds after the last change.
+    private func say(_ model: AppModel, _ partials: [String], final: String, latency: Double = 0.4) {
+        model.voiceCheck.tap()
+        for partial in partials {
+            ears.hear(partial)
+            clock += 0.2
+        }
+        clock += latency - 0.2
+        ears.hear(final, final: true)
+    }
+
+    func testWithTheSwitchOffThereIsNoMicAndNothingListens() {
+        let model = makeModel(on: false)
+        XCTAssertFalse(model.voiceCheck.on)
+        XCTAssertFalse(model.voiceCheck.showsMic)
+        XCTAssertNil(model.voiceCheck.readiness)
+        XCTAssertEqual(gate.asked, 0, "no permission is asked for")
+        model.voiceCheck.tap()
+        XCTAssertTrue(ears.starts.isEmpty)
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testTheSwitchIsOffByDefault() {
+        let key = VoiceCheckModel.key
+        let saved = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        let model = AppModel(
+            start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
+            voiceCheckAccess: VoiceCheckGate(now: .ready))
+        XCTAssertFalse(model.voiceCheckOn)
+        XCTAssertFalse(model.voiceCheck.showsMic)
+    }
+
+    func testTurningOnAsksForUndecidedPermissionsAndShowsTheMicWhenReady() {
+        let model = makeModel(on: false, readiness: nil, answer: .ready)
+        model.voiceCheck.setOn(true, save: false)
+        XCTAssertEqual(gate.asked, 1)
+        XCTAssertEqual(model.voiceCheck.readiness, .ready)
+        XCTAssertTrue(model.voiceCheck.showsMic)
+        XCTAssertEqual(VoiceCheckWords.status(on: true, readiness: .ready), L10n.string("voice_check.status.ready"))
+        model.voiceCheck.setOn(false, save: false)
+        XCTAssertFalse(model.voiceCheck.showsMic)
+        XCTAssertNil(model.voiceCheck.readiness)
+    }
+
+    func testRefusedOrUnsupportedHideTheMicAndSaySo() {
+        let cases: [(VoiceCheckReadiness?, VoiceCheckReadiness, VoiceCheckReadiness)] = [
+            (nil, .refused, .refused), (.refused, .ready, .refused), (.unsupported, .ready, .unsupported),
+        ]
+        for (now, answer, expected) in cases {
+            let model = makeModel(on: false, readiness: now, answer: answer)
+            model.voiceCheck.setOn(true, save: false)
+            XCTAssertEqual(model.voiceCheck.readiness, expected)
+            XCTAssertFalse(model.voiceCheck.showsMic)
+            XCTAssertEqual(gate.asked, now == nil ? 1 : 0, "only an undecided permission is asked for")
+            model.voiceCheck.tap()
+            XCTAssertTrue(ears.starts.isEmpty)
+        }
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: true, readiness: .refused),
+            "Microphone or speech recognition is not allowed. Allow both in the iPhone's Settings, under Privacy & "
+                + "Security.")
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: true, readiness: .unsupported),
+            "This iPhone cannot recognise Taiwan Mandarin on the device, so the check cannot run. It never uses the "
+                + "network.")
+    }
+
+    func testARightTryCountsWithItsLatencyAndIsSaidBackWithNothingMoving() {
+        let model = makeModel(on: true)
+        let meant = model.voiceCheck.check.prompt!.meant
+        XCTAssertEqual(meant, VoiceCheck.readOrder[0])
+        say(model, ["前", meant.canonicalPhrase], final: meant.canonicalPhrase, latency: 0.4)
+        XCTAssertEqual(ears.starts.map(\.language), ["zh-TW"])
+        XCTAssertFalse(model.voiceCheck.listening)
+        let last = model.voiceCheck.lastTry
+        XCTAssertEqual(last?.outcome, .right)
+        XCTAssertEqual(last?.latencyMs, 400)
+        XCTAssertEqual(last?.round, .read)
+        XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1)
+        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(restored, 1, "the audio session goes back to playback after the listen")
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertNil(model.session.state.gripperMoving)
+        XCTAssertFalse(model.session.state.wristMoving)
+    }
+
+    func testTheRepeatBackSaysTheNumbers() {
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little)), "Forward 1 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.left, .centimetres(2))), "Left 2 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again), "Again 0.5 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.gripper(.close)), "Close.")
+        L10n.language = .zhHant
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little)), "前進 1 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.down, .centimetres(3))), "往下 3 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again), "再 0.5 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.gripper(.open)), "張開。")
+        XCTAssertEqual(
+            VoiceCheckWords.prompt(
+                VoiceCheck.Prompt(round: .read, index: 0, count: 63, meant: .move(.forward, .little))),
+            "請說：前進一點（1/63）")
+        XCTAssertEqual(
+            VoiceCheckWords.prompt(
+                VoiceCheck.Prompt(round: .ownWords, index: 0, count: 21, meant: .move(.forward, .little))),
+            "用你自己的說法：往前，1 公分（1/21）")
+    }
+
+    func testWrongCommandAndNotUnderstoodAreCountedApartAndOnlyAParsedTryIsSaidBack() {
+        let model = makeModel(on: true)
+        let meant = model.voiceCheck.check.prompt!.meant
+        let other = VoiceCommand.canonical.first { $0 != meant }!
+        say(model, [], final: other.canonicalPhrase)
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .wrongCommand)
+        XCTAssertEqual(model.voiceCheck.lastTry?.parsed, other)
+        say(model, [], final: "前進四公分")
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .notUnderstood)
+        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(other)], "nothing is said for no command")
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(summary.read.wrongCommand, 1)
+        XCTAssertEqual(summary.read.notUnderstood, 1)
+        XCTAssertEqual(restored, 2)
+    }
+
+    func testTheLatencyRunsFromTheLastChangeOfThePartialText() {
+        let model = makeModel(on: true)
+        let meant = model.voiceCheck.check.prompt!.meant
+        model.voiceCheck.tap()
+        ears.hear("前")
+        clock += 0.3
+        ears.hear(meant.canonicalPhrase)
+        clock += 0.25
+        ears.hear(meant.canonicalPhrase)
+        clock += 0.25
+        ears.hear(meant.canonicalPhrase, final: true)
+        XCTAssertEqual(model.voiceCheck.lastTry?.latencyMs, 500, "a repeated partial is no change")
+    }
+
+    func testAListenThatEndsWithoutAFinalResultCountsTheLastPartialWithNoLatency() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        ears.hear("往前")
+        ears.send(.ended)
+        XCTAssertEqual(model.voiceCheck.lastTry?.heard, "往前")
+        XCTAssertNil(model.voiceCheck.lastTry?.latencyMs)
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .notUnderstood)
+        XCTAssertEqual(restored, 1)
+    }
+
+    func testAListenThatHearsNothingIsNotCounted() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        ears.send(.ended)
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+        XCTAssertEqual(model.voiceCheck.notice, .nothingHeard)
+        XCTAssertFalse(model.voiceCheck.listening)
+        XCTAssertEqual(restored, 1)
+    }
+
+    func testNoListeningWhileTheAppSpeaks() {
+        let model = makeModel(on: true)
+        speech.holds = true
+        model.send(.stop)
+        XCTAssertFalse(speech.speaking.isEmpty, "the stop's sentence is still being said")
+        model.voiceCheck.tap()
+        XCTAssertTrue(ears.starts.isEmpty)
+        XCTAssertEqual(model.voiceCheck.notice, .notNow)
+    }
+
+    func testACueThatStartsWhileListeningEndsTheListenUncounted() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        XCTAssertTrue(model.voiceCheck.listening)
+        model.send(.stop)
+        XCTAssertFalse(model.voiceCheck.listening)
+        XCTAssertNil(ears.listening, "the recogniser was stopped")
+        XCTAssertEqual(model.voiceCheck.notice, .stopped)
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+        XCTAssertEqual(restored, 1)
+        ears.hear("前進一點", final: true)
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty, "a late result of that listen is not counted")
+    }
+
+    func testAVolumeKeyEndsTheListenAndStillReachesTheInputRules() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        model.keyEvent(.upper, down: true)
+        XCTAssertFalse(model.voiceCheck.listening)
+        XCTAssertEqual(model.voiceCheck.notice, .stopped)
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+        XCTAssertEqual(restored, 1)
+        model.keyEvent(.upper, down: false)
+        XCTAssertEqual(events.last?.0, "listen_cancelled")
+        XCTAssertEqual(events.last?.1["reason"] as? String, "volume_key")
+    }
+
+    func testLeavingTheScreenOrTheAppEndsTheListen() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        model.operatingScreenLeft()
+        XCTAssertFalse(model.voiceCheck.listening)
+        model.voiceCheck.tap()
+        model.activeChanged(false)
+        XCTAssertFalse(model.voiceCheck.listening)
+        model.activeChanged(true)
+        XCTAssertEqual(restored, 2)
+    }
+
+    func testASecondTapStopsTheListenUncounted() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        model.voiceCheck.tap()
+        XCTAssertFalse(model.voiceCheck.listening)
+        XCTAssertEqual(ears.starts.count, 1)
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+    }
+
+    func testAPermissionRefusedWhileListeningHidesTheMic() {
+        let model = makeModel(on: true)
+        model.voiceCheck.tap()
+        ears.send(.failed(.permission))
+        XCTAssertEqual(model.voiceCheck.readiness, .refused)
+        XCTAssertFalse(model.voiceCheck.showsMic)
+        XCTAssertEqual(restored, 1)
+    }
+
+    func testRedoAsksTheSamePromptAgainAndRestartBeginsAgain() {
+        let model = makeModel(on: true)
+        let first = model.voiceCheck.check.prompt!
+        say(model, [], final: "聽不懂")
+        model.voiceCheck.redoLast()
+        XCTAssertEqual(model.voiceCheck.check.prompt, first)
+        XCTAssertNil(model.voiceCheck.lastTry)
+        say(model, [], final: first.meant.canonicalPhrase)
+        say(model, [], final: "x")
+        model.voiceCheck.restart()
+        XCTAssertEqual(model.voiceCheck.check.prompt, first)
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
+    }
+
+    func testTheWholeCheckEndsWithItsSummaryAndTheMicStopsListening() {
+        let model = makeModel(on: true)
+        while let prompt = model.voiceCheck.check.prompt {
+            say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase, latency: 0.3)
+        }
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(summary.read.right, 63)
+        XCTAssertEqual(summary.ownWords.right, 21)
+        XCTAssertEqual(summary.medianLatencyMs, 300)
+        XCTAssertTrue(summary.gatePassed)
+        XCTAssertEqual(events.last?.0, "summary")
+        let starts = ears.starts.count
+        model.voiceCheck.tap()
+        XCTAssertEqual(ears.starts.count, starts, "nothing more to ask")
+        XCTAssertEqual(
+            VoiceCheckWords.summary(summary),
+            [
+                "Check done", "Round 1: right 63, wrong command 0, not understood 0",
+                "Round 2: right 21, wrong command 0, not understood 0", "Latency: median 300 ms, worst 300 ms",
+                "Passed: no wrong command, not understood at most a tenth",
+            ])
+    }
+
+    func testEachTryIsRecordedAndSentAsTelemetry() {
+        var sent: [[String: Any]] = []
+        let timing = ExperimentTiming()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("VoiceCheck-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("session.log")
+        let record = SessionRecord(url: url)
+        let model = makeModel(on: true, timing: timing, record: record)
+        timing.send = { type, payload in if type == "telemetry" { sent.append(payload) } }
+        timing.receive(
+            type: "welcome", payload: ["telemetry_version": 1, "server_clock_id": "s", "connection_id": "c"],
+            localMonotonicNs: 1)
+        let meant = model.voiceCheck.check.prompt!.meant
+        say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase, latency: 0.35)
+        let tries = sent.filter { $0["kind"] as? String == "voice_check_try" }
+        XCTAssertEqual(tries.count, 1)
+        let details = tries.first?["details"] as? [String: Any]
+        XCTAssertEqual(details?["round"] as? Int, 1)
+        XCTAssertEqual(details?["index"] as? Int, 1)
+        XCTAssertEqual(details?["meant"] as? String, meant.code)
+        XCTAssertEqual(details?["heard"] as? String, meant.canonicalPhrase)
+        XCTAssertEqual(details?["parsed"] as? String, meant.code)
+        XCTAssertEqual(details?["outcome"] as? String, "right")
+        XCTAssertEqual(details?["latency_ms"] as? Int, 350)
+        XCTAssertEqual(details?["on_device"] as? Bool, true)
+        XCTAssertEqual(sent.filter { ($0["kind"] as? String)?.hasPrefix("voice_check") == true }.count, 1)
+        record.flush()
+        let log = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        XCTAssertTrue(log.contains("voice_check try "), log)
+        XCTAssertTrue(log.contains("meant=\(meant.code)"), log)
+        XCTAssertTrue(log.contains("voice_check listen_started"), log)
+    }
+
+    func testTheCheckRequestAsksForTheTableOnDevice() {
+        let request = AxisSpeechRecognizer.makeRequest(language: "zh-TW", vocabulary: .voiceCommands)
+        XCTAssertTrue(request.requiresOnDeviceRecognition)
+        XCTAssertTrue(request.shouldReportPartialResults)
+        XCTAssertEqual(request.contextualStrings, VoiceCommand.contextualStrings)
+        XCTAssertLessThanOrEqual(request.contextualStrings.count, 100)
+    }
+
+    func testTheSettingsRecordNamesTheSwitch() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("VoiceCheck-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("session.log")
+        let record = SessionRecord(url: url)
+        _ = makeModel(on: true, record: record)
+        record.flush()
+        let log = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        XCTAssertTrue(log.contains("voiceCheck=true"), log)
+    }
+}
