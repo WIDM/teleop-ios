@@ -132,6 +132,13 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
             }
         }
     }
+    /// How long listening goes on after a partial text that is one of the vocabulary's phrases, in seconds: the
+    /// app's own end-of-phrase wait, part of any time measured from the end of a phrase to the final result.
+    public static let phraseEndWait: TimeInterval = 0.5
+    /// When the audio ends at the latest, in seconds after the start.
+    public static let listenLimit: TimeInterval = 6
+    /// When listening is given up at the latest, in seconds after the start.
+    public static let finishLimit: TimeInterval = 9
     public let startedAt: TimeInterval
     public let vocabulary: Vocabulary
     private var lastText: String?
@@ -142,7 +149,7 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
         self.vocabulary = vocabulary
     }
     public var hardDeadlines: Deadlines {
-        Deadlines(endAudioAt: startedAt + 6, finishAt: startedAt + 9)
+        Deadlines(endAudioAt: startedAt + Self.listenLimit, finishAt: startedAt + Self.finishLimit)
     }
     public mutating func deadlines(for text: String, capturedAt: TimeInterval, now: TimeInterval) -> Deadlines {
         if lastText == text, lastCapturedAt == capturedAt, let scheduled { return scheduled }
@@ -156,7 +163,8 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
             return hardDeadlines
         }
         let finish = min(hardDeadlines.finishAt, capturedAt + 3)
-        let deadlines = Deadlines(endAudioAt: min(hardDeadlines.endAudioAt, now + 0.5, finish), finishAt: finish)
+        let deadlines = Deadlines(
+            endAudioAt: min(hardDeadlines.endAudioAt, now + Self.phraseEndWait, finish), finishAt: finish)
         scheduled = deadlines
         return deadlines
     }

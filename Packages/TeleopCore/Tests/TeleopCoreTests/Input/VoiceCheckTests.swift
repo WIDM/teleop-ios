@@ -92,6 +92,23 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertNil(VoiceCheck.median([]))
     }
 
+    func testLatencyIsTakenOverParsedTriesAndATryAtTheLimitIsCountedNotTimed() {
+        var check = VoiceCheck()
+        check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 600)
+        check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 700)
+        check.record(heard: "網上一點", latencyMs: 5400)
+        let limit = check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300, reachedLimit: true)
+        XCTAssertNil(limit?.latencyMs, "not timed")
+        XCTAssertEqual(limit?.outcome, .right, "counted")
+        let summary = check.summary
+        XCTAssertEqual(summary.medianLatencyMs, 650, "the not-understood try is not timed in the summary")
+        XCTAssertEqual(summary.worstLatencyMs, 700)
+        XCTAssertEqual(summary.reachedLimit, 1)
+        XCTAssertEqual(summary.read.right, 3)
+        XCTAssertEqual(VoiceAxisEndpoint.phraseEndWait, 0.5)
+        XCTAssertEqual(VoiceAxisEndpoint.listenLimit, 6)
+    }
+
     func testTheGateWantsNoWrongCommandAndAtMostATenthNotUnderstood() {
         func run(wrongAt: Set<Int> = [], missedAt: Set<Int> = []) -> VoiceCheck.Summary {
             var check = VoiceCheck()

@@ -282,6 +282,26 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.check.summary.read.nothingHeard, 1)
     }
 
+    func testATryThatRunsToTheLimitIsCountedNotTimed() {
+        let model = makeModel(on: true)
+        let meant = model.voiceCheck.check.prompt!.meant
+        model.voiceCheck.tap()
+        clock += 1
+        ears.hear(meant.canonicalPhrase)
+        clock += 5.2
+        ears.hear(meant.canonicalPhrase, final: true)
+        let last = model.voiceCheck.lastTry
+        XCTAssertEqual(last?.outcome, .right, "counted")
+        XCTAssertEqual(last?.reachedLimit, true)
+        XCTAssertNil(last?.latencyMs, "not timed")
+        XCTAssertTrue(VoiceCheckWords.result(last!).hasSuffix("ran to the 6 s limit"), VoiceCheckWords.result(last!))
+        let one = events.first { $0.0 == "try" }?.1
+        XCTAssertEqual(one?["reached_limit"] as? Bool, true)
+        XCTAssertTrue(one?["latency_ms"] is NSNull)
+        XCTAssertEqual(model.voiceCheck.check.summary.reachedLimit, 1)
+        XCTAssertNil(model.voiceCheck.check.summary.medianLatencyMs)
+    }
+
     func testNoListeningWhileTheAppSpeaks() {
         let model = makeModel(on: true)
         speech.holds = true
@@ -432,7 +452,7 @@ final class VoiceCheckControlTests: XCTestCase {
             [
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
-                "Latency: median 300 ms, worst 300 ms",
+                "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
                 "Passed: no wrong command, not understood at most a tenth",
             ])
     }

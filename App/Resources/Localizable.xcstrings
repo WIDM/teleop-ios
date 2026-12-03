@@ -4277,13 +4277,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "no final result"
+            "value": "not timed"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有最終結果"
+            "value": "沒有計時"
           }
         }
       }
@@ -4357,13 +4357,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latency: median %1$ld ms, worst %2$ld ms"
+            "value": "Latency: median %1$ld ms, worst %2$ld ms, with the app's %3$ld ms end wait; %4$ld ran to %5$ld s"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "延遲：中位數 %1$ld 毫秒，最慢 %2$ld 毫秒"
+            "value": "延遲：中位數 %1$ld 毫秒，最慢 %2$ld 毫秒，含 App 等句尾 %3$ld 毫秒；%4$ld 題聽到 %5$ld 秒"
           }
         }
       }
@@ -4373,13 +4373,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latency: no final results"
+            "value": "Latency: none timed (app's end wait %1$ld ms); %2$ld ran to %3$ld s"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "延遲：沒有最終結果"
+            "value": "延遲：沒有計時的題（App 等句尾 %1$ld 毫秒）；%2$ld 題聽到 %3$ld 秒"
           }
         }
       }
@@ -4508,6 +4508,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒聽到：第 1 輪 %1$ld，第 2 輪 %2$ld"
+          }
+        }
+      }
+    },
+    "voice_check.latency_limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ran to the %ld s limit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽到 %ld 秒上限"
           }
         }
       }

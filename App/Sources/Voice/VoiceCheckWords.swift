@@ -8,6 +8,11 @@ enum VoiceCheckWords {
     static let littleCentimetres = 1.0
     static let againCentimetres = 0.5
 
+    /// The app's own end-of-phrase wait, which every timed try includes, in milliseconds.
+    static var endWaitMs: Int { Int((VoiceAxisEndpoint.phraseEndWait * 1000).rounded()) }
+    /// The recogniser's limit, in seconds.
+    static var limitSeconds: Int { Int(VoiceAxisEndpoint.listenLimit) }
+
     static func number(_ value: Double) -> String {
         String(format: "%g", value)
     }
@@ -96,8 +101,10 @@ enum VoiceCheckWords {
         if one.outcome == .nothingHeard { return L10n.string("voice_check.result_nothing_heard") }
         let parsed = one.parsed.map(meaning) ?? L10n.string("voice_check.parsed_nothing")
         let latency =
-            one.latencyMs.map { String(format: L10n.string("voice_check.latency"), $0) }
-            ?? L10n.string("voice_check.latency_none")
+            one.reachedLimit
+            ? String(format: L10n.string("voice_check.latency_limit"), limitSeconds)
+            : one.latencyMs.map { String(format: L10n.string("voice_check.latency"), $0) }
+                ?? L10n.string("voice_check.latency_none")
         return String(format: L10n.string("voice_check.result"), one.heard, parsed, outcome(one.outcome), latency)
     }
 
@@ -112,9 +119,13 @@ enum VoiceCheckWords {
         let latency =
             summary.medianLatencyMs.flatMap { median in
                 summary.worstLatencyMs.map {
-                    String(format: L10n.string("voice_check.summary.latency"), median, $0)
+                    String(
+                        format: L10n.string("voice_check.summary.latency"), median, $0, endWaitMs,
+                        summary.reachedLimit, limitSeconds)
                 }
-            } ?? L10n.string("voice_check.summary.latency_none")
+            }
+            ?? String(
+                format: L10n.string("voice_check.summary.latency_none"), endWaitMs, summary.reachedLimit, limitSeconds)
         return [
             L10n.string("voice_check.summary.title"),
             counts(summary.read, round: .read),

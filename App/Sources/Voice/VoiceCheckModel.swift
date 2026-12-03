@@ -50,7 +50,10 @@ final class VoiceCheckModel {
     @ObservationIgnored private let access: VoiceCheckAccessing
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var heard: String?
+    /// When the newest partial text changed; the final result never moves it.
     @ObservationIgnored private var changedAt: TimeInterval?
+    /// When the recogniser reported that it captures.
+    @ObservationIgnored private var listeningAt: TimeInterval?
     /// A listen has ended and the session still has to go back to playback.
     @ObservationIgnored private var playbackPending = false
     /// The switch back to playback was asked for and has not answered yet.
@@ -116,6 +119,7 @@ final class VoiceCheckModel {
         epoch += 1
         heard = nil
         changedAt = nil
+        listeningAt = nil
         notice = nil
         listening = true
         // This listen sets the session to recording itself, and its end asks for playback again.
@@ -204,20 +208,22 @@ final class VoiceCheckModel {
         guard listening, epoch == self.epoch else { return }
         switch event {
         case .listening:
-            break
+            listeningAt = now()
         case .transcript(let text, let final, _):
             let at = now()
+            if final {
+                // Only the partial texts before it start the time; the final result itself never does.
+                let latency = changedAt.map { Int(((at - $0) * 1000).rounded()) }
+                finish(heard: text, latencyMs: latency, at: at)
+                return
+            }
             if text != heard {
                 heard = text
                 changedAt = at
             }
-            if final {
-                let latency = changedAt.map { Int(((at - $0) * 1000).rounded()) }
-                finish(heard: text, latencyMs: latency)
-            }
         case .ended:
             // With no text at all the try counts as nothing heard.
-            finish(heard: heard ?? "", latencyMs: nil)
+            finish(heard: heard ?? "", latencyMs: nil, at: now())
         case .failed(let failure):
             listening = false
             recognizer.stop()
@@ -228,10 +234,18 @@ final class VoiceCheckModel {
         }
     }
 
-    private func finish(heard text: String, latencyMs: Int?) {
+    /// Whether a listen that began capturing at `start` ran to the recogniser's limit by `end`, where the audio is
+    /// ended whatever was said; a little earlier counts, since the capture began just before it was reported.
+    static func reachedLimit(start: TimeInterval?, end: TimeInterval) -> Bool {
+        guard let start else { return false }
+        return end - start >= VoiceAxisEndpoint.listenLimit - 0.05
+    }
+
+    private func finish(heard text: String, latencyMs: Int?, at end: TimeInterval) {
         listening = false
         recognizer.stop()
-        guard let one = check.record(heard: text, latencyMs: latencyMs) else {
+        let limit = Self.reachedLimit(start: listeningAt, end: end)
+        guard let one = check.record(heard: text, latencyMs: latencyMs, reachedLimit: limit) else {
             backToPlayback(after: 0)
             return
         }
@@ -247,7 +261,8 @@ final class VoiceCheckModel {
             // The request requires on-device recognition, and the recogniser does not start without it.
             "on_device": true,
         ]
-        details["latency_ms"] = latencyMs ?? NSNull()
+        details["latency_ms"] = one.latencyMs ?? NSNull()
+        details["reached_limit"] = one.reachedLimit
         record("try", details)
         if check.finished {
             let summary = check.summary
@@ -260,7 +275,8 @@ final class VoiceCheckModel {
                     "own_not_understood": summary.ownWords.notUnderstood,
                     "read_nothing_heard": summary.read.nothingHeard, "own_nothing_heard": summary.ownWords.nothingHeard,
                     "median_latency_ms": summary.medianLatencyMs ?? NSNull(),
-                    "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "gate_passed": summary.gatePassed,
+                    "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "reached_limit": summary.reachedLimit,
+                    "end_wait_ms": VoiceCheckWords.endWaitMs, "gate_passed": summary.gatePassed,
                 ])
         }
         repeatBack = one.parsed.map(VoiceCheckWords.repeatBack)
