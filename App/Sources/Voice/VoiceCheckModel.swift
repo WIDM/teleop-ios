@@ -5,11 +5,8 @@ import TeleopCore
 /// The voice check: Settings' test switch, and the operating screen's mic button with its prompt and result lines.
 /// Each tap listens once, on the device, for one phrase of the table; every listen that ends is a try, counted,
 /// recorded and, when it parsed to a command, said back.
-/// While the switch is on and ready the audio session stays in the recording category, so a listen changes no
-/// category; it goes back to playback when the switch goes off or stops being ready. A category change is made only
-/// while none of the app's cue audio plays, and cue audio that wants to start during a change waits for it. While the
-/// switch is on the sound and speech players set no category when they play, also after a failed change; the change
-/// is asked for again through the same rule (`tap`, the switch, the readiness).
+/// The audio session's category is chosen once, at launch, from the stored switch (`CueAudioSession.recordAtLaunch`):
+/// recording when it is on, playback when it is off or recording could not be set. Nothing here changes it later.
 /// Nothing here moves the arm. Main queue only.
 @Observable
 final class VoiceCheckModel {
@@ -46,27 +43,13 @@ final class VoiceCheckModel {
     @ObservationIgnored var stopRepeatBack: (String) -> Void = { _ in }
     /// The phone's diagnostic record and, when on, telemetry: an event name and its details.
     @ObservationIgnored var record: (String, [String: Any]) -> Void = { _, _ in }
-    /// Whether any of the app's cue audio plays now; the category is never changed while it does.
-    @ObservationIgnored var cueAudioPlaying: () -> Bool = { false }
-    /// Runs the work on the main queue after the delay in seconds.
-    @ObservationIgnored var later: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-    }
 
     @ObservationIgnored private let recognizer: AxisSpeechRecognizing
     @ObservationIgnored private let access: VoiceCheckAccessing
-    @ObservationIgnored private let audio: VoiceCheckAudioSession
-    /// The session's category as the last change left it: true for recording, false for playback (as at launch), nil
-    /// after a change failed.
-    @ObservationIgnored private(set) var recordingCategory: Bool? = false
-    /// A category change was asked for and has not answered yet.
-    @ObservationIgnored private(set) var changingCategory = false
-    /// The category whose change failed last; it is not asked for again on its own, only when the switch, the
-    /// readiness or a tap asks anew.
-    @ObservationIgnored private var failedCategory: Bool?
-    /// Cue audio waiting for a category change to end, oldest first, with when it began to wait.
-    @ObservationIgnored private var heldAudio: [(id: Int, since: TimeInterval, play: () -> Void)] = []
-    @ObservationIgnored private var nextHeldAudio = 0
+    /// The switch as stored when the app was opened.
+    let openedOn: Bool
+    /// Whether the launch set the recording category: nil with the switch stored off, or until the session answers.
+    private(set) var recordingAtLaunch: Bool?
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var heard: String?
     /// When the newest partial text changed; the final result never moves it.
@@ -77,20 +60,15 @@ final class VoiceCheckModel {
     @ObservationIgnored private var reachedLimit = false
     /// The recogniser said it is listening: audio is being taken. A failure before that is not a try.
     @ObservationIgnored private var started = false
-    /// A later look at the cue audio is already waiting.
-    @ObservationIgnored private var lookingAgain = false
 
-    /// How often a category change held back by cue audio looks again, in seconds.
-    static let cueAudioLook: TimeInterval = 0.25
-    /// How long cue audio waits at most for a category change in flight, in seconds; then it plays anyway.
-    static let cueWaitLimit: TimeInterval = 0.5
-
+    /// - Parameter audio: told at once, with the switch stored on, to set the recording category at launch; made
+    ///   before the players, whose first `activate` sets it.
     init(on: Bool, recognizer: AxisSpeechRecognizing, access: VoiceCheckAccessing, audio: VoiceCheckAudioSession) {
         self.on = on
+        openedOn = on
         self.recognizer = recognizer
         self.access = access
-        self.audio = audio
-        audio.hold(on)
+        if on { audio.recordAtLaunch { [weak self] in self?.recordingAtLaunch = $0 } }
         recognizer.onEvent = { [weak self] epoch, event in self?.recognition(epoch: epoch, event: event) }
         if on { findReadiness() }
     }
@@ -104,7 +82,6 @@ final class VoiceCheckModel {
     func setOn(_ value: Bool, save: Bool = true) {
         guard value != on else { return }
         on = value
-        audio.hold(value)
         if save { UserDefaults.standard.set(value, forKey: Self.key) }
         record("switch", ["on": value])
         if value {
@@ -115,7 +92,6 @@ final class VoiceCheckModel {
             readiness = nil
             notice = nil
         }
-        settleCategory()
     }
 
     /// The app is in front again: the permissions are read again, so allowing them in the iPhone's Settings shows
@@ -124,7 +100,6 @@ final class VoiceCheckModel {
         guard on, let found = access.current(), found != readiness else { return }
         readiness = found
         record("readiness", ["readiness": found.rawValue])
-        settleCategory()
     }
 
     private func findReadiness() {
@@ -134,78 +109,6 @@ final class VoiceCheckModel {
             guard let self, self.on else { return }
             self.readiness = found
             self.record("readiness", ["readiness": found.rawValue])
-            self.settleCategory()
-        }
-    }
-
-    // MARK: The audio session's category
-
-    /// Whether the session is in the recording category with no change in flight, so a listen may start.
-    var audioReady: Bool { recordingCategory == true && !changingCategory }
-
-    /// Asks for the category the switch wants, recording while the mic shows and playback otherwise, once no change
-    /// is in flight and none of the app's cue audio plays; while cue audio plays it looks again a little later. Called
-    /// when the switch or the readiness changes and after each change.
-    func settleCategory() {
-        guard !changingCategory else { return }
-        let wanted = showsMic
-        guard recordingCategory != wanted, failedCategory != wanted else { return }
-        if cueAudioPlaying() {
-            lookAgain(after: Self.cueAudioLook)
-            return
-        }
-        changingCategory = true
-        audio.setCategory(recording: wanted) { [weak self] failure in
-            self?.categoryChanged(recording: wanted, failure: failure)
-        }
-    }
-
-    private func categoryChanged(recording: Bool, failure: String?) {
-        changingCategory = false
-        if let failure {
-            recordingCategory = nil
-            failedCategory = recording
-            record("category_failed", ["category": Self.categoryName(recording), "error": failure])
-        } else {
-            recordingCategory = recording
-            failedCategory = nil
-            record("category", ["category": Self.categoryName(recording)])
-        }
-        let held = heldAudio
-        heldAudio = []
-        held.forEach { playHeld($0, timedOut: false) }
-        settleCategory()
-    }
-
-    private static func categoryName(_ recording: Bool) -> String { recording ? "record" : "playback" }
-
-    /// The app's cue audio asks to play: at once, unless a category change is in flight; then once the change is over,
-    /// or after `cueWaitLimit` at most, and the wait goes to the diagnostic record.
-    func whenAudioMayPlay(_ play: @escaping () -> Void) {
-        guard changingCategory else {
-            play()
-            return
-        }
-        nextHeldAudio += 1
-        let id = nextHeldAudio
-        heldAudio.append((id, now(), play))
-        later(Self.cueWaitLimit) { [weak self] in
-            guard let self, let index = heldAudio.firstIndex(where: { $0.id == id }) else { return }
-            playHeld(heldAudio.remove(at: index), timedOut: true)
-        }
-    }
-
-    private func playHeld(_ held: (id: Int, since: TimeInterval, play: () -> Void), timedOut: Bool) {
-        record("cue_waited", ["wait_ms": Int(((now() - held.since) * 1000).rounded()), "timed_out": timedOut])
-        held.play()
-    }
-
-    private func lookAgain(after delay: TimeInterval) {
-        guard !lookingAgain else { return }
-        lookingAgain = true
-        later(delay) { [weak self] in
-            self?.lookingAgain = false
-            self?.settleCategory()
         }
     }
 
@@ -217,15 +120,6 @@ final class VoiceCheckModel {
             return
         }
         guard let prompt = check.prompt else { return }
-        guard audioReady else {
-            // A failed change to recording is asked for again; a change in flight is waited for.
-            if failedCategory == true {
-                failedCategory = nil
-                settleCategory()
-            }
-            notice = .notNow
-            return
-        }
         guard mayListen() else {
             notice = .notNow
             return
@@ -242,7 +136,7 @@ final class VoiceCheckModel {
         recognizer.start(epoch: epoch, language: SystemVoiceCheckAccess.language)
     }
 
-    /// Ends a listen in progress without counting it: an input, leaving the screen, the switch. The category stays.
+    /// Ends a listen in progress without counting it: an input, leaving the screen, the switch.
     func cancel(reason: String) {
         stopListening(reason: reason)
     }
@@ -329,7 +223,6 @@ final class VoiceCheckModel {
             } else {
                 couldNotStart(failure)
             }
-            if failure == .permission { settleCategory() }
         }
     }
 
@@ -425,7 +318,7 @@ final class VoiceCheckModel {
                     "gate_passed": summary.gatePassed,
                 ])
         }
-        // Said at once, in the recording category the switch keeps, as the feature would say it.
+        // Said at once, in the recording category set at launch, as the feature would say it.
         if let parsed = one.parsed { speak(VoiceCheckWords.repeatBack(parsed)) }
     }
 }

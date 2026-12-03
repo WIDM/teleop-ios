@@ -71,23 +71,15 @@ private final class VoiceCheckWire: LinkTransport {
     }
 }
 
-/// The audio session's category for the voice check: keeps each change asked for (true for recording), and answers at
-/// once, or when the test says while `held` is not nil.
+/// The launch's choice of category for the voice check: counts the asks for recording and answers at once.
 private final class VoiceCheckCategory: VoiceCheckAudioSession {
-    var asked: [Bool] = []
-    /// Each hold and release of the session, oldest first.
-    var holds: [Bool] = []
-    /// What a change answers: nil for done, else what failed.
-    var failure: String?
-    /// Answers held back by the test, oldest first; nil answers each at once.
-    var held: [(String?) -> Void]?
-    func setCategory(recording: Bool, _ completion: @escaping (String?) -> Void) {
-        asked.append(recording)
-        if held != nil { held?.append(completion) } else { completion(failure) }
+    var asked = 0
+    /// What the launch answers: whether recording was set.
+    var sets = true
+    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+        asked += 1
+        answer(sets)
     }
-    /// Answers the oldest held change.
-    func answer(_ failure: String? = nil) { held?.removeFirst()(failure) }
-    func hold(_ held: Bool) { holds.append(held) }
 }
 
 /// The audio session as `CueAudioSession` sets it, scripted: keeps each call, and fails `setActive` while told to.
@@ -125,9 +117,9 @@ private final class VoiceCheckGate: VoiceCheckAccessing {
 /// The voice check behind Settings' test switch: off by default and then nothing changes; on, it asks for the
 /// permissions not yet answered and shows the mic only when ready; each tap listens once, only while input is idle and
 /// no cue plays; a try counts as right, wrong command or not understood, with the latency from the last change of the
-/// partial text to the final result; the repeat-back is said, nothing moves, and the audio session stays in the
-/// recording category while the switch is on and ready, so a listen changes no category; each try is recorded and sent
-/// as telemetry.
+/// partial text to the final result; the repeat-back is said, nothing moves, and the audio session's category is
+/// chosen once, at launch, from the stored switch, so a listen changes no category; each try is recorded and sent as
+/// telemetry.
 final class VoiceCheckControlTests: XCTestCase {
     private var savedLanguage = L10n.language
     private var ears: VoiceCheckEars!
@@ -143,10 +135,6 @@ final class VoiceCheckControlTests: XCTestCase {
     /// The live link's clock, in milliseconds.
     private var linkClock = 10_000
     private var category: VoiceCheckCategory!
-    /// Whether the app's cue audio counts as playing, for the voice check.
-    private var cuePlaying = false
-    /// Work the model put off by more than a turn of the main queue, oldest first; `runLater` runs it.
-    private var deferred: [() -> Void] = []
     private var events: [(String, [String: Any])] = []
 
     override func setUp() {
@@ -163,7 +151,7 @@ final class VoiceCheckControlTests: XCTestCase {
     private func makeModel(
         on: Bool, readiness: VoiceCheckReadiness? = .ready, answer: VoiceCheckReadiness = .ready,
         timing: ExperimentTiming? = nil, record: SessionRecord = SessionRecord(url: nil), wire: VoiceCheckWire? = nil,
-        holdCategory: Bool = false, queueSpeech: Bool = false, realCueLink: Bool = false
+        queueSpeech: Bool = false
     ) -> AppModel {
         ears = VoiceCheckEars()
         gate = VoiceCheckGate(now: readiness, answer: answer)
@@ -172,8 +160,6 @@ final class VoiceCheckControlTests: XCTestCase {
         queued = QueuedSpeech()
         repeatBackMade = 0
         category = VoiceCheckCategory()
-        if holdCategory { category.held = [] }
-        deferred = []
         let model = AppModel(
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech,
             repeatBackSpeech: { [unowned self] in
@@ -187,11 +173,6 @@ final class VoiceCheckControlTests: XCTestCase {
             voiceCheckAccess: gate, voiceCheckAudio: category, voiceCheckOn: on, sessionRecord: record,
             experimentTiming: timing)
         model.voiceCheck.now = { [unowned self] in clock }
-        // `realCueLink` keeps the app's own link from the cues (`cues.hasAudio`) in place of the test's flag.
-        if !realCueLink { model.voiceCheck.cueAudioPlaying = { [unowned self] in cuePlaying } }
-        model.voiceCheck.later = { [unowned self] delay, work in
-            if delay == 0 { work() } else { deferred.append(work) }
-        }
         let recordOne = model.voiceCheck.record
         model.voiceCheck.record = { [unowned self] kind, details in
             events.append((kind, details))
@@ -226,15 +207,6 @@ final class VoiceCheckControlTests: XCTestCase {
         return model
     }
 
-    /// Runs the work put off so far, and what that puts off in turn, up to `rounds` times.
-    private func runLater(rounds: Int = 1) {
-        for _ in 0..<rounds {
-            let work = deferred
-            deferred = []
-            work.forEach { $0() }
-        }
-    }
-
     /// One whole try: a tap, partials, and the final result `latency` seconds after the last change.
     private func say(_ model: AppModel, _ partials: [String], final: String, latency: Double = 0.4) {
         model.voiceCheck.tap()
@@ -257,109 +229,6 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
         model.send(.stop)
         XCTAssertEqual(repeatBackMade, 0, "the repeat-backs' player is never made")
-    }
-
-    /// On the device's own audio session (`CueAudioSession`, the one `SoundPlayer` uses), not a stand-in: the switch on
-    /// and ready holds the recording category and off puts playback back; with the switch off, cues, taps, leaving and
-    /// coming back leave the session on playback, as in the version before the voice check.
-    func testTheRealSessionIsOnPlaybackWithTheSwitchOffAndRecordingOnlyWhileItIsOn() {
-        func settled() {
-            let done = expectation(description: "the session's changes are applied")
-            CueAudioSession.afterPendingChanges { done.fulfill() }
-            wait(for: [done], timeout: 10)
-        }
-        let session = AVAudioSession.sharedInstance()
-        let on = AppModel(
-            start: .p4, haptics: NoHaptics(), sounds: SoundPlayer(), speech: NoSpeech(), liveLink: false,
-            voiceCheckRecognizer: VoiceCheckEars(), voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckOn: true,
-            sessionRecord: SessionRecord(url: nil))
-        settled()
-        XCTAssertEqual(session.category, .playAndRecord, "on and ready: recording")
-        XCTAssertTrue(session.categoryOptions.contains(.defaultToSpeaker), "with the speaker as default output")
-        XCTAssertEqual(on.voiceCheck.recordingCategory, true)
-        on.voiceCheck.setOn(false, save: false)
-        settled()
-        XCTAssertEqual(session.category, .playback, "off: playback again")
-        XCTAssertEqual(on.voiceCheck.recordingCategory, false)
-
-        let off = AppModel(
-            start: .p4, haptics: NoHaptics(), sounds: SoundPlayer(), speech: NoSpeech(), liveLink: false,
-            voiceCheckRecognizer: VoiceCheckEars(), voiceCheckAccess: VoiceCheckGate(now: .ready),
-            voiceCheckOn: false, sessionRecord: SessionRecord(url: nil))
-        off.send(.stop)
-        off.voiceCheck.tap()
-        off.keyEvent(.upper, down: true)
-        off.keyEvent(.upper, down: false)
-        off.operatingScreenLeft()
-        off.activeChanged(false)
-        off.activeChanged(true)
-        settled()
-        XCTAssertEqual(session.category, .playback, "switch off: the session stays on playback")
-        XCTAssertFalse(session.categoryOptions.contains(.defaultToSpeaker))
-        XCTAssertEqual(off.voiceCheck.recordingCategory, false, "never changed")
-        XCTAssertFalse(off.voiceCheck.changingCategory)
-    }
-
-    /// The device's players with a scripted session: the change to recording sets the category and then fails to make
-    /// the session active. While the switch is on no player sets the category when it plays, so with a cue sentence
-    /// and a sound playing no category call is made; a tap asks for the change again, and it is made only once the
-    /// cue is over, through the voice check's own rule. With the switch off the players set playback as before.
-    func testAfterAFailedChangeNoPlayerSetsTheCategoryWhileACuePlays() {
-        func settled() {
-            let done = expectation(description: "the session's changes are applied")
-            CueAudioSession.afterPendingChanges { done.fulfill() }
-            wait(for: [done], timeout: 10)
-        }
-        // The players are made first, as at launch; the session is scripted from the voice check's model on.
-        let sounds = SoundPlayer()
-        let speech = SpeechPlayer()
-        settled()
-        let session = ScriptedAudioSession()
-        session.activeFails = true
-        CueAudioSession.useForTests(session)
-        defer { CueAudioSession.useForTests(nil) }
-        let model = AppModel(
-            start: .p4, haptics: NoHaptics(), sounds: sounds, speech: speech,
-            repeatBackSpeech: { SpeechPlayer() }, liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-            voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckOn: true, sessionRecord: SessionRecord(url: nil))
-        settled()
-        XCTAssertEqual(session.calls, ["record", "active"], "only the voice check's change, and it failed")
-        XCTAssertNil(model.voiceCheck.recordingCategory)
-        session.calls = []
-        session.activeFails = false
-        model.send(.stop)
-        sounds.play(.saved)
-        XCTAssertTrue(model.voiceCheck.cueAudioPlaying(), "the stop's sentence plays")
-        model.voiceCheck.tap()
-        XCTAssertEqual(model.voiceCheck.notice, .notNow)
-        settled()
-        XCTAssertEqual(session.calls, [], "no category call while the cue plays")
-        let changed = expectation(description: "the change is made again")
-        changed.assertForOverFulfill = false
-        var playingWhenAsked: Bool?
-        let record = model.voiceCheck.record
-        model.voiceCheck.record = { [unowned model] kind, details in
-            record(kind, details)
-            if kind == "category" {
-                playingWhenAsked = model.voiceCheck.cueAudioPlaying()
-                changed.fulfill()
-            }
-        }
-        wait(for: [changed], timeout: 30)
-        XCTAssertEqual(playingWhenAsked, false, "made once the cue was over")
-        XCTAssertEqual(session.calls, ["record", "active"], "through the voice check, and no player's call")
-        XCTAssertEqual(model.voiceCheck.recordingCategory, true)
-
-        session.calls = []
-        model.voiceCheck.setOn(false, save: false)
-        settled()
-        XCTAssertEqual(session.calls, ["playback", "active"], "the switch off: back to playback")
-        session.calls = []
-        CueAudioSession.useForTests(session)
-        sounds.play(.saved)
-        settled()
-        XCTAssertEqual(session.calls, ["playback", "active"], "switch off: the player sets playback as before")
-        XCTAssertEqual(CueAudioSession.heldByVoiceCheck, false)
     }
 
     /// The owner's words in Chinese name each thing one way: a wrong command is 聽成別的指令 everywhere (never 聽錯), and
@@ -463,7 +332,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1)
         XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
         XCTAssertEqual(
-            category.asked, [true], "recording since the switch was on and ready; the listen changed nothing")
+            category.asked, 1, "recording asked for once, at launch, with the switch stored on; not by the listen")
         XCTAssertFalse(model.session.state.armMoving)
         XCTAssertNil(model.session.state.gripperMoving)
         XCTAssertFalse(model.session.state.wristMoving)
@@ -520,7 +389,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let summary = model.voiceCheck.check.summary
         XCTAssertEqual(summary.read.wrongCommand, 1)
         XCTAssertEqual(summary.read.notUnderstood, 1)
-        XCTAssertEqual(category.asked, [true], "no category change per listen")
+        XCTAssertEqual(category.asked, 1, "no category change per listen")
     }
 
     func testTheLatencyRunsFromTheLastChangeOfThePartialText() {
@@ -545,7 +414,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.lastTry?.heard, "往前")
         XCTAssertNil(model.voiceCheck.lastTry?.latencyMs)
         XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .notUnderstood)
-        XCTAssertEqual(category.asked, [true])
+        XCTAssertEqual(category.asked, 1)
     }
 
     func testAListenThatHearsNothingCountsAsNothingHeardAndMovesOn() {
@@ -560,7 +429,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1, "the prompt advances")
         XCTAssertNil(model.voiceCheck.notice)
         XCTAssertFalse(model.voiceCheck.listening)
-        XCTAssertEqual(category.asked, [true])
+        XCTAssertEqual(category.asked, 1)
         XCTAssertTrue(repeatBack.spoken.isEmpty, "nothing to say back")
         XCTAssertEqual(VoiceCheckWords.result(model.voiceCheck.lastTry!), "Heard nothing → nothing heard · counted")
         let one = events.first { $0.0 == "try" }?.1
@@ -703,61 +572,14 @@ final class VoiceCheckControlTests: XCTestCase {
         let model = makeModel(on: true)
         model.voiceCheck.tap()
         XCTAssertTrue(model.voiceCheck.listening)
-        cuePlaying = true
         model.send(.stop)
         XCTAssertFalse(model.voiceCheck.listening)
         XCTAssertNil(ears.listening, "the recogniser was stopped")
         XCTAssertEqual(model.voiceCheck.notice, .stopped)
         XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
-        runLater(rounds: 3)
-        cuePlaying = false
-        runLater(rounds: 3)
-        XCTAssertEqual(category.asked, [true], "the category stays recording through the listen, the cue and after")
-        XCTAssertEqual(model.voiceCheck.recordingCategory, true)
+        XCTAssertEqual(category.asked, 1, "only the launch asked for a category")
         ears.hear("前進一點", final: true)
         XCTAssertTrue(model.voiceCheck.check.tries.isEmpty, "a late result of that listen is not counted")
-    }
-
-    func testAVolumeKeyDuringAListenChangesNoCategory() {
-        let model = makeModel(on: true)
-        model.voiceCheck.later = { [unowned self] _, work in deferred.append(work) }
-        model.voiceCheck.tap()
-        model.keyEvent(.upper, down: true)
-        cuePlaying = true
-        runLater()
-        cuePlaying = false
-        runLater()
-        XCTAssertEqual(category.asked, [true])
-        model.keyEvent(.upper, down: false)
-        XCTAssertTrue(model.voiceCheck.audioReady, "the next tap may listen as soon as input is idle")
-    }
-
-    /// A failed category change is recorded and left: it is not asked for again on its own, and a tap asks again.
-    func testAFailedCategoryChangeIsRecordedAndATapAsksAgain() {
-        let model = makeModel(on: false)
-        category.failure = "session busy"
-        model.voiceCheck.setOn(true, save: false)
-        XCTAssertEqual(category.asked, [true])
-        XCTAssertNil(model.voiceCheck.recordingCategory, "the category is not known after a failure")
-        let failed = events.first { $0.0 == "category_failed" }
-        XCTAssertEqual(failed?.1["error"] as? String, "session busy")
-        XCTAssertEqual(failed?.1["category"] as? String, "record")
-        cuePlaying = true
-        cuePlaying = false
-        runLater(rounds: 3)
-        XCTAssertEqual(category.asked, [true], "not asked again on its own")
-        category.failure = nil
-        model.voiceCheck.tap()
-        XCTAssertTrue(ears.starts.isEmpty, "no listen without the recording category")
-        XCTAssertEqual(model.voiceCheck.notice, .notNow)
-        XCTAssertEqual(category.asked, [true, true], "the tap asked again")
-        XCTAssertTrue(model.voiceCheck.audioReady)
-        model.voiceCheck.tap()
-        XCTAssertEqual(ears.starts.count, 1, "now it listens")
-        model.voiceCheck.tap()
-        model.voiceCheck.setOn(false, save: false)
-        XCTAssertEqual(category.asked, [true, true, false], "back to playback with the switch off")
-        XCTAssertEqual(category.holds, [false, true, false], "the session held only while the switch is on")
     }
 
     func testTheRepeatBackIsSaidAtOnceInTheRecordingCategory() {
@@ -765,7 +587,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let meant = model.voiceCheck.check.prompt!.meant
         say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
         XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
-        XCTAssertEqual(category.asked, [true])
+        XCTAssertEqual(category.asked, 1)
     }
 
     func testAVolumeKeyEndsTheListenAndStillReachesTheInputRules() {
@@ -775,7 +597,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertFalse(model.voiceCheck.listening)
         XCTAssertEqual(model.voiceCheck.notice, .stopped)
         XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
-        XCTAssertEqual(category.asked, [true])
+        XCTAssertEqual(category.asked, 1)
         model.keyEvent(.upper, down: false)
         XCTAssertEqual(events.last?.0, "listen_cancelled")
         XCTAssertEqual(events.last?.1["reason"] as? String, "volume_key")
@@ -790,7 +612,7 @@ final class VoiceCheckControlTests: XCTestCase {
         model.activeChanged(false)
         XCTAssertFalse(model.voiceCheck.listening)
         model.activeChanged(true)
-        XCTAssertEqual(category.asked, [true], "leaving changes no category")
+        XCTAssertEqual(category.asked, 1, "leaving changes no category")
     }
 
     /// A repeat-back already handed to the speech synthesiser and not started yet is cut when the switch goes off, the
@@ -957,7 +779,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .listeningFailed, "counted as a try")
         XCTAssertEqual(model.voiceCheck.readiness, .refused)
         XCTAssertFalse(model.voiceCheck.showsMic)
-        XCTAssertEqual(category.asked, [true, false], "no longer ready: back to playback")
+        XCTAssertEqual(category.asked, 1, "the category stays as the launch set it")
     }
 
     func testRedoAsksTheSamePromptAgainAndRestartBeginsAgain() {
@@ -1172,36 +994,6 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertTrue(events.last { $0.0 == "try" }?.1["latency_ms"] is NSNull)
     }
 
-    /// A change to recording answers late, after something else happened: no listen starts while it is in flight, and
-    /// once it answers the category follows what the switch wants then.
-    func testACategoryChangeThatAnswersLateAfterEachInterruption() {
-        let cases: [(String, (AppModel) -> Void, [Bool], Bool?)] = [
-            ("switch off", { $0.voiceCheck.setOn(false, save: false) }, [true, false], false),
-            ("refused", { _ in }, [true, false], false),
-            ("STOP", { $0.send(.stop) }, [true], true),
-            ("restart", { $0.voiceCheck.restart() }, [true], true),
-            ("background", { $0.activeChanged(false) }, [true], true),
-        ]
-        for (what, interrupt, asked, after) in cases {
-            let model = makeModel(on: true, holdCategory: true)
-            XCTAssertEqual(category.asked, [true], what)
-            XCTAssertFalse(model.voiceCheck.audioReady, what)
-            model.voiceCheck.tap()
-            XCTAssertTrue(ears.starts.isEmpty, "\(what): no listen while the change is in flight")
-            XCTAssertEqual(model.voiceCheck.notice, .notNow, what)
-            interrupt(model)
-            if what == "refused" {
-                gate.now = .refused
-                model.activeChanged(true)
-            }
-            XCTAssertEqual(category.asked, [true], "\(what): nothing more is asked while one change is in flight")
-            category.answer()
-            while category.held?.isEmpty == false { category.answer() }
-            XCTAssertEqual(category.asked, asked, what)
-            XCTAssertEqual(model.voiceCheck.recordingCategory, after, what)
-        }
-    }
-
     /// Every way input is not idle keeps a tap from listening and ends a listen in progress, uncounted.
     func testEachInputThatIsNotIdleBlocksAListenAndEndsOne() {
         let conditions: [(String, (AppModel) -> Void)] = [
@@ -1336,79 +1128,6 @@ final class VoiceCheckControlTests: XCTestCase {
             XCTAssertEqual(ended.voiceCheck.notice, .stopped, what)
             release(ended)
         }
-    }
-
-    /// Item 1's rule in both orders. Cue audio first: a change the switch asks for waits until the cue is over. A change
-    /// first: cue audio that wants to start waits until it answers, at most 0.5 s, and the wait is recorded.
-    func testACategoryChangeWaitsForCueAudioAndCueAudioWaitsForAChange() {
-        // Cue audio first.
-        let first = makeModel(on: false, holdCategory: true)
-        speech.holds = true
-        first.send(.stop)
-        XCTAssertFalse(speech.speaking.isEmpty, "the stop's sentence is being said")
-        cuePlaying = true
-        first.voiceCheck.setOn(true, save: false)
-        XCTAssertTrue(category.asked.isEmpty, "no change while cue audio plays")
-        runLater()
-        XCTAssertTrue(category.asked.isEmpty, "still playing")
-        cuePlaying = false
-        runLater()
-        XCTAssertEqual(category.asked, [true], "asked once the cue is over")
-        category.answer()
-        XCTAssertTrue(first.voiceCheck.audioReady)
-
-        // A change first, answered in time.
-        let second = makeModel(on: false, holdCategory: true)
-        second.voiceCheck.setOn(true, save: false)
-        XCTAssertEqual(category.asked, [true])
-        let spokenBefore = speech.spoken.count
-        second.send(.stop)
-        XCTAssertEqual(speech.spoken.count, spokenBefore, "the stop's sentence waits for the change")
-        clock += 0.12
-        category.answer()
-        XCTAssertEqual(speech.spoken.count, spokenBefore + 1, "and is said once the change answers")
-        let waited = events.last { $0.0 == "cue_waited" }?.1
-        XCTAssertEqual(waited?["wait_ms"] as? Int, 120)
-        XCTAssertEqual(waited?["timed_out"] as? Bool, false)
-        runLater()
-        XCTAssertEqual(speech.spoken.count, spokenBefore + 1, "said once, the time limit finds nothing to play")
-
-        // A change first, answered late: the cue plays at 0.5 s anyway.
-        let third = makeModel(on: false, holdCategory: true)
-        third.voiceCheck.setOn(true, save: false)
-        let before = speech.spoken.count
-        third.send(.stop)
-        XCTAssertEqual(speech.spoken.count, before)
-        clock += 0.5
-        runLater()
-        XCTAssertEqual(speech.spoken.count, before + 1, "played anyway at the limit")
-        let late = events.last { $0.0 == "cue_waited" }?.1
-        XCTAssertEqual(late?["wait_ms"] as? Int, 500)
-        XCTAssertEqual(late?["timed_out"] as? Bool, true)
-        category.answer()
-        XCTAssertEqual(speech.spoken.count, before + 1, "not played twice")
-        XCTAssertEqual(third.voiceCheck.recordingCategory, true)
-    }
-
-    /// The app's own link from the cues to the check (`cues.hasAudio`), not the test's flag: a real cue held playing
-    /// keeps a category change the switch asks for waiting, and once the cue ends the change is made.
-    func testACategoryChangeWaitsForARealCueThroughTheAppsOwnLink() {
-        let model = makeModel(on: false, realCueLink: true)
-        speech.holds = true
-        model.send(.stop)
-        XCTAssertFalse(speech.speaking.isEmpty, "the stop's sentence is being said")
-        XCTAssertTrue(model.voiceCheck.cueAudioPlaying(), "the cues say audio plays")
-        model.voiceCheck.setOn(true, save: false)
-        XCTAssertTrue(category.asked.isEmpty, "the change waits for the cue")
-        runLater()
-        XCTAssertTrue(category.asked.isEmpty, "still waiting while the cue plays")
-        XCTAssertFalse(model.voiceCheck.audioReady)
-        speech.finish()
-        XCTAssertFalse(model.voiceCheck.cueAudioPlaying(), "the cue ended")
-        runLater()
-        XCTAssertEqual(category.asked, [true], "made once the cue ended")
-        XCTAssertEqual(model.voiceCheck.recordingCategory, true)
-        XCTAssertTrue(model.voiceCheck.audioReady)
     }
 
     /// Over a whole check on a live link, the app sends the server nothing that moves anything: every message that

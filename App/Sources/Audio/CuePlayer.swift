@@ -18,10 +18,6 @@ final class CuePlayer {
     /// The voice check's repeat-backs being said; any cue that plays cuts them off.
     private var voiceCheckSpeechIDs: Set<Int> = []
     private var soundUntil: TimeInterval = 0
-    /// Plays the app's audio once it may: at once, or, while the voice check changes the audio session's category,
-    /// once that change is over (`VoiceCheckModel.whenAudioMayPlay`). The cue's own bookkeeping is done before, so it
-    /// counts as playing while it waits.
-    var whenAudioMayPlay: (@escaping () -> Void) -> Void = { $0() }
     var hasAudio: Bool { !activeSpeechIDs.isEmpty || ProcessInfo.processInfo.systemUptime < soundUntil }
 
     func cancelVoiceAxisConfirmation() {
@@ -116,16 +112,12 @@ final class CuePlayer {
         voiceCheckSpeechIDs.insert(id)
         onSpeechEvent?("submit", id, DispatchTime.now().uptimeNanoseconds)
         onSpeechLog?("speech voice_check id=\(id)")
-        whenAudioMayPlay { [weak self] in
-            // Cut off while it waited: nothing is said.
-            guard let self, voiceCheckSpeechIDs.contains(id) else { return }
-            repeatBackPlayer().speak(text, language: SpeechText.voiceLanguage(), interrupt: false, id: id)
-        }
+        repeatBackPlayer().speak(text, language: SpeechText.voiceLanguage(), interrupt: false, id: id)
     }
     private var nextVoiceCheckSpeechID = -1
 
-    /// Cuts off the voice check's repeat-backs at every stage: waiting to be handed over, handed to the synthesiser
-    /// and not started yet, or being said. Before a cue plays, and when the check is left. Only the repeat-backs'
+    /// Cuts off the voice check's repeat-backs at every stage: handed to the synthesiser and not started yet, or being
+    /// said. Before a cue plays, and when the check is left. Only the repeat-backs'
     /// player is stopped; the cues' synthesiser and what it holds are left alone.
     func cancelVoiceCheckSpeech(reason: String) {
         let ids = voiceCheckSpeechIDs
@@ -185,8 +177,7 @@ final class CuePlayer {
                 cancelVoiceCheckSpeech(reason: "a cue")
                 onAudioWillPlay?()
                 soundUntil = ProcessInfo.processInfo.systemUptime + 1
-                let sounds = sounds
-                whenAudioMayPlay { sounds.play(sound) }
+                sounds.play(sound)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.onAudioSettled?() }
             case .speak(let phrases, let interrupt, let id):
                 cancelVoiceCheckSpeech(reason: "a cue")
@@ -197,13 +188,8 @@ final class CuePlayer {
                 }
                 onSpeechEvent?("submit", id, DispatchTime.now().uptimeNanoseconds)
                 awaitingSpeechStart[id] = phrases
-                let text = SpeechText.string(phrases)
-                let language = SpeechText.voiceLanguage()
-                whenAudioMayPlay { [weak self] in
-                    // Stopped while it waited: nothing is said.
-                    guard let self, activeSpeechIDs.contains(id) else { return }
-                    speech.speak(text, language: language, interrupt: interrupt, id: id)
-                }
+                speech.speak(
+                    SpeechText.string(phrases), language: SpeechText.voiceLanguage(), interrupt: interrupt, id: id)
             }
         }
     }
