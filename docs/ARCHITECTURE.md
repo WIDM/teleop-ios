@@ -530,12 +530,14 @@ however the recognition then ended. Redo takes a try back and keeps it among `Vo
 
 The audio session's category is chosen once, at launch, as in 1.6.0: `CueAudioSession.activate` runs once, when the
 players are made. `AppModel` makes `VoiceCheckModel` before the players; with the switch stored on, the model asks for
-recording (`VoiceCheckAudioSession.recordAtLaunch`, the device's `CueAudioSession.recordAtLaunch`; `QuietCueAudio`
-while cues are quiet, where no player is made). The first `activate` then sets `.playAndRecord` with the speaker as
-default output and makes the session active; if either call throws, it sets 1.6.0's `.playback` and active in the same
-block, and tells the main queue that recording is not available for this run (`VoiceCheckModel.recordingAtLaunch`),
-whatever the permissions say, so the session is never left in the system's default category. With the switch stored
-off the calls are 1.6.0's. After that nothing in the voice check sets a category: a listen, the switch, a cue and the
+recording (`VoiceCheckAudioSession.recordAtLaunch`, the device's `CueAudioSession.recordAtLaunch`). The first
+`activate` then sets `.playAndRecord` with the speaker as default output and makes the session active; if either call
+throws, it sets 1.6.0's `.playback` and active in the same block, and tells the main queue that recording is not
+available for this run (`VoiceCheckModel.recordingAtLaunch`), whatever the permissions say. That fallback tries
+playback, best effort as in 1.6.0: if playback's own calls throw too, they are ignored, as 1.6.0 ignores them. With the
+switch stored off the calls are 1.6.0's. While cues are quiet (the unit-test host, and any launch with `-quietCues
+YES`, the UI tests' argument) no player is made, nothing sets the session, and `QuietCueAudio` takes the recording
+answer as set, so the mic can show there. After that nothing in the voice check sets a category: a listen, the switch, a cue and the
 background change nothing, and the players call `activate` when they play, a no-op once it has run, as in 1.6.0. The
 voice check's recogniser is made with `preparesAudio: false`; the hidden axis control's still sets `.playAndRecord` for
 each of its listens, as before. So with the switch on at launch, the app's own cues and the repeat-back play in the

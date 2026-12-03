@@ -95,11 +95,11 @@ cannot tell which way forward points in the room (`docs/PROFILE.md`, "Before the
 `python3 scripts/check-profile-doc.py` fails when the file printed in the guide is not a bundled profile file (the scripts'
 unit tests run it, so CI does too).
 
-At 1.7.0 the core package has 1146 test methods, the app tests 787 and the UI tests 108. The Default plan skips the 12
-live ones by name (`OperatorLiveTests` has 4, `ServerMotionTests` 8), so it runs 775 app tests and the 108 UI tests.
+At 1.7.0 the core package has 1146 test methods, the app tests 789 and the UI tests 108. The Default plan skips the 12
+live ones by name (`OperatorLiveTests` has 4, `ServerMotionTests` 8), so it runs 777 app tests and the 108 UI tests.
 The counts are the `func test...` methods in `Packages/TeleopCore/Tests`, `Tests/TeleopTests` and
-`Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 882 (775 app and 108 UI
-tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 775 and `swift test`
+`Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 884 (777 app and 108 UI
+tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 777 and `swift test`
 1159 (more than the 1146 methods, because test classes that other test classes inherit run again in each).
 
 Two more checks sit beside the tests:
@@ -205,7 +205,7 @@ iPhone simulator is set to and whatever language the app last saved there. Each 
 with `-appLanguage en`, and a UI test names the app's language at every launch: one that needs Traditional Chinese
 asks for it (`-appLanguage zh-Hant`, below).
 
-On a recent Mac the test phase of the Default plan takes about 55 minutes (775 app unit tests and 108 UI tests) and
+On a recent Mac the test phase of the Default plan takes about 55 minutes (777 app unit tests and 108 UI tests) and
 the AssistOff plan about 11 minutes, each plus its build.
 Two things make a run fail for reasons that have nothing to do with the code:
 

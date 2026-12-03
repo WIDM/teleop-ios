@@ -324,7 +324,7 @@ final class AppModel {
     ///     nothing; nil reads the saved settings.
     ///   - voiceCheckRecognizer, voiceCheckAccess, voiceCheckAudio, voiceCheckOn: the voice check's recogniser,
     ///     permissions, launch-time audio category and switch; nil uses the device's (`QuietCueAudio` while cues are
-    ///     quiet) and the saved switch, or under the UI tests' `-voiceCheckReadiness` and `-voiceCheckHears`
+    ///     quiet, where no player is made and the recording answer is taken as set) and the saved switch, or under the UI tests' `-voiceCheckReadiness` and `-voiceCheckHears`
     ///     stand-ins; `-voiceCheckFinished YES` starts with the check done.
     init(
         start: Route = .s2,

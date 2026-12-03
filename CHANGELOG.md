@@ -72,10 +72,12 @@ What a maintainer needs to know:
   players, asks for recording (`CueAudioSession.recordAtLaunch`): the first `activate` sets `.playAndRecord` with the
   speaker as default output and makes the session active; if either call throws, it sets 1.6.0's `.playback` and
   active in the same block, and the check cannot be used in that run (`VoiceCheckModel.recordingAtLaunch`, `reopen`).
-  Whatever the permissions say, the session is never left in the system's default category. After that nothing in
-  the voice check sets a category: a listen, the switch, a cue or the background changes nothing, so with the switch
-  on the app's cues and the repeat-back play in the recording category, which is what the owner's loudness and
-  volume-key check measures. The mic shows only while the switch is on, was on at launch, recording was set and the
+  Whatever the permissions say, the fallback tries playback, best effort as in 1.6.0 (if playback's own calls throw
+  too, they are ignored, as in 1.6.0). While cues are quiet (the unit-test host, and any launch with `-quietCues YES`,
+  the UI tests' argument) no player is made and nothing sets the session; `QuietCueAudio` takes the recording answer
+  as set there. After that nothing in the voice check sets a category: a listen, the switch, a cue or the background
+  changes nothing, so with the switch on the app's cues and the repeat-back play in the recording category, which is
+  what the owner's loudness and volume-key check measures. The mic shows only while the switch is on, was on at launch, recording was set and the
   phone is ready. The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
 - The repeat-back is said on a speech player of its own (`CuePlayer`'s second `SpeechPlayer`, made at the first
   repeat-back, never with the switch off). Any cue cuts it off at once, and cutting it never stops the cues'

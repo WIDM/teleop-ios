@@ -69,8 +69,9 @@ protocol AxisSpeechRecognizing: AnyObject {
 final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
     private let vocabulary: VoiceAxisEndpoint.Vocabulary
-    /// Whether each listen sets the audio session to recording first (the hidden axis control); the voice check keeps
-    /// the session in recording itself while its switch is on, so its listens change no category.
+    /// Whether each listen sets the audio session to recording first (the hidden axis control). The voice check's
+    /// listens change no category: the launch set recording when its switch was stored on, and the session is held so
+    /// for the rest of the run, whatever the switch does after.
     private let preparesAudio: Bool
     private let system: AxisSpeechSystem
     private let engine = AVAudioEngine()
