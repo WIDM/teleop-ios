@@ -51,6 +51,15 @@ final class VoiceCheckControlTests: XCTestCase {
     private var speech: SpySpeech!
     private var clock = 100.0
     private var restored = 0
+    private var abandoned = 0
+    /// What the switch back to playback answers: nil for done, else what failed.
+    private var playbackFailure: String?
+    /// Answers to switches back to playback held back by the test, oldest first; nil answers each at once.
+    private var heldPlayback: [(String?) -> Void]?
+    /// Whether the app's cue audio counts as playing, for the voice check.
+    private var cuePlaying = false
+    /// Work the model put off by more than a turn of the main queue, oldest first; `runLater` runs it.
+    private var deferred: [() -> Void] = []
     private var events: [(String, [String: Any])] = []
 
     override func setUp() {
@@ -78,7 +87,12 @@ final class VoiceCheckControlTests: XCTestCase {
         model.voiceCheck.now = { [unowned self] in clock }
         model.voiceCheck.endRecording = { [unowned self] done in
             restored += 1
-            done()
+            if heldPlayback != nil { heldPlayback?.append(done) } else { done(playbackFailure) }
+        }
+        model.voiceCheck.abandonRecording = { [unowned self] in abandoned += 1 }
+        model.voiceCheck.cueAudioPlaying = { [unowned self] in cuePlaying }
+        model.voiceCheck.later = { [unowned self] delay, work in
+            if delay == 0 { work() } else { deferred.append(work) }
         }
         let recordOne = model.voiceCheck.record
         model.voiceCheck.record = { [unowned self] kind, details in
@@ -87,6 +101,15 @@ final class VoiceCheckControlTests: XCTestCase {
         }
         speech.spoken = []
         return model
+    }
+
+    /// Runs the work put off so far, and what that puts off in turn, up to `rounds` times.
+    private func runLater(rounds: Int = 1) {
+        for _ in 0..<rounds {
+            let work = deferred
+            deferred = []
+            work.forEach { $0() }
+        }
     }
 
     /// One whole try: a tap, partials, and the final result `latency` seconds after the last change.
@@ -258,18 +281,68 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.notice, .notNow)
     }
 
-    func testACueThatStartsWhileListeningEndsTheListenUncounted() {
+    func testACueThatStartsWhileListeningEndsTheListenUncountedAndPlaybackWaitsForTheCue() {
         let model = makeModel(on: true)
         model.voiceCheck.tap()
         XCTAssertTrue(model.voiceCheck.listening)
+        cuePlaying = true
         model.send(.stop)
         XCTAssertFalse(model.voiceCheck.listening)
         XCTAssertNil(ears.listening, "the recogniser was stopped")
+        XCTAssertEqual(abandoned, 1, "a switch to recording not yet applied is dropped")
         XCTAssertEqual(model.voiceCheck.notice, .stopped)
         XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
-        XCTAssertEqual(restored, 1)
+        XCTAssertEqual(restored, 0, "the category is left as it is while the stop's sentence plays")
+        runLater(rounds: 3)
+        XCTAssertEqual(restored, 0, "still playing")
+        cuePlaying = false
+        runLater()
+        XCTAssertEqual(restored, 1, "back to playback once no cue audio plays")
+        runLater(rounds: 3)
+        XCTAssertEqual(restored, 1, "once")
         ears.hear("前進一點", final: true)
         XCTAssertTrue(model.voiceCheck.check.tries.isEmpty, "a late result of that listen is not counted")
+    }
+
+    func testAVolumeKeyCueLeavesTheCategoryUntilItIsOver() {
+        let model = makeModel(on: true)
+        model.voiceCheck.later = { [unowned self] _, work in deferred.append(work) }
+        model.voiceCheck.tap()
+        model.keyEvent(.upper, down: true)
+        XCTAssertEqual(restored, 0, "not in the same turn as the key, whose cue may start in it")
+        cuePlaying = true
+        runLater()
+        XCTAssertEqual(restored, 0)
+        cuePlaying = false
+        runLater()
+        XCTAssertEqual(restored, 1)
+        model.keyEvent(.upper, down: false)
+    }
+
+    func testAFailedSwitchBackToPlaybackIsRecordedAndNothingIsSaidBack() {
+        let model = makeModel(on: true)
+        playbackFailure = "session busy"
+        let meant = model.voiceCheck.check.prompt!.meant
+        say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .right, "the try still counts")
+        XCTAssertEqual(restored, 1)
+        XCTAssertTrue(speech.spoken.isEmpty, "the repeat-back is not said on a failed switch")
+        let failed = events.first { $0.0 == "playback_failed" }
+        XCTAssertEqual(failed?.1["error"] as? String, "session busy")
+        playbackFailure = nil
+        say(model, [], final: model.voiceCheck.check.prompt!.meant.canonicalPhrase)
+        XCTAssertEqual(restored, 2, "the next listen asks again")
+        XCTAssertEqual(speech.spoken.count, 1)
+    }
+
+    func testTheRepeatBackWaitsForPlayback() {
+        let model = makeModel(on: true)
+        heldPlayback = []
+        let meant = model.voiceCheck.check.prompt!.meant
+        say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+        XCTAssertTrue(speech.spoken.isEmpty)
+        heldPlayback?.removeFirst()(nil)
+        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)])
     }
 
     func testAVolumeKeyEndsTheListenAndStillReachesTheInputRules() {

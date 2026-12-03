@@ -418,7 +418,7 @@ final class AppModel {
         cues.onSpeechLog = { [weak sessionRecord] in sessionRecord?.note($0) }
         cues.onAudioWillPlay = { [weak self] in
             self?.suspendVoiceListening()
-            self?.voiceCheck.cancel(reason: "cue_audio")
+            self?.voiceCheck.cueStarting()
         }
         cues.onAudioSettled = { [weak self] in self?.resumeVoiceListening() }
         self.axisRecognizer.onEvent = { [weak self] epoch, event in self?.voiceRecognition(epoch: epoch, event: event) }
@@ -426,6 +426,8 @@ final class AppModel {
         voiceCheck.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
         voiceCheck.record = { [weak self] in self?.voiceCheckRecord($0, $1) }
         voiceCheck.endRecording = { CueAudioSession.endRecording($0) }
+        voiceCheck.abandonRecording = { CueAudioSession.abandonRecording() }
+        voiceCheck.cueAudioPlaying = { [weak self] in self?.cues.hasAudio == true }
         cues.currentHold = { [weak self] in self?.currentHold }
         cues.isReady = { [weak self] in self?.readyToAnnounce == true }
         cues.onLog = { [weak self] in self?.log("~ \($0)") }

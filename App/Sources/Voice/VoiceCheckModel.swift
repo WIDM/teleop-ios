@@ -36,14 +36,33 @@ final class VoiceCheckModel {
     @ObservationIgnored var speak: (String) -> Void = { _ in }
     /// The phone's diagnostic record and, when on, telemetry: an event name and its details.
     @ObservationIgnored var record: (String, [String: Any]) -> Void = { _, _ in }
-    /// Puts the audio session back to playback, then calls back.
-    @ObservationIgnored var endRecording: (@escaping () -> Void) -> Void = { $0() }
+    /// Puts the audio session back to playback, then calls back with nil, or with what failed.
+    @ObservationIgnored var endRecording: (@escaping (String?) -> Void) -> Void = { $0(nil) }
+    /// Drops a switch to recording that has not been applied yet.
+    @ObservationIgnored var abandonRecording: () -> Void = {}
+    /// Whether any of the app's cue audio plays now; the session is never switched back while it does.
+    @ObservationIgnored var cueAudioPlaying: () -> Bool = { false }
+    /// Runs the work on the main queue after the delay in seconds.
+    @ObservationIgnored var later: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
 
     @ObservationIgnored private let recognizer: AxisSpeechRecognizing
     @ObservationIgnored private let access: VoiceCheckAccessing
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var heard: String?
     @ObservationIgnored private var changedAt: TimeInterval?
+    /// A listen has ended and the session still has to go back to playback.
+    @ObservationIgnored private var playbackPending = false
+    /// The switch back to playback was asked for and has not answered yet.
+    @ObservationIgnored private var playbackAsked = false
+    /// A later look at the cue audio is already waiting.
+    @ObservationIgnored private var lookingAgain = false
+    /// The repeat-back of the try just counted, said once the session is back on playback.
+    @ObservationIgnored private var repeatBack: String?
+
+    /// How often a pending switch back to playback looks again while cue audio plays, in seconds.
+    static let cueAudioLook: TimeInterval = 0.25
 
     init(on: Bool, recognizer: AxisSpeechRecognizing, access: VoiceCheckAccessing) {
         self.on = on
@@ -100,18 +119,70 @@ final class VoiceCheckModel {
         changedAt = nil
         notice = nil
         listening = true
+        // This listen sets the session to recording itself, and its end asks for playback again.
+        playbackPending = false
         record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
         recognizer.start(epoch: epoch, language: SystemVoiceCheckAccess.language)
     }
 
-    /// Ends a listen in progress without counting it: an input, a cue, leaving the screen, the switch.
+    /// Ends a listen in progress without counting it: an input, leaving the screen, the switch.
     func cancel(reason: String) {
-        guard listening else { return }
+        guard stopListening(reason: reason) else { return }
+        backToPlayback(after: 0)
+    }
+
+    /// One of the app's cues is about to play: a listen in progress stops at once, uncounted, and the session is left
+    /// as it is until no cue audio plays.
+    func cueStarting() {
+        guard stopListening(reason: "cue_audio") else { return }
+        backToPlayback(after: Self.cueAudioLook)
+    }
+
+    private func stopListening(reason: String) -> Bool {
+        guard listening else { return false }
         listening = false
         recognizer.stop()
+        abandonRecording()
         notice = .stopped
         record("listen_cancelled", ["reason": reason])
-        endRecording {}
+        return true
+    }
+
+    /// Asks for playback once no cue audio plays, looking first after `delay` seconds (0: on the next turn of the
+    /// main queue, so a cue raised by the same input has started by then).
+    private func backToPlayback(after delay: TimeInterval) {
+        playbackPending = true
+        lookAgain(after: delay)
+    }
+
+    private func lookAgain(after delay: TimeInterval) {
+        guard !lookingAgain else { return }
+        lookingAgain = true
+        later(delay) { [weak self] in
+            self?.lookingAgain = false
+            self?.playbackWhenQuiet()
+        }
+    }
+
+    private func playbackWhenQuiet() {
+        guard playbackPending, !playbackAsked, !listening else { return }
+        if cueAudioPlaying() {
+            lookAgain(after: Self.cueAudioLook)
+            return
+        }
+        playbackPending = false
+        playbackAsked = true
+        endRecording { [weak self] failure in
+            guard let self else { return }
+            playbackAsked = false
+            let sentence = repeatBack
+            repeatBack = nil
+            if let failure {
+                record("playback_failed", ["error": failure])
+                return
+            }
+            if let sentence, !listening { speak(sentence) }
+        }
     }
 
     func redoLast() {
@@ -153,7 +224,7 @@ final class VoiceCheckModel {
                 recognizer.stop()
                 notice = .nothingHeard
                 record("listen_ended", ["heard": ""])
-                endRecording {}
+                backToPlayback(after: 0)
             }
         case .failed(let failure):
             listening = false
@@ -161,14 +232,17 @@ final class VoiceCheckModel {
             notice = .failed(failure)
             if failure == .permission { readiness = .refused }
             record("listen_failed", ["reason": failure.rawValue])
-            endRecording {}
+            backToPlayback(after: 0)
         }
     }
 
     private func finish(heard text: String, latencyMs: Int?) {
         listening = false
         recognizer.stop()
-        guard let one = check.record(heard: text, latencyMs: latencyMs) else { return }
+        guard let one = check.record(heard: text, latencyMs: latencyMs) else {
+            backToPlayback(after: 0)
+            return
+        }
         lastTry = one
         notice = nil
         var details: [String: Any] = [
@@ -196,9 +270,7 @@ final class VoiceCheckModel {
                     "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "gate_passed": summary.gatePassed,
                 ])
         }
-        let sentence = one.parsed.map(VoiceCheckWords.repeatBack)
-        endRecording { [weak self] in
-            if let sentence { self?.speak(sentence) }
-        }
+        repeatBack = one.parsed.map(VoiceCheckWords.repeatBack)
+        backToPlayback(after: 0)
     }
 }
