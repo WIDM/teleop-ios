@@ -419,6 +419,41 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(restored, 2)
     }
 
+    /// A repeat-back waiting for the session to go back to playback is not said once the switch goes off, the screen
+    /// is left, the app goes to the background, the check restarts or a cue starts.
+    func testAWaitingRepeatBackIsNotSaidAfterTheCheckIsLeft() {
+        let leaves: [(String, (AppModel) -> Void)] = [
+            ("switch off", { $0.voiceCheck.setOn(false, save: false) }),
+            ("screen left", { $0.operatingScreenLeft() }),
+            ("background", { $0.activeChanged(false) }),
+            ("restart", { $0.voiceCheck.restart() }),
+            ("cue", { $0.voiceCheck.cueStarting() }),
+        ]
+        for (what, leave) in leaves {
+            let model = makeModel(on: true)
+            heldPlayback = []
+            let meant = model.voiceCheck.check.prompt!.meant
+            say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+            leave(model)
+            heldPlayback?.removeFirst()(nil)
+            XCTAssertTrue(speech.spoken.isEmpty, "\(what): \(speech.spoken)")
+            heldPlayback = nil
+        }
+    }
+
+    func testACueCutsOffARepeatBackBeingSaid() {
+        let model = makeModel(on: true)
+        speech.holds = true
+        let meant = model.voiceCheck.check.prompt!.meant
+        say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
+        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(speech.speaking.count, 1, "being said")
+        model.send(.stop)
+        XCTAssertEqual(speech.spoken.count, 2, "the stop's sentence is said: \(speech.spoken)")
+        XCTAssertEqual(speech.speaking.count, 1, "the repeat-back was cut off, only the stop's sentence goes on")
+        XCTAssertGreaterThan(speech.speaking[0], 0, "the one going on is the cue's")
+    }
+
     func testASecondTapStopsTheListenUncounted() {
         let model = makeModel(on: true)
         model.voiceCheck.tap()

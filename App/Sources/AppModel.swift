@@ -736,7 +736,7 @@ final class AppModel {
 
     /// The operating screen went away: a listen in progress ends uncounted.
     func operatingScreenLeft() {
-        voiceCheck.cancel(reason: "left_screen")
+        voiceCheck.leave(reason: "left_screen")
     }
 
     /// Each voice check event goes to the phone's diagnostic record; a try also goes out as telemetry, when the
@@ -800,7 +800,7 @@ final class AppModel {
     /// its stop, on leaving; inputs held across it stay dead; the link's old latency probes are dropped.
     func activeChanged(_ active: Bool) {
         speechActive = active
-        if !active { voiceCheck.cancel(reason: "app_inactive") }
+        if !active { voiceCheck.leave(reason: "app_inactive") }
         cues.refreshReadiness()
         if !active { recordedTouches.removeAll() }
         controller.activeChanged(active)

@@ -15,6 +15,8 @@ final class CuePlayer {
     var onDecision: ((FeedbackEvent, UInt64) -> Void)?
     private var activeSpeechIDs: Set<Int> = []
     private var voiceAxisSpeechIDs: Set<Int> = []
+    /// The voice check's repeat-backs being said; any cue that plays cuts them off.
+    private var voiceCheckSpeechIDs: Set<Int> = []
     private var soundUntil: TimeInterval = 0
     var hasAudio: Bool { !activeSpeechIDs.isEmpty || ProcessInfo.processInfo.systemUptime < soundUntil }
 
@@ -46,6 +48,7 @@ final class CuePlayer {
             guard let self else { return }
             activeSpeechIDs.remove(id)
             voiceAxisSpeechIDs.remove(id)
+            voiceCheckSpeechIDs.remove(id)
             onSpeechEvent?("end", id, DispatchTime.now().uptimeNanoseconds)
             onAudioSettled?()
             if !(self.speech is SpeechPlayer) { onSpeechLog?("speech end id=\(id) finished") }
@@ -73,18 +76,31 @@ final class CuePlayer {
     }
 
     /// The voice check's repeat-back sentence, said as it is, outside the cue table, so its loudness can be heard after
-    /// the microphone was used. It counts as the app's own audio while it plays. Its ids are negative, apart from the
-    /// scheduler's.
+    /// the microphone was used. It counts as the app's own audio while it plays, and never holds back a cue: any cue
+    /// that plays cuts it off. Its ids are negative, apart from the scheduler's.
     func sayVoiceCheck(_ text: String) {
         let id = nextVoiceCheckSpeechID
         nextVoiceCheckSpeechID -= 1
         onAudioWillPlay?()
         activeSpeechIDs.insert(id)
+        voiceCheckSpeechIDs.insert(id)
         onSpeechEvent?("submit", id, DispatchTime.now().uptimeNanoseconds)
         onSpeechLog?("speech voice_check id=\(id)")
         speech.speak(text, language: SpeechText.voiceLanguage(), interrupt: false, id: id)
     }
     private var nextVoiceCheckSpeechID = -1
+
+    /// Cuts off the voice check's repeat-backs, before a cue plays.
+    private func stopVoiceCheckSpeech() {
+        let ids = voiceCheckSpeechIDs
+        voiceCheckSpeechIDs.removeAll()
+        for id in ids {
+            activeSpeechIDs.remove(id)
+            onSpeechEvent?("cancel", id, DispatchTime.now().uptimeNanoseconds)
+            onSpeechLog?("speech voice_check id=\(id) cut by a cue")
+            speech.stop(id: id)
+        }
+    }
 
     /// Grasp hints about an attempt that is over are not said (`CueScheduler.dropGraspHints`).
     func dropGraspHints(keepingOffTarget: Bool = false) {
@@ -130,11 +146,13 @@ final class CuePlayer {
                 onSpeechLog?("speech invalidated id=\(id) reason=invalidated_or_timed_out")
                 speech.stop(id: id)
             case .sound(let sound):
+                stopVoiceCheckSpeech()
                 onAudioWillPlay?()
                 soundUntil = ProcessInfo.processInfo.systemUptime + 1
                 sounds.play(sound)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.onAudioSettled?() }
             case .speak(let phrases, let interrupt, let id):
+                stopVoiceCheckSpeech()
                 onAudioWillPlay?()
                 activeSpeechIDs.insert(id)
                 if phrases.contains(where: { [.voiceHeight, .voiceForeAft, .voiceLeftRight].contains($0.key) }) {

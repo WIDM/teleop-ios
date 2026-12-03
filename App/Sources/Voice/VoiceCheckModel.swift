@@ -89,6 +89,7 @@ final class VoiceCheckModel {
             findReadiness()
         } else {
             cancel(reason: "switch_off")
+            dropRepeatBack()
             readiness = nil
             notice = nil
         }
@@ -116,6 +117,7 @@ final class VoiceCheckModel {
             notice = .notNow
             return
         }
+        dropRepeatBack()
         epoch += 1
         heard = nil
         changedAt = nil
@@ -137,8 +139,21 @@ final class VoiceCheckModel {
     /// One of the app's cues is about to play: a listen in progress stops at once, uncounted, and the session is left
     /// as it is until no cue audio plays.
     func cueStarting() {
+        // A repeat-back still waiting would play after the cue, late; it is dropped.
+        dropRepeatBack()
         guard stopListening(reason: "cue_audio") else { return }
         backToPlayback(after: Self.cueAudioLook)
+    }
+
+    /// The operating screen went away or the app left the front: a listen ends uncounted and a waiting repeat-back is
+    /// not said.
+    func leave(reason: String) {
+        cancel(reason: reason)
+        dropRepeatBack()
+    }
+
+    private func dropRepeatBack() {
+        repeatBack = nil
     }
 
     private func stopListening(reason: String) -> Bool {
@@ -202,6 +217,7 @@ final class VoiceCheckModel {
     func restart() {
         guard !listening else { return }
         check.restart()
+        dropRepeatBack()
         lastTry = nil
         notice = nil
         record("restart", [:])
