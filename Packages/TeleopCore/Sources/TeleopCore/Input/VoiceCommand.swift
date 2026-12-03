@@ -43,18 +43,24 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
         (.centimetres(3), ["三公分", "3公分"]),
     ]
 
+    /// Amounts the table accepts that are not among the 21 canonical phrases: one centimetre is its own amount, not
+    /// "a little".
+    static let extraAmountWords: [(VoiceAmount, [String])] = [
+        (.centimetres(1), ["一公分", "1公分"])
+    ]
+
     static let againWords = ["再一點", "再一點點"]
     static let jawWords: [(VoiceJaws, [String])] = [
         (.close, ["夾緊", "夾住"]),
         (.open, ["張開", "打開"]),
     ]
 
-    /// Every accepted wording with its command: each direction word followed by each amount word, the again words and
-    /// the jaw words.
+    /// Every accepted wording with its command: each direction word followed by each amount word (the extra ones
+    /// included), the again words and the jaw words.
     public static let variants: [(phrase: String, command: VoiceCommand)] = {
         var all: [(String, VoiceCommand)] = []
         for (direction, directions) in directionWords {
-            for (amount, amounts) in amountWords {
+            for (amount, amounts) in amountWords + extraAmountWords {
                 for d in directions { for a in amounts { all.append((d + a, .move(direction, amount))) } }
             }
         }
@@ -92,8 +98,8 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
     }
 
     /// The command named by the whole of `text`, or nil. The text must be exactly one wording of the table once
-    /// spaces and punctuation are dropped and full-width digits are read as digits; a phrase inside longer speech is
-    /// not a command.
+    /// spaces and punctuation are dropped, full-width digits are read as digits and centimetres as 公分; a phrase
+    /// inside longer speech is not a command.
     public static func parse(_ text: String) -> VoiceCommand? {
         table[normalised(text)]
     }
@@ -103,8 +109,8 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
     public static let contextualStrings: [String] = {
         var seen = Set<String>()
         let words =
-            canonical.map(\.canonicalPhrase) + directionWords.flatMap(\.1) + amountWords.flatMap(\.1) + againWords
-            + jawWords.flatMap(\.1)
+            canonical.map(\.canonicalPhrase) + directionWords.flatMap(\.1) + amountWords.flatMap(\.1)
+            + extraAmountWords.flatMap(\.1) + againWords + jawWords.flatMap(\.1)
         return words.filter { seen.insert($0).inserted }
     }()
 
@@ -113,16 +119,19 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
     }
 
     static func words(for amount: VoiceAmount) -> [String] {
-        if let words = amountWords.first(where: { $0.0 == amount })?.1 { return words }
+        if let words = (amountWords + extraAmountWords).first(where: { $0.0 == amount })?.1 { return words }
         switch amount {
         case .little: return ["一點"]
         case .centimetres(let n): return ["\(n)公分"]
         }
     }
 
-    /// Spaces, punctuation and symbols dropped; full-width digits and letters made half-width.
+    /// Spaces, punctuation and symbols dropped; full-width digits and letters made half-width; `cm` in any case and
+    /// `㎝` read as 公分.
     static func normalised(_ text: String) -> String {
-        let halfWidth = text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text
+        let halfWidth = (text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text)
+            .replacingOccurrences(of: "㎝", with: "公分")
+            .replacingOccurrences(of: "cm", with: "公分", options: .caseInsensitive)
         let dropped = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols)
         return String(String.UnicodeScalarView(halfWidth.unicodeScalars.filter { !dropped.contains($0) }))
     }

@@ -12,6 +12,8 @@ final class VoiceCommandTests: XCTestCase {
         (.little, ["一點", "一點點"]), (.centimetres(2), ["兩公分", "二公分", "2公分"]),
         (.centimetres(3), ["三公分", "3公分"]),
     ]
+    /// One centimetre, accepted as its own amount and not among the canonical phrases.
+    private static let extraAmounts: [(VoiceAmount, [String])] = [(.centimetres(1), ["一公分", "1公分"])]
 
     func testThereAreTwentyOneCanonicalPhrasesEachParsingToItsCommand() {
         XCTAssertEqual(VoiceCommand.canonical.count, 21)
@@ -42,10 +44,21 @@ final class VoiceCommandTests: XCTestCase {
             }
         }
         XCTAssertEqual(count, 98)
+        for (direction, directionWords) in Self.directions {
+            for (amount, amountWords) in Self.extraAmounts {
+                for d in directionWords {
+                    for a in amountWords {
+                        XCTAssertEqual(VoiceCommand.parse(d + a), .move(direction, amount), d + a)
+                        count += 1
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(count, 126)
         for words in ["再一點", "再一點點"] { XCTAssertEqual(VoiceCommand.parse(words), .again, words) }
         for words in ["夾緊", "夾住"] { XCTAssertEqual(VoiceCommand.parse(words), .gripper(.close), words) }
         for words in ["張開", "打開"] { XCTAssertEqual(VoiceCommand.parse(words), .gripper(.open), words) }
-        XCTAssertEqual(VoiceCommand.variants.count, 104)
+        XCTAssertEqual(VoiceCommand.variants.count, 132)
     }
 
     func testNoVariantMapsToTwoCommands() {
@@ -69,10 +82,25 @@ final class VoiceCommandTests: XCTestCase {
         }
     }
 
+    func testOneCentimetreIsItsOwnAmountAndCentimetresReadAsGongfen() {
+        XCTAssertEqual(VoiceCommand.parse("往前一公分"), .move(.forward, .centimetres(1)))
+        XCTAssertEqual(VoiceCommand.parse("前進1公分"), .move(.forward, .centimetres(1)))
+        XCTAssertNotEqual(VoiceCommand.parse("往前一公分"), .move(.forward, .little), "not a little")
+        XCTAssertEqual(VoiceCommand.move(.forward, .centimetres(1)).code, "move_forward_1cm")
+        XCTAssertFalse(VoiceCommand.canonical.contains(.move(.forward, .centimetres(1))), "not canonical")
+        for (text, command) in [
+            ("往左2cm", VoiceCommand.move(.left, .centimetres(2))), ("往左 2 cm", .move(.left, .centimetres(2))),
+            ("往右3CM", .move(.right, .centimetres(3))), ("往上2㎝", .move(.up, .centimetres(2))),
+            ("向下1cm", .move(.down, .centimetres(1))), ("往後２ｃｍ", .move(.back, .centimetres(2))),
+        ] {
+            XCTAssertEqual(VoiceCommand.parse(text), command, text)
+        }
+    }
+
     func testNearMissesMapToNothing() {
         for text in [
             "", "。", "前進", "一點", "前進四公分", "往前往後一點", "往前一點往後一點", "前進一點吧",
-            "請前進一點", "前進1公分", "前進一公分", "再", "再兩公分", "夾", "張", "不要夾緊", "往前一點點點",
+            "請前進一點", "前進四cm", "1公分", "再", "再兩公分", "夾", "張", "不要夾緊", "往前一點點點",
             "只調高度", "往前一點，再一點", "forward a little",
         ] {
             XCTAssertNil(VoiceCommand.parse(text), text)
@@ -86,7 +114,9 @@ final class VoiceCommandTests: XCTestCase {
         for command in VoiceCommand.canonical {
             XCTAssertTrue(strings.contains(command.canonicalPhrase), command.canonicalPhrase)
         }
-        let words = Self.directions.flatMap(\.1) + Self.amounts.flatMap(\.1) + ["再一點", "再一點點", "夾緊", "夾住", "張開", "打開"]
+        let words =
+            Self.directions.flatMap(\.1) + Self.amounts.flatMap(\.1) + Self.extraAmounts.flatMap(\.1)
+            + ["再一點", "再一點點", "夾緊", "夾住", "張開", "打開"]
         for word in words { XCTAssertTrue(strings.contains(word), word) }
         for string in strings {
             let fromTable =
