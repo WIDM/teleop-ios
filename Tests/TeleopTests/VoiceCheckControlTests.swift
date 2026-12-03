@@ -111,8 +111,13 @@ final class VoiceCheckControlTests: XCTestCase {
     private var savedLanguage = L10n.language
     private var ears: VoiceCheckEars!
     private var gate: VoiceCheckGate!
+    /// The cues' speech player.
     private var speech: SpySpeech!
+    /// The repeat-backs' own speech player; `queued` in its place under `queueSpeech`.
+    private var repeatBack: SpySpeech!
     private var queued: QueuedSpeech!
+    /// How many times the repeat-backs' player was made.
+    private var repeatBackMade = 0
     private var clock = 100.0
     /// The live link's clock, in milliseconds.
     private var linkClock = 10_000
@@ -142,12 +147,18 @@ final class VoiceCheckControlTests: XCTestCase {
         ears = VoiceCheckEars()
         gate = VoiceCheckGate(now: readiness, answer: answer)
         speech = SpySpeech()
+        repeatBack = SpySpeech()
         queued = QueuedSpeech()
+        repeatBackMade = 0
         category = VoiceCheckCategory()
         if holdCategory { category.held = [] }
         deferred = []
         let model = AppModel(
-            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: queueSpeech ? queued : speech,
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: speech,
+            repeatBackSpeech: { [unowned self] in
+                repeatBackMade += 1
+                return queueSpeech ? queued : repeatBack
+            },
             pose: { TestPose.portrait },
             liveLink: wire != nil, makeTransport: { _ in wire ?? VoiceCheckWire() },
             makeObserverTransport: { _ in VoiceCheckWire() }, nowMs: { [unowned self] in linkClock },
@@ -165,6 +176,7 @@ final class VoiceCheckControlTests: XCTestCase {
             recordOne(kind, details)
         }
         speech.spoken = []
+        repeatBack.spoken = []
         if let wire {
             // A live link with the arm still and inputs accepted.
             wire.now = { [unowned self] in linkClock }
@@ -221,6 +233,8 @@ final class VoiceCheckControlTests: XCTestCase {
         model.voiceCheck.tap()
         XCTAssertTrue(ears.starts.isEmpty)
         XCTAssertTrue(events.isEmpty)
+        model.send(.stop)
+        XCTAssertEqual(repeatBackMade, 0, "the repeat-backs' player is never made")
     }
 
     /// On the device's own audio session (`CueAudioSession`, the one `SoundPlayer` uses), not a stand-in: the switch on
@@ -343,7 +357,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(last?.latencyMs, 400)
         XCTAssertEqual(last?.round, .read)
         XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1)
-        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
         XCTAssertEqual(
             category.asked, [true], "recording since the switch was on and ready; the listen changed nothing")
         XCTAssertFalse(model.session.state.armMoving)
@@ -398,7 +412,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.lastTry?.parsed, other)
         say(model, [], final: "前進四公分")
         XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .notUnderstood)
-        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(other)], "nothing is said for no command")
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(other)], "nothing is said for no command")
         let summary = model.voiceCheck.check.summary
         XCTAssertEqual(summary.read.wrongCommand, 1)
         XCTAssertEqual(summary.read.notUnderstood, 1)
@@ -443,7 +457,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertNil(model.voiceCheck.notice)
         XCTAssertFalse(model.voiceCheck.listening)
         XCTAssertEqual(category.asked, [true])
-        XCTAssertTrue(speech.spoken.isEmpty, "nothing to say back")
+        XCTAssertTrue(repeatBack.spoken.isEmpty, "nothing to say back")
         XCTAssertEqual(VoiceCheckWords.result(model.voiceCheck.lastTry!), "Heard nothing → nothing heard · counted")
         let one = events.first { $0.0 == "try" }?.1
         XCTAssertEqual(one?["outcome"] as? String, "nothing_heard")
@@ -607,7 +621,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let model = makeModel(on: true)
         let meant = model.voiceCheck.check.prompt!.meant
         say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
-        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
         XCTAssertEqual(category.asked, [true])
     }
 
@@ -688,17 +702,53 @@ final class VoiceCheckControlTests: XCTestCase {
         player.stop(id: -8)
     }
 
+    /// The repeat-back is said on its own player: a cue cuts it off there, and the cue's sentence goes on, on the cues'.
     func testACueCutsOffARepeatBackBeingSaid() {
         let model = makeModel(on: true)
         speech.holds = true
+        repeatBack.holds = true
         let meant = model.voiceCheck.check.prompt!.meant
         say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
-        XCTAssertEqual(speech.spoken, [VoiceCheckWords.repeatBack(meant)])
-        XCTAssertEqual(speech.speaking.count, 1, "being said")
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.speaking.count, 1, "being said")
+        XCTAssertTrue(speech.spoken.isEmpty, "not on the cues' player")
         model.send(.stop)
-        XCTAssertEqual(speech.spoken.count, 2, "the stop's sentence is said: \(speech.spoken)")
-        XCTAssertEqual(speech.speaking.count, 1, "the repeat-back was cut off, only the stop's sentence goes on")
+        XCTAssertTrue(repeatBack.speaking.isEmpty, "the repeat-back was cut off")
+        XCTAssertEqual(speech.spoken.count, 1, "the stop's sentence is said: \(speech.spoken)")
+        XCTAssertEqual(speech.speaking.count, 1, "only the stop's sentence goes on")
         XCTAssertGreaterThan(speech.speaking[0], 0, "the one going on is the cue's")
+        XCTAssertEqual(repeatBackMade, 1, "one player for the repeat-backs")
+    }
+
+    /// The device's own players, with no wait between the calls: a repeat-back handed over and not started is cut, and
+    /// in the same turn of the main queue the stop's sentence is handed over; it starts and is said to the end, because
+    /// cutting the repeat-back stops only the repeat-backs' player.
+    func testARepeatBackCutInTheSameTurnAsACueLeavesTheCueSentenceWhole() {
+        let clock = Int(Date().timeIntervalSince1970 * 1000)
+        let cues = CuePlayer(
+            haptics: NoHaptics(), sounds: SpySounds(), speech: SpeechPlayer(), nowMs: { clock },
+            makeRepeatBackSpeech: { SpeechPlayer() })
+        let cueStarted = expectation(description: "the stop's sentence starts")
+        let cueFinished = expectation(description: "the stop's sentence is said to the end")
+        cueStarted.assertForOverFulfill = false
+        cueFinished.assertForOverFulfill = false
+        let cueCut = expectation(description: "the stop's sentence is cut")
+        cueCut.isInverted = true
+        let repeatBackStarted = expectation(description: "the repeat-back starts")
+        repeatBackStarted.isInverted = true
+        cues.onSpeechEvent = { stage, id, _ in
+            if stage == "start" { id > 0 ? cueStarted.fulfill() : repeatBackStarted.fulfill() }
+        }
+        cues.onSpeechLog = { line in
+            guard line.hasPrefix("speech end id="), !line.hasPrefix("speech end id=-") else { return }
+            if line.hasSuffix(" finished") { cueFinished.fulfill() }
+            if line.hasSuffix(" cut") { cueCut.fulfill() }
+        }
+        cues.sayVoiceCheck("前進 1 公分。")
+        cues.raise(.emergencyStop(.button, takeDiscarded: false))
+        wait(for: [cueStarted], timeout: 15)
+        wait(for: [cueFinished], timeout: 30)
+        wait(for: [cueCut, repeatBackStarted], timeout: 0.5)
     }
 
     func testASecondTapStopsTheListenUncounted() {
@@ -766,7 +816,7 @@ final class VoiceCheckControlTests: XCTestCase {
                 XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .right, oneCentimetre(direction))
                 XCTAssertEqual(model.voiceCheck.lastTry?.parsed, words)
                 XCTAssertEqual(events.last { $0.0 == "try" }?.1["parsed"] as? String, words.code)
-                XCTAssertEqual(speech.spoken.last, VoiceCheckWords.repeatBack(prompt.meant), "the same sentence")
+                XCTAssertEqual(repeatBack.spoken.last, VoiceCheckWords.repeatBack(prompt.meant), "the same sentence")
             } else {
                 say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase)
             }

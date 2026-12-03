@@ -314,6 +314,8 @@ final class AppModel {
     /// - Parameters:
     ///   - haptics, sounds, speech: nil plays them on the device, except in the unit-test host and under the UI tests'
     ///     `-quietCues YES`, which stay silent.
+    ///   - repeatBackSpeech: makes the voice check's own speech player for its repeat-backs, on first use; nil as
+    ///     `speech`, a second player of the same kind.
     ///   - makeObserverTransport: the listening connection's socket; `makeTransport` when nil.
     ///   - clientName: how the app names itself to the server; the bundle's version and build unless a test passes one.
     ///   - profile: the robot; everything that needs one, the link included, uses this one.
@@ -328,6 +330,7 @@ final class AppModel {
         haptics: HapticsPlaying? = nil,
         sounds: SoundPlaying? = nil,
         speech: SpeechPlaying? = nil,
+        repeatBackSpeech: (() -> SpeechPlaying)? = nil,
         axisRecognizer: AxisSpeechRecognizing? = nil,
         pose: @escaping () -> simd_float4x4? = { PoseTracker.shared.current },
         liveLink: Bool = AppModel.launchesOnTheRealServer(),
@@ -392,7 +395,8 @@ final class AppModel {
         cues = CuePlayer(
             haptics: haptics ?? (audible ? HapticsController() : NoHaptics()),
             sounds: sounds ?? (audible ? SoundPlayer() : NoSounds()),
-            speech: speech ?? (audible ? SpeechPlayer() : NoSpeech()), nowMs: nowMs
+            speech: speech ?? (audible ? SpeechPlayer() : NoSpeech()), nowMs: nowMs,
+            makeRepeatBackSpeech: repeatBackSpeech ?? (audible ? { SpeechPlayer() } : { NoSpeech() })
         )
         self.pose = pose
         self.nowMs = nowMs
