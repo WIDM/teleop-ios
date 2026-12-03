@@ -316,6 +316,7 @@ final class AppModel {
     ///     `-quietCues YES`, which stay silent.
     ///   - repeatBackSpeech: makes the voice check's own speech player for its repeat-backs, on first use; nil as
     ///     `speech`, a second player of the same kind.
+    ///   - playsCues: whether the players left nil are the device's; nil decides as the app does (`playsCuesOnTheDevice`).
     ///   - makeObserverTransport: the listening connection's socket; `makeTransport` when nil.
     ///   - clientName: how the app names itself to the server; the bundle's version and build unless a test passes one.
     ///   - profile: the robot; everything that needs one, the link included, uses this one.
@@ -331,6 +332,7 @@ final class AppModel {
         sounds: SoundPlaying? = nil,
         speech: SpeechPlaying? = nil,
         repeatBackSpeech: (() -> SpeechPlaying)? = nil,
+        playsCues: Bool? = nil,
         axisRecognizer: AxisSpeechRecognizing? = nil,
         pose: @escaping () -> simd_float4x4? = { PoseTracker.shared.current },
         liveLink: Bool = AppModel.launchesOnTheRealServer(),
@@ -353,7 +355,7 @@ final class AppModel {
         self.sessionRecord = sessionRecord
         self.experimentTiming = experimentTiming ?? ExperimentTiming()
         self.axisRecognizer = axisRecognizer ?? AxisSpeechRecognizer()
-        let audible = Self.playsCuesOnTheDevice()
+        let audible = playsCues ?? Self.playsCuesOnTheDevice()
         // Made before the players: with the switch stored on, their first `activate` sets the recording category.
         voiceCheck = VoiceCheckModel(
             on: voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false),

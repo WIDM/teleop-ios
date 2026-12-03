@@ -82,19 +82,25 @@ private final class VoiceCheckCategory: VoiceCheckAudioSession {
     }
 }
 
-/// The audio session as `CueAudioSession` sets it, scripted: keeps each call, and fails `setActive` while told to.
-/// Used on the session's queue; read on the main queue after `CueAudioSession.afterPendingChanges`.
+/// The audio session as `CueAudioSession` sets it, scripted: keeps each call, with playback's options, and can fail the
+/// recording category's `setCategory` or its `setActive`, as during a call. Used on the session's queue; read on the
+/// main queue after `CueAudioSession.afterPendingChanges`.
 private final class ScriptedAudioSession: CueSessionSetting {
+    enum Failure { case category, active }
     var calls: [String] = []
-    var activeFails = false
+    var fails: Failure?
+    private var recording = false
     func setCategory(
         _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
     ) throws {
         calls.append(category == .playAndRecord ? "record" : category == .playback ? "playback" : category.rawValue)
+        if category == .playback { XCTAssertEqual(options, [.mixWithOthers], "playback as on main") }
+        recording = category == .playAndRecord
+        if recording, fails == .category { throw NSError(domain: "test", code: 1) }
     }
     func setActive(_ active: Bool) throws {
         calls.append("active")
-        if activeFails { throw NSError(domain: "test", code: 1) }
+        if recording, fails == .active { throw NSError(domain: "test", code: 2) }
     }
 }
 
@@ -146,6 +152,160 @@ final class VoiceCheckControlTests: XCTestCase {
     override func tearDown() {
         L10n.language = savedLanguage
         super.tearDown()
+    }
+
+    /// Waits until every call asked of the audio session so far has been made and answered.
+    private func settled() {
+        let done = expectation(description: "the session's calls are made")
+        CueAudioSession.afterPendingChanges { done.fulfill() }
+        wait(for: [done], timeout: 10)
+    }
+
+    /// Launches as the app does: the model first, then the device's sound and speech players, made by the model
+    /// itself, whose first `activate` sets the session, here `session` (nil: the device's own). Repeat-backs are said
+    /// on a stand-in, so a whole check need not wait for each. The caller puts the device's session back
+    /// (`CueAudioSession.useForTests(nil)`).
+    private func launch(
+        on: Bool, readiness: VoiceCheckReadiness?, session: ScriptedAudioSession?
+    ) -> AppModel {
+        CueAudioSession.useForTests(session)
+        ears = VoiceCheckEars()
+        gate = VoiceCheckGate(now: readiness, answer: readiness ?? .refused)
+        repeatBack = SpySpeech()
+        let model = AppModel(
+            start: .p4, haptics: NoHaptics(), repeatBackSpeech: { [unowned self] in repeatBack }, playsCues: true,
+            pose: { TestPose.portrait }, liveLink: false, voiceCheckRecognizer: ears, voiceCheckAccess: gate,
+            voiceCheckAudio: CueAudioCategory(), voiceCheckOn: on, sessionRecord: SessionRecord(url: nil))
+        settled()
+        return model
+    }
+
+    /// Launch, in the order the app makes things, with the switch stored on and the phone refused, undecided or ready:
+    /// the session gets the recording category and active, or, after a failure of either, playback and active in the
+    /// same block, and the check learns recording is not available. Stored off: main's two calls. Never no call.
+    func testTheLaunchSetsRecordingOrPlaybackWhateverTheReadiness() {
+        defer { CueAudioSession.useForTests(nil) }
+        let expected: [(ScriptedAudioSession.Failure?, [String], Bool)] = [
+            (nil, ["record", "active"], true),
+            (.category, ["record", "playback", "active"], false),
+            (.active, ["record", "active", "playback", "active"], false),
+        ]
+        for readiness in [VoiceCheckReadiness.refused, nil, .ready] {
+            for (failure, calls, recording) in expected {
+                let what = "\(readiness?.rawValue ?? "undecided"), \(failure.map { "\($0)" } ?? "no failure")"
+                let session = ScriptedAudioSession()
+                session.fails = failure
+                let model = launch(on: true, readiness: readiness, session: session)
+                XCTAssertEqual(session.calls, calls, what)
+                XCTAssertEqual(model.voiceCheck.recordingAtLaunch, recording, what)
+                XCTAssertEqual(model.voiceCheck.reopen, recording ? nil : .microphoneUnavailable, what)
+                if !recording { XCTAssertFalse(model.voiceCheck.showsMic, what) }
+            }
+        }
+        let session = ScriptedAudioSession()
+        let off = launch(on: false, readiness: .ready, session: session)
+        XCTAssertEqual(session.calls, ["playback", "active"], "stored off: main's calls")
+        XCTAssertNil(off.voiceCheck.recordingAtLaunch)
+    }
+
+    /// On the device's own audio session: stored on, the launch leaves it recording with the speaker as default
+    /// output; stored off, on playback mixed with others, exactly as main sets it. Off goes last, so the session is
+    /// left as main leaves it.
+    func testTheDeviceSessionIsRecordingWhenStoredOnAndMainsPlaybackWhenOff() {
+        defer { CueAudioSession.useForTests(nil) }
+        let device = AVAudioSession.sharedInstance()
+        let on = launch(on: true, readiness: .ready, session: nil)
+        XCTAssertEqual(on.voiceCheck.recordingAtLaunch, true)
+        XCTAssertEqual(device.category, .playAndRecord)
+        XCTAssertTrue(device.categoryOptions.contains(.defaultToSpeaker))
+        XCTAssertTrue(on.voiceCheck.showsMic)
+        let off = launch(on: false, readiness: .ready, session: nil)
+        XCTAssertNil(off.voiceCheck.recordingAtLaunch)
+        XCTAssertEqual(device.category, .playback)
+        XCTAssertEqual(device.categoryOptions, [.mixWithOthers])
+        XCTAssertEqual(device.mode, .default)
+    }
+
+    /// After the launch nothing reaches the session: not a whole check, the switch turned off and on, a cue during a
+    /// listen, nor going to the background and back.
+    func testAfterTheLaunchNoCategoryCallReachesTheSession() {
+        defer { CueAudioSession.useForTests(nil) }
+        let session = ScriptedAudioSession()
+        let model = launch(on: true, readiness: .ready, session: session)
+        XCTAssertEqual(session.calls, ["record", "active"])
+        let quiet = expectation(description: "the app is quiet")
+        func waitQuiet() {
+            if model.voiceCheck.mayListen() { return quiet.fulfill() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: waitQuiet)
+        }
+        waitQuiet()
+        wait(for: [quiet], timeout: 30)
+        for _ in 0..<84 {
+            guard let prompt = model.voiceCheck.check.prompt else { break }
+            say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase)
+        }
+        XCTAssertTrue(model.voiceCheck.check.finished, "the whole check ran")
+        XCTAssertEqual(repeatBack.spoken.count, 84, "each try said back")
+        model.voiceCheckOn = false
+        model.voiceCheckOn = true
+        model.voiceCheck.restart()
+        model.voiceCheck.tap()
+        XCTAssertTrue(model.voiceCheck.listening)
+        model.send(.stop)
+        XCTAssertFalse(model.voiceCheck.listening, "the cue ended the listen")
+        model.activeChanged(false)
+        model.activeChanged(true)
+        settled()
+        XCTAssertEqual(session.calls, ["record", "active"], "only the launch's calls")
+    }
+
+    /// Turned on after the launch: no mic, and the row says to close the app and open it again; a tap listens to
+    /// nothing. Stored on and turned off: the mic goes at once and a listen ends uncounted; on again in the same run,
+    /// the session the launch set is still there, so the mic comes back. Recording not set at launch: no mic, and the
+    /// row says why, under the readiness line when that is not ready.
+    func testTheMicNeedsTheSwitchOnAtLaunchAndGoesAtOnceWhenTurnedOff() {
+        let later = makeModel(on: false, readiness: .ready)
+        later.voiceCheck.setOn(true, save: false)
+        XCTAssertEqual(later.voiceCheck.readiness, .ready)
+        XCTAssertFalse(later.voiceCheck.showsMic)
+        XCTAssertEqual(later.voiceCheck.reopen, .turnedOnAfterOpening)
+        XCTAssertEqual(category.asked, 0, "the launch asked for nothing")
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: true, readiness: .ready, reopen: later.voiceCheck.reopen),
+            L10n.string("voice_check.status.reopen_turned_on"))
+        later.voiceCheck.tap()
+        XCTAssertTrue(ears.starts.isEmpty)
+
+        let stored = makeModel(on: true)
+        XCTAssertTrue(stored.voiceCheck.showsMic)
+        stored.voiceCheck.tap()
+        XCTAssertTrue(stored.voiceCheck.listening)
+        stored.voiceCheck.setOn(false, save: false)
+        XCTAssertFalse(stored.voiceCheck.showsMic, "hidden at once")
+        XCTAssertFalse(stored.voiceCheck.listening)
+        XCTAssertTrue(stored.voiceCheck.check.tries.isEmpty, "uncounted")
+        XCTAssertNil(stored.voiceCheck.reopen)
+        stored.voiceCheck.setOn(true, save: false)
+        XCTAssertTrue(stored.voiceCheck.showsMic, "the launch's recording category is still set")
+
+        let busy = VoiceCheckCategory()
+        busy.sets = false
+        let busyEars = VoiceCheckEars()
+        let failed = AppModel(
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(), liveLink: false,
+            voiceCheckRecognizer: busyEars, voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: busy,
+            voiceCheckOn: true, sessionRecord: SessionRecord(url: nil))
+        XCTAssertEqual(busy.asked, 1)
+        XCTAssertFalse(failed.voiceCheck.showsMic)
+        XCTAssertEqual(failed.voiceCheck.reopen, .microphoneUnavailable)
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: true, readiness: .ready, reopen: .microphoneUnavailable),
+            L10n.string("voice_check.status.reopen_microphone"))
+        XCTAssertEqual(
+            VoiceCheckWords.status(on: true, readiness: .refused, reopen: .microphoneUnavailable),
+            L10n.string("voice_check.status.refused") + "\n" + L10n.string("voice_check.status.reopen_microphone"))
+        failed.voiceCheck.tap()
+        XCTAssertTrue(busyEars.starts.isEmpty)
     }
 
     private func makeModel(
