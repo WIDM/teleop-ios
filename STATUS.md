@@ -63,21 +63,25 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 - A voice check behind a test switch, "Voice fine control (test)", last on the aids' page and off by default; the
   master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this
-  iPhone cannot recognise Taiwan Mandarin on the device (it never falls back to the network). When ready, the
-  operating screen in the phone modes, practice included, shows a mic button with redo and restart beside Fine
+  iPhone cannot recognise Taiwan Mandarin on the device (it never falls back to the network). Ready, the row tells
+  the person testing to use a phone mode, that every listen counts (redo only for a false start), to use their own
+  words in round 2, that the guide is smaller while the switch is on, and what each summary line means. The
+  operating screen in the phone modes, practice included, then shows a mic button with redo and restart beside Fine
   controls and a card with the prompt above them. Each tap listens once, only while no input is held, nothing moves
   and no cue plays, for one of 21 fixed phrases: round 1 reads them three times each (63 tries), round 2 asks each
-  meaning in the person's own words (21 tries). Every listen that ends is a try, counted right, wrong command, not
-  understood or nothing heard, with the time from the last change of the partial text before the final result to the
-  final result; the sentence the later feature will say back ("前進 1 公分。") is spoken. While the switch is on and
-  ready the audio session stays in the recording category, so the app's cues play in it; it goes back to playback
-  when the switch goes off, and a listen changes no category (a failed change is recorded). Each try is written to
-  `session.log` and sent as telemetry kind `voice_check_try`. The summary at the end names the gate: wrong command 0
-  over both rounds, not understood plus nothing heard at most a tenth of round 1, with redone wrong commands beside
-  it. The mic is not shown in buttons mode, so the check is done in a phone mode. The Aids page gains the switch's
-  section, so its picture differs from 1.6.0 even with the switch off. The tests feed the recogniser text; the microphone, the on-device recogniser, the
-  latency and the volume keys after a listen need a phone. The control is a test and will change in the next
-  version, so it has no Figma frame.
+  meaning in the person's own words (21 tries). Every listen that ends is a try, counted right (the same direction
+  and distance as meant, so 一公分 answers 一點), wrong command, not understood, nothing heard or listening failed;
+  how it ended comes from the recogniser, and the latency runs from the last change of the partial text before the
+  final result to the final result. The sentence the later feature will say back ("前進 1 公分。") is spoken. While
+  the switch is on and ready the audio session stays in the recording category, so the app's cues play in it; it goes
+  back to playback when the switch goes off, and a listen changes no category (a failed change is recorded). Tries,
+  redos, restarts and the summary are written to `session.log` and sent as telemetry (`voice_check_try`, `_redo`,
+  `_restart`, `_summary`). The summary at the end names the gate: wrong command 0 over both rounds, round 1's misses
+  at most a tenth of round 1, with redone wrong commands beside it; the Aids page shows the last summary and every
+  round 2 phrasing not understood. The mic is not shown in buttons mode, so the check is done in a phone mode. The
+  Aids page gains the switch's section, so its picture differs from 1.6.0 even with the switch off. The tests feed the
+  recogniser text; the microphone, the on-device recogniser, the latency and the volume keys after a listen need a
+  phone. The control is a test and will change in the next version, so it has no Figma frame.
   - Lock, chosen on the same page, in the two phone modes: a press of vol+, or a thumb slid up the glass while vol+ is
     held, keeps the arm following the phone with no key held, until any key or touch, STOP, the robot profile's time
     limit, lost tracking or a phone no longer held upright stops it.
