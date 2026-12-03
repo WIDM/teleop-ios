@@ -507,9 +507,9 @@ second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (
 0.5 s after a partial that is one), at the recogniser's final result, or after `listenLimit`, 6 s. The recogniser
 reports which (`AxisSpeechEvent.ended(AxisSpeechEnd)`: `finalResult`, `phraseEnd`, `limit`, `noSpeech`, `cancelled`)
 right after the final result, if one came; the voice check counts the try then. For the voice check's vocabulary,
-`AxisSpeechRecognizer.completion(for:vocabulary:)` maps the no-speech errors (1110, and 203, which some iOS versions
-report for silence) to `noSpeech` and a system cancel (kLSRErrorDomain 301, kAFAssistantErrorDomain 216) to
-`cancelled`; the hidden axis control keeps its own mapping.
+`AxisSpeechRecognizer.completion(for:vocabulary:)` maps only "no speech detected" (kAFAssistantErrorDomain 1110) to
+`noSpeech`, a system cancel (kLSRErrorDomain 301, kAFAssistantErrorDomain 216) to `cancelled`, and every other error
+(203, a failed recognition, included) to a failure; the hidden axis control keeps its own mapping.
 
 The script is `VoiceCheck` in the core: round 1 asks the 21 canonical phrases of `VoiceCommand` three times each in a
 fixed shuffled order, round 2 asks each meaning once in the person's own words; each meaning, said as written in

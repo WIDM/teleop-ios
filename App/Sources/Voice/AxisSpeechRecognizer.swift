@@ -128,9 +128,6 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         return request
     }
 
-    /// The recogniser's errors that mean it heard no speech: 1110 ("No speech detected"), and 203 ("Retry"), which some
-    /// iOS versions report for the same silence. The voice check counts them as nothing heard.
-    static let noSpeechErrors: Set<Int> = [1110, 203]
     /// The errors of a recognition the system cancelled.
     static let cancelErrors: Set<String> = ["kLSRErrorDomain/301", "kAFAssistantErrorDomain/216"]
 
@@ -138,7 +135,8 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         for error: Error, vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection
     ) -> AxisSpeechEvent {
         let error = error as NSError
-        // See the error codes documented on SFSpeechRecognitionTask.error.
+        // See the error codes documented on SFSpeechRecognitionTask.error. Only 1110 ("No speech detected") means
+        // nothing was heard; 203 is a failed recognition, like any other error.
         switch (error.domain, error.code) {
         case ("kAFAssistantErrorDomain", 1110): return .ended(.noSpeech)
         case ("kAFAssistantErrorDomain", 1700): return .failed(.permission)
@@ -146,7 +144,6 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         }
         // The hidden axis control keeps its own rule: anything else is a failure.
         guard vocabulary == .voiceCommands else { return .failed(.unavailable) }
-        if error.domain == "kAFAssistantErrorDomain", noSpeechErrors.contains(error.code) { return .ended(.noSpeech) }
         if cancelErrors.contains("\(error.domain)/\(error.code)") { return .ended(.cancelled) }
         return .failed(.unavailable)
     }

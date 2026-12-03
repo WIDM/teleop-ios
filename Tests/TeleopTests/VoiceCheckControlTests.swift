@@ -582,14 +582,18 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(events.last { $0.0 == "try" }?.1["ended_by"] as? String, "phrase_end")
     }
 
-    /// Every recogniser error that means no speech counts as nothing heard; a cancel by the system and any other failure
-    /// count as listening failed, on their own line, and as round 1 misses.
+    /// Only the recogniser's "no speech detected" (1110) counts as nothing heard; 203, a failed recognition, is a failure
+    /// like any other; a cancel by the system and any other failure count as listening failed, on their own line, and
+    /// as round 1 misses.
     func testNoSpeechIsNothingHeardAndAnyOtherFailureIsATryOfItsOwn() {
-        for code in [1110, 203] {
-            let event = AxisSpeechRecognizer.completion(
-                for: NSError(domain: "kAFAssistantErrorDomain", code: code), vocabulary: .voiceCommands)
-            guard case .ended(.noSpeech) = event else { return XCTFail("\(code): \(event)") }
-        }
+        guard
+            case .ended(.noSpeech) = AxisSpeechRecognizer.completion(
+                for: NSError(domain: "kAFAssistantErrorDomain", code: 1110), vocabulary: .voiceCommands)
+        else { return XCTFail("1110 is no speech") }
+        guard
+            case .failed(.unavailable) = AxisSpeechRecognizer.completion(
+                for: NSError(domain: "kAFAssistantErrorDomain", code: 203), vocabulary: .voiceCommands)
+        else { return XCTFail("203 is a failure, not no speech") }
         for (domain, code) in [("kLSRErrorDomain", 301), ("kAFAssistantErrorDomain", 216)] {
             let event = AxisSpeechRecognizer.completion(
                 for: NSError(domain: domain, code: code), vocabulary: .voiceCommands)

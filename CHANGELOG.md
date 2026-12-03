@@ -68,8 +68,8 @@ What a maintainer needs to know:
   The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
 - How a listen ended comes from the recogniser (`AxisSpeechEvent.ended(AxisSpeechEnd)`): its final result, the end of
   a phrase, the 6 s limit, no speech, or a cancel by the system. A listen the recogniser ended at the limit is counted,
-  not timed. The no-speech errors (1110, and 203, which some iOS versions report for silence) count as nothing heard;
-  any other failure, a system cancel included, is a try counted as listening failed, a round 1 miss for the gate. The
+  not timed. Only "no speech detected" (error 1110) counts as nothing heard; error 203, a failed recognition, and
+  any other failure, a system cancel included, are tries counted as listening failed, a round 1 miss for the gate. The
   hidden axis control keeps its own error rule.
 - Latency runs from the last change of the partial text before the final result to the final result; null with no
   partial before it or no final. Median and worst are over tries that parsed to a command.
