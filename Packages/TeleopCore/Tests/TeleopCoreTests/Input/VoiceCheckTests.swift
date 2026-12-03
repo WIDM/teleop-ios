@@ -48,6 +48,21 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertEqual(missed?.heard, "前進四公分")
     }
 
+    func testAListenWithNoTextCountsAsNothingHeardAndMovesOn() {
+        var check = VoiceCheck()
+        let first = check.prompt!
+        let none = check.record(heard: "", latencyMs: nil)
+        XCTAssertEqual(none?.outcome, .nothingHeard)
+        XCTAssertEqual(none?.meant, first.meant)
+        XCTAssertEqual(check.record(heard: " ", latencyMs: nil)?.outcome, .nothingHeard, "spaces are no text")
+        XCTAssertEqual(check.prompt?.index, 2, "the prompt advances")
+        check.record(heard: "聽不懂", latencyMs: nil)
+        let summary = check.summary
+        XCTAssertEqual(summary.read.nothingHeard, 2)
+        XCTAssertEqual(summary.read.notUnderstood, 1)
+        XCTAssertEqual(summary.read.total, 3)
+    }
+
     func testRedoAsksTheSamePromptAgainAndRestartBeginsAtTheTop() {
         var check = VoiceCheck()
         check.record(heard: "x", latencyMs: nil)
@@ -86,7 +101,7 @@ final class VoiceCheckTests: XCTestCase {
                 if wrongAt.contains(index) {
                     heard = VoiceCommand.canonical.first { $0 != prompt.meant }!.canonicalPhrase
                 } else if missedAt.contains(index) {
-                    heard = ""
+                    heard = "聽不懂"
                 } else {
                     heard = prompt.meant.canonicalPhrase
                 }

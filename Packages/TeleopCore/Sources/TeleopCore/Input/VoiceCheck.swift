@@ -18,6 +18,8 @@ public struct VoiceCheck: Equatable, Sendable {
         case wrongCommand = "wrong_command"
         /// Parsed to nothing.
         case notUnderstood = "not_understood"
+        /// The listen ended with no text at all: a phrase that was said and not heard is the miss the check looks for.
+        case nothingHeard = "nothing_heard"
     }
 
     /// What the screen asks for now.
@@ -45,6 +47,7 @@ public struct VoiceCheck: Equatable, Sendable {
         /// From the last change of the partial text to the final result; nil when no final result came.
         public let latencyMs: Int?
         public var outcome: Outcome {
+            if heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nothingHeard }
             guard let parsed else { return .notUnderstood }
             return parsed == meant ? .right : .wrongCommand
         }
@@ -54,7 +57,8 @@ public struct VoiceCheck: Equatable, Sendable {
         public var right = 0
         public var wrongCommand = 0
         public var notUnderstood = 0
-        public var total: Int { right + wrongCommand + notUnderstood }
+        public var nothingHeard = 0
+        public var total: Int { right + wrongCommand + notUnderstood + nothingHeard }
     }
 
     public struct Summary: Equatable, Sendable {
@@ -62,7 +66,7 @@ public struct VoiceCheck: Equatable, Sendable {
         public let ownWords: Counts
         public let medianLatencyMs: Int?
         public let worstLatencyMs: Int?
-        /// Wrong command 0, and not understood at most a tenth of all tries.
+        /// Wrong command 0, and not understood and nothing heard together at most a tenth of all tries.
         public let gatePassed: Bool
     }
 
@@ -94,7 +98,8 @@ public struct VoiceCheck: Equatable, Sendable {
 
     public var finished: Bool { prompt == nil }
 
-    /// Counts what was heard against the prompt and moves on. Nil, and nothing counted, once the check is finished.
+    /// Counts what was heard against the prompt and moves on; empty `heard` counts as nothing heard. Nil, and nothing
+    /// counted, once the check is finished.
     @discardableResult
     public mutating func record(heard: String, latencyMs: Int?) -> Try? {
         guard let prompt else { return nil }
@@ -121,13 +126,14 @@ public struct VoiceCheck: Equatable, Sendable {
             case .right: counts[one.round]!.right += 1
             case .wrongCommand: counts[one.round]!.wrongCommand += 1
             case .notUnderstood: counts[one.round]!.notUnderstood += 1
+            case .nothingHeard: counts[one.round]!.nothingHeard += 1
             }
         }
         let latencies = tries.compactMap(\.latencyMs).sorted()
         let read = counts[.read]!, own = counts[.ownWords]!
         let total = read.total + own.total
         let wrong = read.wrongCommand + own.wrongCommand
-        let missed = read.notUnderstood + own.notUnderstood
+        let missed = read.notUnderstood + own.notUnderstood + read.nothingHeard + own.nothingHeard
         return Summary(
             read: read, ownWords: own, medianLatencyMs: Self.median(latencies), worstLatencyMs: latencies.last,
             gatePassed: total > 0 && wrong == 0 && missed * 10 <= total)

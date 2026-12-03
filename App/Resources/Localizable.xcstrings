@@ -4432,22 +4432,6 @@
         }
       }
     },
-    "voice_check.notice.nothing_heard": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing heard; not counted. Tap the mic and say it again."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "沒有聽到聲音，這次不算。請再按麥克風說一次。"
-          }
-        }
-      }
-    },
     "voice_check.notice.stopped": {
       "localizations": {
         "en": {
@@ -4476,6 +4460,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "聆聽失敗，這次不算。請再試一次。"
+          }
+        }
+      }
+    },
+    "voice_check.outcome.nothing_heard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nothing heard"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒聽到"
+          }
+        }
+      }
+    },
+    "voice_check.result_nothing_heard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heard nothing → nothing heard · counted"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "什麼都沒聽到 → 沒聽到，這次算一題"
+          }
+        }
+      }
+    },
+    "voice_check.summary.nothing_heard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing heard: round 1 %1$ld, round 2 %2$ld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒聽到：第 1 輪 %1$ld，第 2 輪 %2$ld"
           }
         }
       }

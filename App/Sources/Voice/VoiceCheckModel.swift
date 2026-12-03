@@ -3,7 +3,8 @@ import Observation
 import TeleopCore
 
 /// The voice check: Settings' test switch, and the operating screen's mic button with its prompt and result lines.
-/// Each tap listens once, on the device, for one phrase of the table; the try is counted, recorded and said back.
+/// Each tap listens once, on the device, for one phrase of the table; every listen that ends is a try, counted,
+/// recorded and, when it parsed to a command, said back.
 /// Nothing here moves the arm. Main queue only.
 @Observable
 final class VoiceCheckModel {
@@ -12,8 +13,6 @@ final class VoiceCheckModel {
     enum Notice: Equatable {
         /// A tap while input is held, something moves, or the app is speaking.
         case notNow
-        /// The listen ended with nothing heard; nothing was counted.
-        case nothingHeard
         /// The listen was stopped by an input or a cue before it ended; nothing was counted.
         case stopped
         case failed(AxisSpeechFailure)
@@ -217,15 +216,8 @@ final class VoiceCheckModel {
                 finish(heard: text, latencyMs: latency)
             }
         case .ended:
-            if let heard, !heard.isEmpty {
-                finish(heard: heard, latencyMs: nil)
-            } else {
-                listening = false
-                recognizer.stop()
-                notice = .nothingHeard
-                record("listen_ended", ["heard": ""])
-                backToPlayback(after: 0)
-            }
+            // With no text at all the try counts as nothing heard.
+            finish(heard: heard ?? "", latencyMs: nil)
         case .failed(let failure):
             listening = false
             recognizer.stop()
@@ -266,6 +258,7 @@ final class VoiceCheckModel {
                     "read_not_understood": summary.read.notUnderstood,
                     "own_right": summary.ownWords.right, "own_wrong_command": summary.ownWords.wrongCommand,
                     "own_not_understood": summary.ownWords.notUnderstood,
+                    "read_nothing_heard": summary.read.nothingHeard, "own_nothing_heard": summary.ownWords.nothingHeard,
                     "median_latency_ms": summary.medianLatencyMs ?? NSNull(),
                     "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "gate_passed": summary.gatePassed,
                 ])

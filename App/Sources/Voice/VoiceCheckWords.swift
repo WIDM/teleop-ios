@@ -86,11 +86,14 @@ enum VoiceCheckWords {
         case .right: return L10n.string("voice_check.outcome.right")
         case .wrongCommand: return L10n.string("voice_check.outcome.wrong_command")
         case .notUnderstood: return L10n.string("voice_check.outcome.not_understood")
+        case .nothingHeard: return L10n.string("voice_check.outcome.nothing_heard")
         }
     }
 
     /// Heard 「前進一點」 → forward, 1 cm · right · 420 ms
+    /// Heard nothing → nothing heard, counted.
     static func result(_ one: VoiceCheck.Try) -> String {
+        if one.outcome == .nothingHeard { return L10n.string("voice_check.result_nothing_heard") }
         let parsed = one.parsed.map(meaning) ?? L10n.string("voice_check.parsed_nothing")
         let latency =
             one.latencyMs.map { String(format: L10n.string("voice_check.latency"), $0) }
@@ -116,6 +119,9 @@ enum VoiceCheckWords {
             L10n.string("voice_check.summary.title"),
             counts(summary.read, round: .read),
             counts(summary.ownWords, round: .ownWords),
+            String(
+                format: L10n.string("voice_check.summary.nothing_heard"), summary.read.nothingHeard,
+                summary.ownWords.nothingHeard),
             latency,
             L10n.string(summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
         ]
@@ -124,7 +130,6 @@ enum VoiceCheckWords {
     static func notice(_ notice: VoiceCheckModel.Notice) -> String {
         switch notice {
         case .notNow: return L10n.string("voice_check.notice.not_now")
-        case .nothingHeard: return L10n.string("voice_check.notice.nothing_heard")
         case .stopped: return L10n.string("voice_check.notice.stopped")
         case .failed: return L10n.string("voice_check.notice.failed")
         }

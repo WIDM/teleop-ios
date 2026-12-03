@@ -261,14 +261,25 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(restored, 1)
     }
 
-    func testAListenThatHearsNothingIsNotCounted() {
+    func testAListenThatHearsNothingCountsAsNothingHeardAndMovesOn() {
         let model = makeModel(on: true)
+        let first = model.voiceCheck.check.prompt!
         model.voiceCheck.tap()
         ears.send(.ended)
-        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty)
-        XCTAssertEqual(model.voiceCheck.notice, .nothingHeard)
+        XCTAssertEqual(model.voiceCheck.check.tries.count, 1)
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .nothingHeard)
+        XCTAssertEqual(model.voiceCheck.lastTry?.meant, first.meant)
+        XCTAssertNil(model.voiceCheck.lastTry?.latencyMs)
+        XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1, "the prompt advances")
+        XCTAssertNil(model.voiceCheck.notice)
         XCTAssertFalse(model.voiceCheck.listening)
         XCTAssertEqual(restored, 1)
+        XCTAssertTrue(speech.spoken.isEmpty, "nothing to say back")
+        XCTAssertEqual(VoiceCheckWords.result(model.voiceCheck.lastTry!), "Heard nothing → nothing heard · counted")
+        let one = events.first { $0.0 == "try" }?.1
+        XCTAssertEqual(one?["outcome"] as? String, "nothing_heard")
+        XCTAssertEqual(one?["heard"] as? String, "")
+        XCTAssertEqual(model.voiceCheck.check.summary.read.nothingHeard, 1)
     }
 
     func testNoListeningWhileTheAppSpeaks() {
@@ -420,7 +431,8 @@ final class VoiceCheckControlTests: XCTestCase {
             VoiceCheckWords.summary(summary),
             [
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
-                "Round 2: right 21, wrong command 0, not understood 0", "Latency: median 300 ms, worst 300 ms",
+                "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
+                "Latency: median 300 ms, worst 300 ms",
                 "Passed: no wrong command, not understood at most a tenth",
             ])
     }
