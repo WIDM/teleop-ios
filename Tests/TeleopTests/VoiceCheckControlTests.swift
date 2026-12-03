@@ -362,6 +362,26 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(CueAudioSession.heldByVoiceCheck, false)
     }
 
+    /// The owner's words in Chinese name each thing one way: a wrong command is 聽成別的指令 everywhere (never 聽錯), and
+    /// running to the limit is 聽滿, on the result line as on the summary.
+    func testTheChineseWordsNameAWrongCommandAndTheLimitOneWay() {
+        L10n.language = .zhHant
+        let summary = VoiceCheck().summary
+        var one = VoiceCheck()
+        let meant = one.prompt!.meant
+        let limited = one.record(heard: meant.canonicalPhrase, latencyMs: nil, reachedLimit: true)!
+        let lines =
+            VoiceCheckWords.summary(summary) + [
+                VoiceCheckWords.result(limited), VoiceCheckWords.outcome(.wrongCommand),
+                VoiceCheckWords.status(on: true, readiness: .ready),
+            ]
+        for line in lines { XCTAssertFalse(line.contains("聽錯"), line) }
+        XCTAssertTrue(lines.last!.contains("聽成別的指令"))
+        XCTAssertTrue(VoiceCheckWords.summary(summary).last!.hasPrefix("未通過：聽成別的指令 0"))
+        XCTAssertTrue(VoiceCheckWords.result(limited).hasSuffix("聽滿 6 秒上限"), VoiceCheckWords.result(limited))
+        XCTAssertTrue(lines.filter { $0.contains("秒上限") }.allSatisfy { $0.contains("聽滿") }, "\(lines)")
+    }
+
     func testTheSwitchIsOffByDefault() {
         let key = VoiceCheckModel.key
         let saved = UserDefaults.standard.object(forKey: key)
@@ -1018,7 +1038,7 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertTrue(summary.gatePassed)
         XCTAssertEqual(summary.ownWords.notUnderstood, 2)
         XCTAssertEqual(
-            VoiceCheckWords.summary(summary).last, "Round 2 misses: 2, each in Settings → Aids",
+            VoiceCheckWords.summary(summary).last, "Round 2 not understood: 2, listed in Settings → Aids",
             "the card gives their number and where the list is")
         XCTAssertEqual(summary.ownWordsMisses.map(VoiceCheckWords.quoted), ["“再半公分”", "“合起來”"])
         XCTAssertEqual(VoiceCheckWords.counts(summary), Array(VoiceCheckWords.summary(summary).dropFirst().dropLast()))
@@ -1068,7 +1088,7 @@ final class VoiceCheckControlTests: XCTestCase {
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
                 "Listening failed: round 1 0, round 2 0; could not start 0, not tries",
-                "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
+                "Latency: median 300 ms, worst 300 ms, incl. the 500 ms wait if at a phrase end; 0 ran to 6 s",
                 "Passed: wrong command 0 (redone wrong 0); round 1 missed 0/63, max a tenth",
             ])
     }

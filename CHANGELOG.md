@@ -20,22 +20,25 @@ What a person using the app notices:
   section, so that page looks different even with the switch off; everything else is as in 1.6.0 while it is off.
   Turning it on asks for the microphone and speech recognition, and the row then says the check is ready, that a
   permission was refused and where to allow it, or that this iPhone cannot recognise Taiwan Mandarin on the device.
-  Recognition stays on the phone; it never uses the network. When ready, the row says how to test: in Screen turns or
-  Key turns (there is no mic in Buttons); every listen counts as a try, so redo is only for a false start; in round 2
-  say the meaning your own way; the guide is smaller while the switch is on; and what each summary line means.
+  Recognition stays on the phone; it never uses the network. When ready, the row says how to test, in short lines: in
+  Screen turns or Key turns (there is no mic in Buttons); every listen counts as a try unless it is stopped, so redo
+  is only for a false start; in round 2 say the meaning your own way; the guide is smaller while the switch is on;
+  and what each summary line means, latency measured from the last change of the heard text, with the app's 500 ms
+  wait only when the listen ended at a phrase.
 - **When ready, a mic button on the operating screen, in the phone modes and in practice,** with redo and restart
   beside Fine controls and a card with the prompt above them; the guide and its read-outs move up and get smaller to
   make room, so the card covers nothing. One tap listens once, only while nothing is held or moving and the app is
-  quiet. Round 1 asks the 21 fixed phrases (such as 前進一點, 往左兩公分, 再一點, 夾緊) three times each; round 2 asks
-  each meaning in your own words, worded so that saying it as written is a phrase the table accepts. Every listen
-  that ends is a try. After each try the card shows what was heard, what it means, whether that was right, a wrong
-  command, not understood, nothing heard or listening failed, and the time to the final result; the phone says the
-  sentence the real feature will say (前進 1 公分。). The arm does not move. A try is right when it would do what was
-  meant: 往前一公分 answers 「往前，一點」, since both are 1 cm. A redone try is kept and marked. At the end a summary
-  shows the counts per round, nothing heard and listening failed on lines of their own, the median and worst latency
-  with the app's own 500 ms end-of-phrase wait named, how many listens ran to the 6 s limit, whether the gate passed
-  (wrong command 0 over both rounds, round 1's misses at most a tenth of round 1) with the redone wrong commands
-  beside it, and how many of round 2's phrasings were not understood.
+  quiet. Round 1 asks the 21 fixed phrases (such as 前進一點, 往左兩公分, 再一點, 夾緊) three times each; round 2 asks each meaning
+  in your own words, worded so that saying it as written is a phrase the table accepts. Every listen that ends is a
+  try, unless it could not start at all (then the card says so and nothing is counted). After each try the card shows
+  what was heard, what it means, whether that was right, a wrong command, not understood, nothing heard or listening
+  failed, and the time to the final result; the phone says the sentence the real feature will say (前進 1 公分。). The arm
+  does not move. A try is right when it would do what was meant: 往前一公分 answers 「往前，一點」, since both are 1 cm. A redone
+  try is kept and marked. At the end a summary shows the counts per round, nothing heard and listening failed on lines
+  of their own (with how many listens could not start), the median and worst latency with the app's own 500 ms
+  end-of-phrase wait named, how many listens ran to the 6 s limit, whether the gate passed (wrong command 0 over both
+  rounds, round 1's misses at most a tenth of round 1) with the redone wrong commands beside it, and how many of round
+  2's phrasings were not understood.
 - **The Aids page shows the last finished check** under the switch: its summary and every round 2 phrasing that was
   not understood, one per line. It is kept until the app quits.
 - **While the switch is on, the app's sounds and speech play with the microphone's audio setting** (the speaker as
@@ -62,15 +65,20 @@ What a maintainer needs to know:
   repeat-back play in the recording category, and that is what the owner's loudness and volume-key check measures.
   A category change is made only while no cue audio plays, and waits for it to end; cue audio that wants to start
   while a change is in flight waits for it, at most 0.5 s, then plays anyway, and the wait is written to
-  `session.log` (`voice_check cue_waited`). A failed change is written as `voice_check category_failed`, leaves the
-  session unconfigured so the next activation sets playback, and is asked for again only by the switch, the readiness
-  or a tap. With the switch off nothing about the audio session differs from 1.6.0. Any cue cuts off a repeat-back.
+  `session.log` (`voice_check cue_waited`). A failed change is written as `voice_check category_failed` and is asked
+  for again only by the switch, the readiness or a tap, through the same rule. While the switch is on the sound and
+  speech players set no category when they are made or play (`CueAudioSession.heldByVoiceCheck`), also after a
+  failed change. With the switch off nothing about the audio session differs from 1.6.0.
   The hidden axis control still sets `.playAndRecord` for each of its listens and leaves it, as before.
+- The repeat-back is said on a speech player of its own (`CuePlayer`'s second `SpeechPlayer`, made at the first
+  repeat-back, never with the switch off). Any cue cuts it off at once, and cutting it never stops the cues'
+  synthesiser, so a cue sentence handed over at the same moment, the stop's included, is said whole.
 - How a listen ended comes from the recogniser (`AxisSpeechEvent.ended(AxisSpeechEnd)`): its final result, the end of
   a phrase, the 6 s limit, no speech, or a cancel by the system. A listen whose audio ran to the limit is counted as
-  reaching it, and not timed, whatever the recogniser says afterwards (final result, no speech or a failure). Only "no speech detected" (error 1110) counts as nothing heard; error 203, a failed recognition, and
-  any other failure, a system cancel included, are tries counted as listening failed, a round 1 miss for the gate. The
-  hidden axis control keeps its own error rule.
+  reaching it, and not timed, whatever the recogniser says afterwards (final result, no speech or a failure;
+  `AxisSpeechEvent.reachedLimit`). Only "no speech detected" (error 1110) counts as nothing heard; error 203, a failed
+  recognition, and any other failure, a system cancel included, are tries counted as listening failed, a round 1 miss
+  for the gate. The hidden axis control keeps its own error rule.
 - A listen that fails before the recogniser takes any audio (Siri and Dictation off, no recogniser, the audio engine
   would not start) is not a try: the prompt stays, the gate counts nothing, the card says listening could not start,
   and the event is recorded and sent as telemetry kind `voice_check_not_started`, with its own count on the summary's
@@ -80,10 +88,10 @@ What a maintainer needs to know:
 - A repeat-back handed to the speech synthesiser and not started yet is cut when the switch goes off, the screen or
   the app is left, or the check restarts (`CuePlayer.cancelVoiceCheckSpeech`).
 - New telemetry kinds `voice_check_try` (round, index, meant, heard, parsed, outcome, failure, ended_by, latency_ms,
-  reached_limit, on_device), `voice_check_redo`, `voice_check_restart` and `voice_check_summary` (every count, the gate,
-  end_wait_ms, redone_wrong_command, round 2's misses); every voice check event is written to `session.log` as
-  `voice_check ...`. The `settings` line of `session.log` gains ` voiceCheck=true|false` at every launch, switch on or
-  off.
+  reached_limit, on_device), `voice_check_not_started`, `voice_check_redo`, `voice_check_restart` and
+  `voice_check_summary` (every count, the gate, end_wait_ms, redone_wrong_command, round 2's misses, not_started);
+  every voice check event is written to `session.log` as `voice_check ...`. The `settings` line of `session.log` gains
+  ` voiceCheck=true|false` at every launch, switch on or off.
 - Settings re-reads the permissions when the app is active again. The last summary is kept in memory only
   (`VoiceCheckModel.lastSummary`). UI tests also use `-voiceCheckFinished YES`, a check already done.
 

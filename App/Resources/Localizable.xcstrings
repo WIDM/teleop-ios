@@ -3733,13 +3733,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ready. How to test: use Screen turns or Key turns; there is no mic in Buttons. Every listen counts as a try, so tap only when you are about to speak, and use redo only for a false start. Round 1: read the phrase shown. Round 2: say the meaning in your own way, not the words shown. While this switch is on the guide on the operating screen is smaller, to make room; turn the switch off after the check. The summary: right, wrong command and not understood for each round; nothing heard and listening failed, which are misses too; latency, the median and worst time from the end of your phrase to the result, with the app's 500 ms wait, and how many listens ran to 6 s; passed needs wrong command 0 in both rounds and at most a tenth of round 1 missed; round 2's misses are listed on this page. It only listens; nothing moves."
+            "value": "Ready.\nHow to test: use Screen turns or Key turns; there is no mic in Buttons.\nEvery listen counts as a try unless it is stopped (STOP, a key, a touch, a cue or a second tap), so tap only when you are about to speak. Use redo only for a false start.\nRound 1: read the phrase shown. Round 2: say the meaning in your own way, not the words shown.\nWhile this switch is on the guide on the operating screen is smaller, to make room; turn the switch off after the check.\nThe summary: right, wrong command and not understood for each round. Nothing heard and listening failed are misses too; a listen that could not start is not a try.\nLatency: the median and worst time from the last change of the heard text to the result; it includes the app's 500 ms wait only when the listen ended at a phrase. Also how many listens ran to 6 s.\nPassed: wrong command 0 in both rounds and at most a tenth of round 1 missed.\nOnce the check is finished, round 2's phrasings that were not understood are listed on this page.\nIt only listens; nothing moves."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以用了。測試方法：用「螢幕轉腕」或「按鍵轉腕」模式，「按鈕」模式沒有麥克風。每次聆聽都算一題，準備好要說了才按；重做只用在還沒準備好就開始的時候。第 1 輪：照畫面上的句子念。第 2 輪：用你自己的說法講出意思，不要照念畫面上的字。開關開著時，操作畫面的指引會變小，騰出空間；檢查完請把開關關掉。結果怎麼看：每輪的正確、聽成別的指令、沒聽懂；沒聽到和聆聽失敗，也算漏掉；延遲是從你說完到出結果的中位數和最慢時間，含 App 等句尾的 500 毫秒，以及幾題聽滿 6 秒；通過要兩輪都沒有聽成別的指令，而且第 1 輪漏掉不超過一成；第 2 輪沒聽懂的說法列在這一頁。只聽不動。"
+            "value": "可以用了。\n測試方法：用「螢幕轉腕」或「按鍵轉腕」模式，「按鈕」模式沒有麥克風。\n每次聆聽都算一題，除非中途被停掉（緊急停止、按鍵、觸碰、提示或再按一次），所以準備好要說了才按。重做只用在還沒準備好就開始的時候。\n第 1 輪：照畫面上的句子念。第 2 輪：用你自己的說法講出意思，不要照念畫面上的字。\n開關開著時，操作畫面的指引會變小，騰出空間；檢查完請把開關關掉。\n結果怎麼看：每輪的正確、聽成別的指令、沒聽懂。沒聽到和聆聽失敗也算漏掉；無法開始的聆聽不算題。\n延遲：從辨識文字最後一次變動到出結果的中位數和最慢時間；只有停在句尾時才含 App 等句尾的 500 毫秒。另外列出幾題聽滿 6 秒。\n通過：兩輪都沒有聽成別的指令，而且第 1 輪漏掉不超過一成。\n檢查完成後，第 2 輪沒聽懂的說法會列在這一頁。\n只聽不動。"
           }
         }
       }
@@ -4357,13 +4357,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latency: median %1$ld ms, worst %2$ld ms, with the app's %3$ld ms end wait; %4$ld ran to %5$ld s"
+            "value": "Latency: median %1$ld ms, worst %2$ld ms, incl. the %3$ld ms wait if at a phrase end; %4$ld ran to %5$ld s"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "延遲：中位數 %1$ld 毫秒，最慢 %2$ld 毫秒，含 App 等句尾 %3$ld 毫秒；%4$ld 題聽滿 %5$ld 秒上限"
+            "value": "延遲：中位數 %1$ld 毫秒，最慢 %2$ld 毫秒，停在句尾時含等待 %3$ld 毫秒；%4$ld 題聽滿 %5$ld 秒上限"
           }
         }
       }
@@ -4373,13 +4373,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latency: none timed (app's end wait %1$ld ms); %2$ld ran to %3$ld s"
+            "value": "Latency: none timed (wait at a phrase end %1$ld ms); %2$ld ran to %3$ld s"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "延遲：沒有計時的題（App 等句尾 %1$ld 毫秒）；%2$ld 題聽滿 %3$ld 秒上限"
+            "value": "延遲：沒有計時的題（句尾等待 %1$ld 毫秒）；%2$ld 題聽滿 %3$ld 秒上限"
           }
         }
       }
@@ -4395,7 +4395,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "通過：聽錯 %1$ld（重做掉的聽錯 %2$ld）；第 1 輪漏掉 %3$ld/%4$ld，上限一成"
+            "value": "通過：聽成別的指令 %1$ld（重做掉的 %2$ld）；第 1 輪漏掉 %3$ld/%4$ld，上限一成"
           }
         }
       }
@@ -4411,7 +4411,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "未通過：聽錯 %1$ld（重做掉的聽錯 %2$ld）；第 1 輪漏掉 %3$ld/%4$ld，上限一成"
+            "value": "未通過：聽成別的指令 %1$ld（重做掉的 %2$ld）；第 1 輪漏掉 %3$ld/%4$ld，上限一成"
           }
         }
       }
@@ -4421,13 +4421,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not now: let go, and wait until nothing moves and the app is quiet."
+            "value": "Not now: let go, and wait until nothing moves, the app is quiet and the microphone is ready."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在不能聽：請先放開，等手臂停下、提示說完。"
+            "value": "現在不能聽：請先放開，等手臂停下、提示說完、麥克風準備好。"
           }
         }
       }
@@ -4507,7 +4507,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "聽到 %ld 秒上限"
+            "value": "聽滿 %ld 秒上限"
           }
         }
       }
@@ -4517,7 +4517,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Round 2 misses: %ld, each in Settings → Aids"
+            "value": "Round 2 not understood: %ld, listed in Settings → Aids"
           }
         },
         "zh-Hant": {

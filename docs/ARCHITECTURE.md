@@ -520,9 +520,13 @@ when no final came) parsed by `VoiceCommand.parse`. It is right when the command
 distance as the prompt's (`VoiceCommand.sameMeaning`; "a little" is `VoiceAmount.littleCentimetres`, 1 cm, so
 一公分 answers 一點, while the record keeps the amount word said), a wrong command when it resolves to another, not
 understood when it parses to nothing; a listen with no text, or that the recogniser says heard no speech, is nothing
-heard; any recogniser failure or system cancel is listening failed. Its latency runs from the last change of the
+heard; any recogniser failure or system cancel is listening failed. A failure before the recogniser reported that it
+is listening (no audio taken: Siri and Dictation off, no recogniser, the audio engine would not start) is no try:
+the prompt stays, the gate counts nothing, the card says listening could not start, and `VoiceCheck.notStarted`
+counts it apart. Its latency runs from the last change of the
 partial text before the final result to the final result; the final never moves that start, and with no partial
-before it the latency is null. A listen the recogniser ended at the 6 s limit is counted and not timed. Redo takes a try back and keeps it among `VoiceCheck.redone`.
+before it the latency is null. A listen whose audio ran to the 6 s limit is counted as reaching it and not timed,
+however the recognition then ended. Redo takes a try back and keeps it among `VoiceCheck.redone`.
 
 The audio session's category follows the switch, not the listens. While the switch is on and ready
 (`VoiceCheckModel.settleCategory`), the session stays in the recording category, `.playAndRecord` with the speaker as
@@ -535,21 +539,27 @@ audio session differs from 1.6.0. A category change is made only while `CuePlaye
 true the change looks again every 0.25 s. While a change is in flight, `CuePlayer.whenAudioMayPlay` holds back the
 sound or speech of any cue that wants to start (its bookkeeping is done at once, so it counts as playing) until the
 change answers, at most 0.5 s (`VoiceCheckModel.cueWaitLimit`), then plays it anyway, and writes the wait to
-`session.log` as `voice_check cue_waited`. A failed change is written as `voice_check category_failed`, leaves the
-session unconfigured so the next `activate` sets playback, and is asked for again only when the switch, the readiness
-or a tap asks; no listen starts until the session is in the recording category with no change in flight
+`session.log` as `voice_check cue_waited`. While the switch is on the voice check holds the session
+(`VoiceCheckAudioSession.hold`, `CueAudioSession.heldByVoiceCheck`): the sound and speech players set no category when
+they are made or play, so no change bypasses that rule. A failed change is written as `voice_check category_failed`
+and is asked for again only when the switch, the readiness or a tap asks, through the same rule; with the switch off
+the players set playback on first use, as before; no listen starts until the session is in the recording category with no change in flight
 (`audioReady`). A cue that starts during a listen (`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
 After a try `CuePlayer.sayVoiceCheck` says the repeat-back sentence at once (`VoiceCheckWords.repeatBack`, the
-distances of "a little" and "again" shown as 1 and 0.5 cm until the profile holds them). Any cue that plays cuts off a
-repeat-back, and one handed to the synthesiser and not started yet is cut
-(`CuePlayer.cancelVoiceCheckSpeech`) when the switch goes off, the screen or the app is left, or the check restarts.
-The synthesiser also cuts an utterance handed to it in the same main-queue turn as such a cut.
+distances of "a little" and "again" shown as 1 and 0.5 cm until the profile holds them), on a speech player of its own
+with its own synthesiser, made at the first repeat-back (never with the switch off). Any cue that plays cuts off a
+repeat-back, and one handed to the synthesiser and not started yet is cut (`CuePlayer.cancelVoiceCheckSpeech`) when the
+switch goes off, the screen or the app is left, or the check restarts. A cut stops only the repeat-backs' player:
+stopping a synthesiser also drops what was handed to it in the same main-queue turn, so the cues' synthesiser is never
+stopped for a repeat-back, and a cue sentence handed over at the moment of the cut is said whole.
 
-Each event is written to `session.log` as `voice_check <event> ...`; each try, redo, restart and the summary are also
-telemetry, kinds `voice_check_try`, `voice_check_redo`, `voice_check_restart` and `voice_check_summary`
+Each event is written to `session.log` as `voice_check <event> ...`; each try, listen that could not start, redo,
+restart and the summary are also telemetry, kinds `voice_check_try`, `voice_check_not_started`, `voice_check_redo`,
+`voice_check_restart` and `voice_check_summary`
 (`AppModel.voiceCheckTelemetry`), so the server's log alone can rebuild the check. The summary at the end gives the
-counts per round, nothing heard and listening failed on lines of their own, the median and worst latency over tries
-that parsed to a command with the 500 ms end-of-phrase wait named, the listens that ran to the limit, the gate (wrong
+counts per round, nothing heard and listening failed on lines of their own (with the listens that could not start),
+the median and worst latency over tries
+that parsed to a command (included in each the 500 ms end-of-phrase wait when the listen ended at a phrase), the listens that ran to the limit, the gate (wrong
 command 0 over both rounds, round 1's not understood, nothing heard and listening failed at most a tenth of round 1;
 round 2 has no miss limit) with the redone wrong commands beside it, and how many of round 2's heard texts were not
 understood, with where the list is (the Aids page).
