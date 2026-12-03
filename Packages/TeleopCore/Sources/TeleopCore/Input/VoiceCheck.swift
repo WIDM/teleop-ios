@@ -1,0 +1,154 @@
+import Foundation
+
+/// The voice check's script: which command each try asks for, how each try counts, and the summary at the end.
+/// Round 1 reads the 21 canonical phrases off the screen three times each, in a fixed shuffled order; round 2 asks for
+/// each of the 21 meanings once, in the operator's own words. Nothing here listens or moves anything.
+public struct VoiceCheck: Equatable, Sendable {
+    public enum Round: Int, CaseIterable, Equatable, Sendable {
+        /// Read the phrase shown.
+        case read = 1
+        /// Say the meaning shown in your own words.
+        case ownWords = 2
+    }
+
+    public enum Outcome: String, Equatable, Sendable {
+        /// Parsed to the command meant.
+        case right
+        /// Parsed to another command: the case that must never happen.
+        case wrongCommand = "wrong_command"
+        /// Parsed to nothing.
+        case notUnderstood = "not_understood"
+    }
+
+    /// What the screen asks for now.
+    public struct Prompt: Equatable, Sendable {
+        public let round: Round
+        /// From 0.
+        public let index: Int
+        public let count: Int
+        public let meant: VoiceCommand
+    }
+
+    public struct Try: Equatable, Sendable {
+        public let round: Round
+        public let index: Int
+        public let meant: VoiceCommand
+        public let heard: String
+        public let parsed: VoiceCommand?
+        /// From the last change of the partial text to the final result; nil when no final result came.
+        public let latencyMs: Int?
+        public var outcome: Outcome {
+            guard let parsed else { return .notUnderstood }
+            return parsed == meant ? .right : .wrongCommand
+        }
+    }
+
+    public struct Counts: Equatable, Sendable {
+        public var right = 0
+        public var wrongCommand = 0
+        public var notUnderstood = 0
+        public var total: Int { right + wrongCommand + notUnderstood }
+    }
+
+    public struct Summary: Equatable, Sendable {
+        public let read: Counts
+        public let ownWords: Counts
+        public let medianLatencyMs: Int?
+        public let worstLatencyMs: Int?
+        /// Wrong command 0, and not understood at most a tenth of all tries.
+        public let gatePassed: Bool
+    }
+
+    /// Round 1's 63 tries: each canonical phrase three times, shuffled once with a fixed seed so every run asks in the
+    /// same order.
+    public static let readOrder: [VoiceCommand] = shuffled(
+        VoiceCommand.canonical + VoiceCommand.canonical + VoiceCommand.canonical, seed: 0x7663_6865_636B_0001)
+    /// Round 2's 21 tries: each meaning once.
+    public static let ownWordsOrder: [VoiceCommand] = shuffled(VoiceCommand.canonical, seed: 0x7663_6865_636B_0002)
+
+    public private(set) var tries: [Try] = []
+
+    public init() {}
+
+    public static func order(_ round: Round) -> [VoiceCommand] {
+        round == .read ? readOrder : ownWordsOrder
+    }
+
+    /// The next try's prompt; nil once both rounds are done.
+    public var prompt: Prompt? {
+        var done = tries.count
+        for round in Round.allCases {
+            let order = Self.order(round)
+            if done < order.count { return Prompt(round: round, index: done, count: order.count, meant: order[done]) }
+            done -= order.count
+        }
+        return nil
+    }
+
+    public var finished: Bool { prompt == nil }
+
+    /// Counts what was heard against the prompt and moves on. Nil, and nothing counted, once the check is finished.
+    @discardableResult
+    public mutating func record(heard: String, latencyMs: Int?) -> Try? {
+        guard let prompt else { return nil }
+        let one = Try(
+            round: prompt.round, index: prompt.index, meant: prompt.meant, heard: heard,
+            parsed: VoiceCommand.parse(heard), latencyMs: latencyMs)
+        tries.append(one)
+        return one
+    }
+
+    /// Forgets the last try, so its prompt is asked again.
+    public mutating func redoLast() {
+        _ = tries.popLast()
+    }
+
+    public mutating func restart() {
+        tries = []
+    }
+
+    public var summary: Summary {
+        var counts: [Round: Counts] = [.read: Counts(), .ownWords: Counts()]
+        for one in tries {
+            switch one.outcome {
+            case .right: counts[one.round]!.right += 1
+            case .wrongCommand: counts[one.round]!.wrongCommand += 1
+            case .notUnderstood: counts[one.round]!.notUnderstood += 1
+            }
+        }
+        let latencies = tries.compactMap(\.latencyMs).sorted()
+        let read = counts[.read]!, own = counts[.ownWords]!
+        let total = read.total + own.total
+        let wrong = read.wrongCommand + own.wrongCommand
+        let missed = read.notUnderstood + own.notUnderstood
+        return Summary(
+            read: read, ownWords: own, medianLatencyMs: Self.median(latencies), worstLatencyMs: latencies.last,
+            gatePassed: total > 0 && wrong == 0 && missed * 10 <= total)
+    }
+
+    static func median(_ sorted: [Int]) -> Int? {
+        guard !sorted.isEmpty else { return nil }
+        let middle = sorted.count / 2
+        if sorted.count % 2 == 1 { return sorted[middle] }
+        return Int((Double(sorted[middle - 1] + sorted[middle]) / 2).rounded())
+    }
+
+    /// Fisher-Yates with a SplitMix64 stream.
+    static func shuffled(_ items: [VoiceCommand], seed: UInt64) -> [VoiceCommand] {
+        var items = items
+        var state = seed
+        func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        guard items.count > 1 else { return items }
+        for i in stride(from: items.count - 1, to: 0, by: -1) {
+            let j = Int(next() % UInt64(i + 1))
+            items.swapAt(i, j)
+        }
+        return items
+    }
+}

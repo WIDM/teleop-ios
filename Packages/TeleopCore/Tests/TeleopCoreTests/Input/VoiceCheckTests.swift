@@ -1,0 +1,107 @@
+import XCTest
+@testable import TeleopCore
+
+final class VoiceCheckTests: XCTestCase {
+    func testRoundOneAsksEachCanonicalPhraseThreeTimesInAFixedOrder() {
+        let order = VoiceCheck.readOrder
+        XCTAssertEqual(order.count, 63)
+        for command in VoiceCommand.canonical {
+            XCTAssertEqual(order.filter { $0 == command }.count, 3, command.canonicalPhrase)
+        }
+        XCTAssertNotEqual(order, VoiceCommand.canonical + VoiceCommand.canonical + VoiceCommand.canonical, "shuffled")
+        XCTAssertEqual(order, VoiceCheck.readOrder, "the same every time")
+        XCTAssertEqual(
+            VoiceCheck.shuffled(VoiceCommand.canonical, seed: 7), VoiceCheck.shuffled(VoiceCommand.canonical, seed: 7))
+    }
+
+    func testRoundTwoAsksEachMeaningOnce() {
+        XCTAssertEqual(VoiceCheck.ownWordsOrder.count, 21)
+        XCTAssertEqual(Set(VoiceCheck.ownWordsOrder), Set(VoiceCommand.canonical))
+    }
+
+    func testPromptsRunThroughBothRoundsThenStop() {
+        var check = VoiceCheck()
+        XCTAssertEqual(
+            check.prompt, VoiceCheck.Prompt(round: .read, index: 0, count: 63, meant: VoiceCheck.readOrder[0]))
+        for _ in 0..<63 { check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300) }
+        XCTAssertEqual(
+            check.prompt, VoiceCheck.Prompt(round: .ownWords, index: 0, count: 21, meant: VoiceCheck.ownWordsOrder[0]))
+        for _ in 0..<21 { check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300) }
+        XCTAssertNil(check.prompt)
+        XCTAssertTrue(check.finished)
+        XCTAssertNil(check.record(heard: "前進一點", latencyMs: 1), "nothing counted after the end")
+        XCTAssertEqual(check.tries.count, 84)
+    }
+
+    func testATryCountsAsRightWrongCommandOrNotUnderstood() {
+        var check = VoiceCheck()
+        let meant = check.prompt!.meant
+        let other = VoiceCommand.canonical.first { $0 != meant }!
+        XCTAssertEqual(check.record(heard: meant.canonicalPhrase, latencyMs: 250)?.outcome, .right)
+        check.redoLast()
+        XCTAssertEqual(check.record(heard: other.canonicalPhrase, latencyMs: 250)?.outcome, .wrongCommand)
+        check.redoLast()
+        let missed = check.record(heard: "前進四公分", latencyMs: nil)
+        XCTAssertEqual(missed?.outcome, .notUnderstood)
+        XCTAssertNil(missed?.parsed)
+        XCTAssertEqual(missed?.meant, meant)
+        XCTAssertEqual(missed?.heard, "前進四公分")
+    }
+
+    func testRedoAsksTheSamePromptAgainAndRestartBeginsAtTheTop() {
+        var check = VoiceCheck()
+        check.record(heard: "x", latencyMs: nil)
+        check.record(heard: "y", latencyMs: nil)
+        XCTAssertEqual(check.prompt?.index, 2)
+        check.redoLast()
+        XCTAssertEqual(check.prompt?.index, 1)
+        XCTAssertEqual(check.tries.map(\.heard), ["x"])
+        check.restart()
+        XCTAssertEqual(check.prompt?.index, 0)
+        XCTAssertTrue(check.tries.isEmpty)
+        check.redoLast()
+        XCTAssertEqual(check.prompt?.index, 0, "redo with no try does nothing")
+    }
+
+    func testTheSummaryCountsPerRoundWithMedianAndWorstLatency() {
+        var check = VoiceCheck()
+        let latencies = [400, 100, 300, 200]
+        for latency in latencies { check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: latency) }
+        check.record(heard: "聽不懂", latencyMs: nil)
+        let summary = check.summary
+        XCTAssertEqual(summary.read, VoiceCheck.Counts(right: 4, wrongCommand: 0, notUnderstood: 1))
+        XCTAssertEqual(summary.ownWords.total, 0)
+        XCTAssertEqual(summary.medianLatencyMs, 250)
+        XCTAssertEqual(summary.worstLatencyMs, 400)
+        XCTAssertEqual(VoiceCheck.median([5, 1, 3].sorted()), 3)
+        XCTAssertNil(VoiceCheck.median([]))
+    }
+
+    func testTheGateWantsNoWrongCommandAndAtMostATenthNotUnderstood() {
+        func run(wrongAt: Set<Int> = [], missedAt: Set<Int> = []) -> VoiceCheck.Summary {
+            var check = VoiceCheck()
+            var index = 0
+            while let prompt = check.prompt {
+                let heard: String
+                if wrongAt.contains(index) {
+                    heard = VoiceCommand.canonical.first { $0 != prompt.meant }!.canonicalPhrase
+                } else if missedAt.contains(index) {
+                    heard = ""
+                } else {
+                    heard = prompt.meant.canonicalPhrase
+                }
+                check.record(heard: heard, latencyMs: 200)
+                index += 1
+            }
+            return check.summary
+        }
+        XCTAssertTrue(run().gatePassed)
+        XCTAssertTrue(run(missedAt: Set(0..<8)).gatePassed, "8 of 84 is under a tenth")
+        XCTAssertFalse(run(missedAt: Set(0..<9)).gatePassed, "9 of 84 is over a tenth")
+        XCTAssertFalse(run(wrongAt: [70]).gatePassed, "one wrong command fails")
+        let split = run(wrongAt: [70], missedAt: [1, 2])
+        XCTAssertEqual(split.read.notUnderstood, 2)
+        XCTAssertEqual(split.ownWords.wrongCommand, 1)
+        XCTAssertFalse(VoiceCheck().summary.gatePassed, "no try passes nothing")
+    }
+}
