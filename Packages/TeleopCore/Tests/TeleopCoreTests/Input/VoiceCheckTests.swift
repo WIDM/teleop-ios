@@ -108,6 +108,26 @@ final class VoiceCheckTests: XCTestCase {
         XCTAssertEqual(summary.read.missed, 1)
     }
 
+    func testAListenThatNeverStartedIsNotATryAndIsCountedOnItsOwn() {
+        var check = VoiceCheck()
+        let first = check.prompt
+        check.listenDidNotStart()
+        check.listenDidNotStart()
+        XCTAssertEqual(check.prompt, first, "the prompt does not advance")
+        XCTAssertTrue(check.tries.isEmpty)
+        XCTAssertEqual(check.notStarted, 2)
+        let summary = check.summary
+        XCTAssertEqual(summary.notStarted, 2)
+        XCTAssertEqual(summary.read.total, 0, "in no other count")
+        XCTAssertEqual(summary.read.missed, 0, "and not in the gate")
+        check.restart()
+        XCTAssertEqual(check.notStarted, 0, "a restart drops them")
+        for _ in 0..<84 { check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300) }
+        check.listenDidNotStart()
+        XCTAssertEqual(check.notStarted, 0, "nothing counted after the end")
+        XCTAssertTrue(check.summary.gatePassed)
+    }
+
     func testARedoneTryIsKeptAndARedoneWrongCommandShowsInTheSummary() {
         var check = VoiceCheck()
         let meant = check.prompt!.meant

@@ -71,6 +71,10 @@ What a maintainer needs to know:
   reaching it, and not timed, whatever the recogniser says afterwards (final result, no speech or a failure). Only "no speech detected" (error 1110) counts as nothing heard; error 203, a failed recognition, and
   any other failure, a system cancel included, are tries counted as listening failed, a round 1 miss for the gate. The
   hidden axis control keeps its own error rule.
+- A listen that fails before the recogniser takes any audio (Siri and Dictation off, no recogniser, the audio engine
+  would not start) is not a try: the prompt stays, the gate counts nothing, the card says listening could not start,
+  and the event is recorded and sent as telemetry kind `voice_check_not_started`, with its own count on the summary's
+  listening-failed line. A failure after listening started stays a try.
 - Latency runs from the last change of the partial text before the final result to the final result; null with no
   partial before it or no final. Median and worst are over tries that parsed to a command.
 - A repeat-back handed to the speech synthesiser and not started yet is cut when the switch goes off, the screen or

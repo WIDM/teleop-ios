@@ -4597,13 +4597,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listening failed: round 1 %1$ld, round 2 %2$ld"
+            "value": "Listening failed: round 1 %1$ld, round 2 %2$ld; could not start %3$ld, not tries"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "聆聽失敗：第 1 輪 %1$ld，第 2 輪 %2$ld"
+            "value": "聆聽失敗：第 1 輪 %1$ld，第 2 輪 %2$ld；無法開始 %3$ld 次，不算題"
           }
         }
       }
@@ -4636,6 +4636,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 2 輪沒聽懂的說法"
+          }
+        }
+      }
+    },
+    "voice_check.notice.could_not_start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening could not start (%@); not a try. Check that Siri and Dictation are on."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開始聆聽（%@），這次不算。請確認 Siri 與聽寫已開啟。"
           }
         }
       }

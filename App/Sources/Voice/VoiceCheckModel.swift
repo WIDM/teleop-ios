@@ -20,6 +20,8 @@ final class VoiceCheckModel {
         case notNow
         /// The listen was stopped by an input or a cue before it ended; nothing was counted.
         case stopped
+        /// Listening failed before any audio was taken (why, as `AxisSpeechFailure`); not a try, counted on its own.
+        case couldNotStart(String)
     }
 
     /// The switch in Settings, kept across launches.
@@ -73,6 +75,8 @@ final class VoiceCheckModel {
     @ObservationIgnored private var final: (text: String, latencyMs: Int?)?
     /// The listen's audio ran to the limit; kept apart from how the recognition then ended.
     @ObservationIgnored private var reachedLimit = false
+    /// The recogniser said it is listening: audio is being taken. A failure before that is not a try.
+    @ObservationIgnored private var started = false
     /// A later look at the cue audio is already waiting.
     @ObservationIgnored private var lookingAgain = false
 
@@ -231,6 +235,7 @@ final class VoiceCheckModel {
         changedAt = nil
         final = nil
         reachedLimit = false
+        started = false
         notice = nil
         listening = true
         record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
@@ -291,7 +296,7 @@ final class VoiceCheckModel {
         guard listening, epoch == self.epoch else { return }
         switch event {
         case .listening:
-            break
+            started = true
         case .reachedLimit:
             reachedLimit = true
         case .transcript(let text, let final, _):
@@ -319,9 +324,30 @@ final class VoiceCheckModel {
             }
         case .failed(let failure):
             if failure == .permission { readiness = .refused }
-            finish(heard: heard ?? "", latencyMs: nil, reason: nil, failure: failure.rawValue)
+            if started {
+                finish(heard: heard ?? "", latencyMs: nil, reason: nil, failure: failure.rawValue)
+            } else {
+                couldNotStart(failure)
+            }
             if failure == .permission { settleCategory() }
         }
+    }
+
+    /// Listening failed before the recogniser took any audio (Siri and Dictation off, no recogniser, the audio engine
+    /// would not start, a permission): not a try. The prompt stays, the gate counts nothing, the card says so, and the
+    /// event is recorded and sent as its own kind, with its own count on the summary.
+    private func couldNotStart(_ failure: AxisSpeechFailure) {
+        listening = false
+        recognizer.stop()
+        check.listenDidNotStart()
+        notice = .couldNotStart(failure.rawValue)
+        record(
+            "not_started",
+            [
+                "failure": failure.rawValue, "not_started": check.notStarted,
+                "round": check.prompt?.round.rawValue ?? NSNull(),
+                "index": check.prompt.map { $0.index + 1 } ?? NSNull(),
+            ])
     }
 
     /// UI tests only (`-voiceCheckFinished YES`): a check already done, whose summary has every line it can have: a
@@ -395,7 +421,8 @@ final class VoiceCheckModel {
                     "median_latency_ms": summary.medianLatencyMs ?? NSNull(),
                     "worst_latency_ms": summary.worstLatencyMs ?? NSNull(), "reached_limit": summary.reachedLimit,
                     "end_wait_ms": VoiceCheckWords.endWaitMs, "redone_wrong_command": summary.redoneWrongCommand,
-                    "own_missed_heard": summary.ownWordsMisses, "gate_passed": summary.gatePassed,
+                    "own_missed_heard": summary.ownWordsMisses, "not_started": summary.notStarted,
+                    "gate_passed": summary.gatePassed,
                 ])
         }
         // Said at once, in the recording category the switch keeps, as the feature would say it.

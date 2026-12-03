@@ -147,7 +147,7 @@ enum VoiceCheckWords {
                 summary.ownWords.nothingHeard),
             String(
                 format: L10n.string("voice_check.summary.listening_failed"), summary.read.listeningFailed,
-                summary.ownWords.listeningFailed),
+                summary.ownWords.listeningFailed, summary.notStarted),
             latency,
             String(
                 format: L10n.string(
@@ -172,6 +172,8 @@ enum VoiceCheckWords {
         switch notice {
         case .notNow: return L10n.string("voice_check.notice.not_now")
         case .stopped: return L10n.string("voice_check.notice.stopped")
+        case .couldNotStart(let failure):
+            return String(format: L10n.string("voice_check.notice.could_not_start"), failure)
         }
     }
 

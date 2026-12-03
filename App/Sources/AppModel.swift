@@ -753,12 +753,13 @@ final class AppModel {
         voiceCheck.leave(reason: "left_screen")
     }
 
-    /// The voice check events that also go out as telemetry, when the link's telemetry is on: each try, each redo,
-    /// each restart and the summary, so a reader of the server's log can rebuild the check.
-    static let voiceCheckTelemetry: Set<String> = ["try", "redo", "restart", "summary"]
+    /// The voice check events that also go out as telemetry, when the link's telemetry is on: each try, each listen
+    /// that could not start, each redo, each restart and the summary, so a reader of the server's log can rebuild the
+    /// check.
+    static let voiceCheckTelemetry: Set<String> = ["try", "not_started", "redo", "restart", "summary"]
 
-    /// Each voice check event goes to the phone's diagnostic record; tries, redos, restarts and the summary also go
-    /// out as telemetry, as kind `voice_check_<event>`.
+    /// Each voice check event goes to the phone's diagnostic record; tries, listens that could not start, redos,
+    /// restarts and the summary also go out as telemetry, as kind `voice_check_<event>`.
     private func voiceCheckRecord(_ kind: String, _ details: [String: Any]) {
         sessionRecord.note(
             "voice_check " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))

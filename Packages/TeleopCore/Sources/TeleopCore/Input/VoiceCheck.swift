@@ -86,6 +86,8 @@ public struct VoiceCheck: Equatable, Sendable {
         public let redoneWrongCommand: Int
         /// What round 2's misses (not understood, with text) heard, in order: the phrasings to consider adding.
         public let ownWordsMisses: [String]
+        /// Listens that could not start, over both rounds: not tries, so in no other count and not in the gate.
+        public let notStarted: Int
         /// Wrong command 0 over both rounds, and round 1's misses (not understood, nothing heard and listening failed)
         /// at most a tenth of round 1. Round 2 has no miss limit.
         public let gatePassed: Bool
@@ -101,6 +103,8 @@ public struct VoiceCheck: Equatable, Sendable {
     public private(set) var tries: [Try] = []
     /// Tries taken back by `redoLast`, oldest first. They no longer count, and they are kept.
     public private(set) var redone: [Try] = []
+    /// Listens that failed before any audio was taken. Not tries: the prompt stays and nothing else counts them.
+    public private(set) var notStarted = 0
 
     public init() {}
 
@@ -136,6 +140,13 @@ public struct VoiceCheck: Equatable, Sendable {
         return one
     }
 
+    /// A listen failed before any audio was taken: counted on its own, not as a try; the prompt does not advance.
+    /// Nothing is counted once the check is finished.
+    public mutating func listenDidNotStart() {
+        guard prompt != nil else { return }
+        notStarted += 1
+    }
+
     /// Takes back the last try, so its prompt is asked again; the try is kept among the redone ones. Returns it.
     @discardableResult
     public mutating func redoLast() -> Try? {
@@ -147,6 +158,7 @@ public struct VoiceCheck: Equatable, Sendable {
     public mutating func restart() {
         tries = []
         redone = []
+        notStarted = 0
     }
 
     public var summary: Summary {
@@ -169,6 +181,7 @@ public struct VoiceCheck: Equatable, Sendable {
             reachedLimit: tries.filter(\.reachedLimit).count,
             redoneWrongCommand: redone.filter { $0.outcome == .wrongCommand }.count,
             ownWordsMisses: tries.filter { $0.round == .ownWords && $0.outcome == .notUnderstood }.map(\.heard),
+            notStarted: notStarted,
             gatePassed: read.total > 0 && wrong == 0 && readMissed * 10 <= read.total)
     }
 

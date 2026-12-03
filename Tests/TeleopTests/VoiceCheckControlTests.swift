@@ -9,10 +9,12 @@ private final class VoiceCheckEars: AxisSpeechRecognizing {
     var starts: [(epoch: Int, language: String)] = []
     var stops = 0
     var listening: Int?
+    /// False: a start does not report that it is listening, as when it fails before taking any audio.
+    var startsListening = true
     func start(epoch: Int, language: String) {
         starts.append((epoch, language))
         listening = epoch
-        onEvent?(epoch, .listening)
+        if startsListening { onEvent?(epoch, .listening) }
     }
     func stop() {
         stops += 1
@@ -661,7 +663,9 @@ final class VoiceCheckControlTests: XCTestCase {
         let summary = model.voiceCheck.check.summary
         XCTAssertEqual(summary.read.listeningFailed, 2)
         XCTAssertEqual(summary.read.missed, 3)
-        XCTAssertTrue(VoiceCheckWords.summary(summary).contains("Listening failed: round 1 2, round 2 0"))
+        XCTAssertTrue(
+            VoiceCheckWords.summary(summary).contains(
+                "Listening failed: round 1 2, round 2 0; could not start 0, not tries"))
     }
 
     func testNoListeningWhileTheAppSpeaks() {
@@ -869,6 +873,53 @@ final class VoiceCheckControlTests: XCTestCase {
         wait(for: [cueCut, repeatBackStarted], timeout: 0.5)
     }
 
+    /// A listen that fails before the recogniser takes any audio (no recogniser, the audio engine would not start) is
+    /// not a try: the prompt stays, the gate counts nothing, the card says listening could not start, and the event is
+    /// recorded and sent as its own kind, with its own count on the summary. A failure after listening started stays a
+    /// try, counted as listening failed.
+    func testAListenThatNeverStartedIsNotATry() {
+        let wire = VoiceCheckWire()
+        let model = makeModel(on: true, wire: wire)
+        let before = wire.sent.count
+        let first = model.voiceCheck.check.prompt
+        ears.startsListening = false
+        for failure in [AxisSpeechFailure.unavailable, .audio] {
+            model.voiceCheck.tap()
+            ears.send(.failed(failure))
+            XCTAssertFalse(model.voiceCheck.listening)
+            XCTAssertEqual(model.voiceCheck.check.prompt, first, "\(failure): the prompt does not advance")
+            XCTAssertTrue(model.voiceCheck.check.tries.isEmpty, "\(failure): not a try")
+            XCTAssertNil(model.voiceCheck.lastTry)
+            XCTAssertEqual(model.voiceCheck.notice, .couldNotStart(failure.rawValue))
+        }
+        XCTAssertEqual(
+            VoiceCheckWords.notice(model.voiceCheck.notice!),
+            "Listening could not start (audio); not a try. Check that Siri and Dictation are on.")
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(summary.notStarted, 2)
+        XCTAssertEqual(summary.read.total, 0)
+        XCTAssertEqual(summary.read.missed, 0, "nothing for the gate")
+        XCTAssertTrue(
+            VoiceCheckWords.counts(summary).contains(
+                "Listening failed: round 1 0, round 2 0; could not start 2, not tries"))
+        let recorded = events.filter { $0.0 == "not_started" }.map(\.1)
+        XCTAssertEqual(recorded.map { $0["failure"] as? String }, ["unavailable", "audio"])
+        XCTAssertEqual(recorded.last?["not_started"] as? Int, 2)
+        XCTAssertEqual(recorded.last?["index"] as? Int, 1)
+        XCTAssertFalse(events.contains { $0.0 == "try" })
+        let sent = wire.sent.dropFirst(before).filter { $0["type"] as? String == "telemetry" }
+            .compactMap { $0["payload"] as? [String: Any] }
+        XCTAssertEqual(
+            sent.filter { $0["kind"] as? String == "voice_check_not_started" }.count, 2, "sent as its own kind")
+
+        ears.startsListening = true
+        model.voiceCheck.tap()
+        ears.send(.failed(.audio))
+        XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .listeningFailed, "after listening started: a try")
+        XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1)
+        XCTAssertEqual(model.voiceCheck.check.notStarted, 2)
+    }
+
     func testASecondTapStopsTheListenUncounted() {
         let model = makeModel(on: true)
         model.voiceCheck.tap()
@@ -1015,7 +1066,7 @@ final class VoiceCheckControlTests: XCTestCase {
             [
                 "Check done", "Round 1: right 63, wrong command 0, not understood 0",
                 "Round 2: right 21, wrong command 0, not understood 0", "Nothing heard: round 1 0, round 2 0",
-                "Listening failed: round 1 0, round 2 0",
+                "Listening failed: round 1 0, round 2 0; could not start 0, not tries",
                 "Latency: median 300 ms, worst 300 ms, with the app's 500 ms end wait; 0 ran to 6 s",
                 "Passed: wrong command 0 (redone wrong 0); round 1 missed 0/63, max a tenth",
             ])
@@ -1379,7 +1430,7 @@ final class VoiceCheckControlTests: XCTestCase {
             "read_listening_failed": 0, "own_right": 20, "own_wrong_command": 0, "own_not_understood": 1,
             "own_nothing_heard": 0, "own_listening_failed": 0,
             "median_latency_ms": 400, "worst_latency_ms": 400, "reached_limit": 0, "end_wait_ms": 500,
-            "redone_wrong_command": 1,
+            "redone_wrong_command": 1, "not_started": 0,
         ]
         for (key, value) in numbers { XCTAssertEqual(summary[key] as? Int, value, key) }
         XCTAssertEqual(summary["own_missed_heard"] as? [String], ["再半公分"])
@@ -1431,7 +1482,7 @@ final class VoiceCheckControlTests: XCTestCase {
             "read_right": 62, "read_wrong_command": 0, "read_not_understood": 0, "read_nothing_heard": 1,
             "read_listening_failed": 0, "own_right": 20, "own_wrong_command": 0, "own_not_understood": 1,
             "own_nothing_heard": 0, "own_listening_failed": 0, "median_latency_ms": 300, "worst_latency_ms": 300,
-            "reached_limit": 0, "end_wait_ms": 500, "redone_wrong_command": 1,
+            "reached_limit": 0, "end_wait_ms": 500, "redone_wrong_command": 1, "not_started": 0,
         ]
         for (key, value) in numbers { XCTAssertEqual(summary[key] as? Int, value, key) }
         XCTAssertEqual(summary["own_missed_heard"] as? [String], ["合起來"])
