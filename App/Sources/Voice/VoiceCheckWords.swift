@@ -120,8 +120,15 @@ enum VoiceCheckWords {
             counts.right, counts.wrongCommand, counts.notUnderstood)
     }
 
-    /// The lines of the summary at the end.
+    /// The lines of the summary at the end, as the operating screen's card shows them: round 2's misses as their
+    /// number, with where the list is.
     static func summary(_ summary: VoiceCheck.Summary) -> [String] {
+        [L10n.string("voice_check.summary.title")] + counts(summary) + misses(summary.ownWordsMisses)
+    }
+
+    /// The summary on the Aids page, under its own header: the same lines without the title and the misses' number;
+    /// the misses follow there one per line (`quoted`).
+    static func counts(_ summary: VoiceCheck.Summary) -> [String] {
         let latency =
             summary.medianLatencyMs.flatMap { median in
                 summary.worstLatencyMs.map {
@@ -133,7 +140,6 @@ enum VoiceCheckWords {
             ?? String(
                 format: L10n.string("voice_check.summary.latency_none"), endWaitMs, summary.reachedLimit, limitSeconds)
         return [
-            L10n.string("voice_check.summary.title"),
             counts(summary.read, round: .read),
             counts(summary.ownWords, round: .ownWords),
             String(
@@ -148,18 +154,18 @@ enum VoiceCheckWords {
                     summary.gatePassed ? "voice_check.summary.gate_passed" : "voice_check.summary.gate_failed"),
                 summary.read.wrongCommand + summary.ownWords.wrongCommand, summary.redoneWrongCommand,
                 summary.read.missed, summary.read.total),
-        ] + misses(summary.ownWordsMisses)
+        ]
     }
 
-    /// Round 2's misses as heard, on a line of their own when there are any.
+    /// How many of round 2's misses there are and where they are listed, on a line of its own when there are any.
     static func misses(_ heard: [String]) -> [String] {
         guard !heard.isEmpty else { return [] }
-        let quoted = heard.map { String(format: L10n.string("voice_check.summary.quoted"), $0) }
-        return [
-            String(
-                format: L10n.string("voice_check.summary.own_words_misses"),
-                quoted.joined(separator: L10n.string("voice_check.summary.separator")))
-        ]
+        return [String(format: L10n.string("voice_check.summary.own_words_misses"), heard.count)]
+    }
+
+    /// One of round 2's misses as heard, for its own line on the Aids page.
+    static func quoted(_ heard: String) -> String {
+        String(format: L10n.string("voice_check.summary.quoted"), heard)
     }
 
     static func notice(_ notice: VoiceCheckModel.Notice) -> String {

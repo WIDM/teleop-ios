@@ -4517,13 +4517,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Round 2 misses: %@"
+            "value": "Round 2 misses: %ld, each in Settings → Aids"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 2 輪沒聽懂：%@"
+            "value": "第 2 輪沒聽懂：%ld 句，逐句列在設定 → 輔助"
           }
         }
       }
@@ -4540,22 +4540,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」"
-          }
-        }
-      }
-    },
-    "voice_check.summary.separator": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", "
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "、"
           }
         }
       }
@@ -4620,6 +4604,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "聆聽失敗：第 1 輪 %1$ld，第 2 輪 %2$ld"
+          }
+        }
+      }
+    },
+    "settings.voice_check_summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last check"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次檢查"
+          }
+        }
+      }
+    },
+    "settings.voice_check_misses": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round 2 misses, as heard"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 2 輪沒聽懂的說法"
           }
         }
       }

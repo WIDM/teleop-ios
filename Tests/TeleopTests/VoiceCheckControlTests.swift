@@ -797,11 +797,35 @@ final class VoiceCheckControlTests: XCTestCase {
         let summary = model.voiceCheck.check.summary
         XCTAssertTrue(summary.gatePassed)
         XCTAssertEqual(summary.ownWords.notUnderstood, 2)
-        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "Round 2 misses: “再半公分”, “合起來”")
+        XCTAssertEqual(
+            VoiceCheckWords.summary(summary).last, "Round 2 misses: 2, each in Settings → Aids",
+            "the card gives their number and where the list is")
+        XCTAssertEqual(summary.ownWordsMisses.map(VoiceCheckWords.quoted), ["“再半公分”", "“合起來”"])
+        XCTAssertEqual(VoiceCheckWords.counts(summary), Array(VoiceCheckWords.summary(summary).dropFirst().dropLast()))
         XCTAssertEqual(
             events.last { $0.0 == "summary" }?.1["own_missed_heard"] as? [String], ["再半公分", "合起來"])
         L10n.language = .zhHant
-        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：「再半公分」、「合起來」")
+        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：2 句，逐句列在設定 → 輔助")
+        XCTAssertEqual(VoiceCheckWords.quoted("再半公分"), "「再半公分」")
+    }
+
+    /// The last finished check's summary stays for the Aids page through leaving the operating screen and a restart,
+    /// for the run of the app only.
+    func testTheLastSummaryOutlivesLeavingTheScreenForThisRunOnly() {
+        let model = makeModel(on: true)
+        XCTAssertNil(model.voiceCheck.lastSummary)
+        while let prompt = model.voiceCheck.check.prompt {
+            let missed = prompt.round == .ownWords && prompt.index == 3
+            say(model, [], final: missed ? "合起來" : prompt.meant.canonicalPhrase)
+        }
+        let summary = model.voiceCheck.check.summary
+        XCTAssertEqual(model.voiceCheck.lastSummary, summary)
+        model.operatingScreenLeft()
+        model.voiceCheck.restart()
+        XCTAssertTrue(model.voiceCheck.check.tries.isEmpty, "restarted")
+        XCTAssertEqual(model.voiceCheck.lastSummary, summary, "kept")
+        XCTAssertEqual(model.voiceCheck.lastSummary?.ownWordsMisses, ["合起來"])
+        XCTAssertNil(makeModel(on: true).voiceCheck.lastSummary, "a new run of the app starts with none")
     }
 
     func testTheWholeCheckEndsWithItsSummaryAndTheMicStopsListening() {

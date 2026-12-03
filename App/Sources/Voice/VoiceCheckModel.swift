@@ -28,6 +28,9 @@ final class VoiceCheckModel {
     private(set) var listening = false
     /// The newest try, for the result line; nil before the first or after a redo or restart.
     private(set) var lastTry: VoiceCheck.Try?
+    /// The summary of the last check finished in this run of the app, for the Aids page. Kept through a restart and
+    /// leaving the operating screen; not stored.
+    private(set) var lastSummary: VoiceCheck.Summary?
     private(set) var notice: Notice?
 
     /// Whether listening may start or go on: input idle and no cue audio (set by the app model).
@@ -327,6 +330,7 @@ final class VoiceCheckModel {
                 heard: heard, latencyMs: heard == prompt.meant.canonicalPhrase ? 650 : nil,
                 failure: (prompt.round, prompt.index) == (.read, 2) ? AxisSpeechFailure.unavailable.rawValue : nil)
         }
+        lastSummary = check.summary
     }
 
     /// A try as the record and telemetry carry it.
@@ -362,6 +366,7 @@ final class VoiceCheckModel {
         record("try", details)
         if check.finished {
             let summary = check.summary
+            lastSummary = summary
             record(
                 "summary",
                 [

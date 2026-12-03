@@ -214,9 +214,10 @@ struct SettingsScreen: View {
     }
 
     /// The aids' page: their master switch, with what Off turns off under it, and, when the robot allows lock, lock's
-    /// choices under their own header, with where lock works under them; last, the voice check's test switch. Off makes the operating screen, its cues and
-    /// its guide those of version 1.0.1, so the choices are disabled while the switch is off; the page stays reachable
-    /// then, since the switch is turned on here again.
+    /// choices under their own header, with where lock works under them; last, the voice check's test switch and, once
+    /// a check has finished in this run of the app, its summary. Off makes the operating screen, its cues and its guide
+    /// those of version 1.0.1, so the choices are disabled while the switch is off; the page stays reachable then,
+    /// since the switch is turned on here again.
     private var aidsPage: some View {
         Form {
             Section {
@@ -240,6 +241,7 @@ struct SettingsScreen: View {
                 }
             }
             voiceCheck
+            if let summary = model.voiceCheck.lastSummary { voiceCheckSummary(summary) }
         }
     }
 
@@ -252,6 +254,31 @@ struct SettingsScreen: View {
         } footer: {
             Text(verbatim: VoiceCheckWords.status(on: model.voiceCheck.on, readiness: model.voiceCheck.readiness))
                 .accessibilityIdentifier("settings.voice_check_status")
+        }
+    }
+
+    /// The last finished check's summary under the switch, one line per row, then each of round 2's misses as heard on
+    /// a row of its own, however many; the page scrolls.
+    @ViewBuilder
+    private func voiceCheckSummary(_ summary: VoiceCheck.Summary) -> some View {
+        Section {
+            ForEach(Array(VoiceCheckWords.counts(summary).enumerated()), id: \.offset) { _, line in
+                Text(verbatim: line)
+                    .font(.footnote)
+                    .accessibilityIdentifier("settings.voice_check_summary")
+            }
+        } header: {
+            Text("settings.voice_check_summary")
+        }
+        if !summary.ownWordsMisses.isEmpty {
+            Section {
+                ForEach(Array(summary.ownWordsMisses.enumerated()), id: \.offset) { _, heard in
+                    Text(verbatim: VoiceCheckWords.quoted(heard))
+                        .accessibilityIdentifier("settings.voice_check_miss")
+                }
+            } header: {
+                Text("settings.voice_check_misses")
+            }
         }
     }
 
