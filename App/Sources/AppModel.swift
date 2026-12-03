@@ -770,11 +770,12 @@ final class AppModel {
     @ObservationIgnored var onVoiceCheckEvent: ((String, [String: Any]) -> Void)?
 
     /// The device's recogniser for the table's phrases, or under `-voiceCheckHears <text>` a stand-in that hears it.
-    private static func voiceCheckRecognizer() -> AxisSpeechRecognizing {
+    /// It prepares no audio: the launch set the category. `system`: tests stand in for the system's steps of a listen.
+    static func voiceCheckRecognizer(system: AxisSpeechSystem = .device) -> AxisSpeechRecognizing {
         if let text = UserDefaults.standard.string(forKey: "voiceCheckHears") {
             return ScriptedVoiceRecognizer(hears: text)
         }
-        return AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false)
+        return AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false, system: system)
     }
 
     /// The device's permissions, or under `-voiceCheckReadiness ready|refused|unsupported` a fixed answer.

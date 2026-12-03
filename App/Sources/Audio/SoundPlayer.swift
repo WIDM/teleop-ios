@@ -33,7 +33,8 @@ final class DeviceAudioSession: CueSessionSetting {
 enum CueAudioSession {
     private static var configured = false
     private static let queue = DispatchQueue(label: "CueAudioSession")
-    /// Set on the main queue, used on `queue`.
+    /// Set on the main queue, used on `queue`; every call of this type goes to it, `prepareRecording` and
+    /// `reactivate` included.
     private static var session: CueSessionSetting = DeviceAudioSession()
     /// Set at launch before the players are made, when the voice check's switch is stored on. Main queue only.
     private static var recordingAnswer: ((Bool) -> Void)?
@@ -83,8 +84,8 @@ enum CueAudioSession {
 
     static func prepareRecording(_ completion: @escaping (Bool) -> Void) {
         configured = true
+        let session = session
         queue.async {
-            let session = AVAudioSession.sharedInstance()
             let ready: Bool
             do {
                 try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])
@@ -99,7 +100,8 @@ enum CueAudioSession {
     /// the next sound.
     static func reactivate() {
         guard configured else { return }
-        queue.async { try? AVAudioSession.sharedInstance().setActive(true) }
+        let session = session
+        queue.async { try? session.setActive(true) }
     }
 }
 

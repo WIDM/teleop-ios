@@ -33,6 +33,31 @@ enum AxisSpeechEvent {
     case failed(AxisSpeechFailure)
 }
 
+/// What a listen asks of the system: the on-device recogniser, the two permissions, and taking and recognising the
+/// audio. The device's (`device`), or a test's stand-in.
+struct AxisSpeechSystem {
+    /// The recogniser for a language when it is available and runs on the device; nil otherwise.
+    var recognizer: (String) -> SFSpeechRecognizer?
+    /// Asks for speech recognition; true when authorised. Its answer may come on any queue.
+    var authorize: (@escaping (Bool) -> Void) -> Void
+    /// Asks for the microphone; true when allowed. Its answer may come on any queue.
+    var recordPermission: (@escaping (Bool) -> Void) -> Void
+    /// Tests: takes the audio in place of the device's microphone and recogniser, sending the listen's events on the
+    /// main queue (`listening`, then texts, then how it ended). Nil: the device's.
+    var takeAudio: ((_ send: @escaping (AxisSpeechEvent) -> Void) -> Void)?
+
+    static let device = AxisSpeechSystem(
+        recognizer: { language in
+            guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
+                recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
+            else { return nil }
+            return recognizer
+        },
+        authorize: { done in SFSpeechRecognizer.requestAuthorization { done($0 == .authorized) } },
+        recordPermission: { done in AVAudioSession.sharedInstance().requestRecordPermission(done) },
+        takeAudio: nil)
+}
+
 protocol AxisSpeechRecognizing: AnyObject {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)? { get set }
     func start(epoch: Int, language: String)
@@ -47,6 +72,7 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     /// Whether each listen sets the audio session to recording first (the hidden axis control); the voice check keeps
     /// the session in recording itself while its switch is on, so its listens change no category.
     private let preparesAudio: Bool
+    private let system: AxisSpeechSystem
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -59,9 +85,13 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     private var audioEndedBy: AxisSpeechEnd?
     private var interruption: NSObjectProtocol?
 
-    init(vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection, preparesAudio: Bool = true) {
+    init(
+        vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection, preparesAudio: Bool = true,
+        system: AxisSpeechSystem = .device
+    ) {
         self.vocabulary = vocabulary
         self.preparesAudio = preparesAudio
+        self.system = system
         interruption = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -85,28 +115,26 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     func start(epoch: Int, language: String) {
         stop()
         self.epoch = epoch
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
-            recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
-        else {
+        guard let recognizer = system.recognizer(language) else {
             finish(epoch, event: .failed(.unavailable))
             return
         }
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+        system.authorize { [weak self] authorized in
             DispatchQueue.main.async {
                 guard let self, self.epoch == epoch else { return }
-                guard status == .authorized else { self.finish(epoch, event: .failed(.permission)); return }
-                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] allowed in
+                guard authorized else { self.finish(epoch, event: .failed(.permission)); return }
+                self.system.recordPermission { [weak self] allowed in
                     DispatchQueue.main.async {
                         guard let self, self.epoch == epoch else { return }
                         guard allowed else { self.finish(epoch, event: .failed(.permission)); return }
                         guard self.preparesAudio else {
-                            self.capture(epoch: epoch, recognizer: recognizer)
+                            self.begin(epoch: epoch, recognizer: recognizer)
                             return
                         }
                         CueAudioSession.prepareRecording { [weak self] ready in
                             guard let self, self.epoch == epoch else { return }
                             guard ready else { self.finish(epoch, event: .failed(.audio)); return }
-                            self.capture(epoch: epoch, recognizer: recognizer)
+                            self.begin(epoch: epoch, recognizer: recognizer)
                         }
                     }
                 }
@@ -149,6 +177,19 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         guard vocabulary == .voiceCommands else { return .failed(.unavailable) }
         if cancelErrors.contains("\(error.domain)/\(error.code)") { return .ended(.cancelled) }
         return .failed(.unavailable)
+    }
+
+    /// Takes the audio: the device's microphone and recogniser, or the test's `takeAudio`, whose events of another
+    /// listen are dropped and whose end finishes this one as the device's would.
+    private func begin(epoch: Int, recognizer: SFSpeechRecognizer) {
+        guard let takeAudio = system.takeAudio else { return capture(epoch: epoch, recognizer: recognizer) }
+        takeAudio { [weak self] event in
+            guard let self, self.epoch == epoch else { return }
+            switch event {
+            case .ended, .failed: self.finish(epoch, event: event)
+            case .listening, .reachedLimit, .transcript: self.onEvent?(epoch, event)
+            }
+        }
     }
 
     private func capture(epoch: Int, recognizer: SFSpeechRecognizer) {
