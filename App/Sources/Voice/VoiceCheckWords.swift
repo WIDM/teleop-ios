@@ -35,14 +35,18 @@ enum VoiceCheckWords {
         }
     }
 
-    /// What a command means, for round 2's prompt and the result line: forward, 1 cm.
+    /// What a command means, for round 2's prompt and the result line: 往前，一點 / forward, a little. In Chinese each
+    /// meaning, said as it is written, is a wording the table accepts for that command, so round 2 never invites
+    /// words the table refuses as if they were the expected ones.
     static func meaning(_ command: VoiceCommand) -> String {
         switch command {
+        case .move(let to, .little):
+            return String(format: L10n.string("voice_check.meaning.little"), direction(to))
         case .move(let to, let amount):
             return String(
                 format: L10n.string("voice_check.meaning.move"), direction(to), number(centimetres(amount)))
         case .again:
-            return String(format: L10n.string("voice_check.meaning.again"), number(againCentimetres))
+            return L10n.string("voice_check.meaning.again")
         case .gripper(.close): return L10n.string("voice_check.meaning.close")
         case .gripper(.open): return L10n.string("voice_check.meaning.open")
         }
@@ -95,7 +99,7 @@ enum VoiceCheckWords {
         }
     }
 
-    /// Heard 「前進一點」 → forward, 1 cm · right · 420 ms
+    /// Heard 「前進一點」 → forward, a little · right · 420 ms
     /// Heard nothing → nothing heard, counted.
     static func result(_ one: VoiceCheck.Try) -> String {
         if one.outcome == .nothingHeard { return L10n.string("voice_check.result_nothing_heard") }

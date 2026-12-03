@@ -4005,13 +4005,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ cm more the same way"
+            "value": "a little more, the same way"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "同方向再 %@ 公分"
+            "value": "再一點"
           }
         }
       }
@@ -4027,7 +4027,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把夾爪合起來"
+            "value": "夾緊"
           }
         }
       }
@@ -4043,7 +4043,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把夾爪鬆開"
+            "value": "張開"
           }
         }
       }
@@ -4572,6 +4572,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "、"
+          }
+        }
+      }
+    },
+    "voice_check.meaning.little": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, a little"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，一點"
           }
         }
       }

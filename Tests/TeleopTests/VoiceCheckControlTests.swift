@@ -217,7 +217,25 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(
             VoiceCheckWords.prompt(
                 VoiceCheck.Prompt(round: .ownWords, index: 0, count: 21, meant: .move(.forward, .little))),
-            "用你自己的說法：往前，1 公分（1/21）")
+            "用你自己的說法：往前，一點（1/21）")
+    }
+
+    /// Each of round 2's 21 prompts, said as written, is a wording the table accepts for the command meant.
+    func testEveryRoundTwoMeaningIsAWordingTheTableAcceptsForIt() {
+        L10n.language = .zhHant
+        XCTAssertEqual(VoiceCheck.ownWordsOrder.count, 21)
+        for meant in VoiceCheck.ownWordsOrder {
+            let meaning = VoiceCheckWords.meaning(meant)
+            XCTAssertEqual(VoiceCommand.parse(meaning), meant, meaning)
+        }
+        XCTAssertEqual(VoiceCheckWords.meaning(.move(.forward, .little)), "往前，一點")
+        XCTAssertEqual(VoiceCheckWords.meaning(.move(.left, .centimetres(2))), "往左，2 公分")
+        XCTAssertEqual(VoiceCheckWords.meaning(.move(.up, .centimetres(1))), "往上，1 公分")
+        XCTAssertEqual(VoiceCheckWords.meaning(.again), "再一點")
+        XCTAssertEqual(VoiceCheckWords.meaning(.gripper(.close)), "夾緊")
+        L10n.language = .en
+        XCTAssertEqual(VoiceCheckWords.meaning(.move(.forward, .little)), "forward, a little")
+        XCTAssertEqual(VoiceCheckWords.meaning(.again), "a little more, the same way")
     }
 
     func testWrongCommandAndNotUnderstoodAreCountedApartAndOnlyAParsedTryIsSaidBack() {

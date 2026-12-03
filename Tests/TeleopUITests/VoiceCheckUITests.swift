@@ -88,7 +88,7 @@ final class VoiceCheckUITests: XCTestCase {
                 timeout: 5),
             .completed, app.element("voice_check.prompt").label)
         let line = app.element("voice_check.line").label
-        XCTAssertTrue(line.hasPrefix("Heard “前進一點” → forward, 1 cm · "), line)
+        XCTAssertTrue(line.hasPrefix("Heard “前進一點” → forward, a little · "), line)
         XCTAssertTrue(line.hasSuffix(" ms"), line)
         XCTAssertTrue(app.element("voice_check.redo").isEnabled)
         expectLabel(app.element("operating.state"), "Available")
