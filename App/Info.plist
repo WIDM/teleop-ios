@@ -32,9 +32,9 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The app connects to the teleop server on your network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>The microphone recognizes your chosen movement axis on this device. Audio is not saved.</string>
+	<string>The microphone hears spoken commands on this device: choosing an axis, and the voice fine-control test. Audio is not saved.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Speech recognition selects height, forward/back, or left/right. Movement still requires holding volume up.</string>
+	<string>Speech recognition turns spoken commands into text on this device, never over the network: choosing an axis, and the voice fine-control test, which moves nothing.</string>
 	<key>TeleopRobotProfile</key>
 	<string>so101-s4-sim</string>
 	<key>UILaunchScreen</key>
