@@ -1,6 +1,6 @@
 # Status
 
-What the app does at version 1.6.0 (39), what is known not to work, and what version 1 leaves out. How each part works
+What the app does at version 1.7.0 (40), what is known not to work, and what version 1 leaves out. How each part works
 is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 
 ## Works, and the default tests cover it
@@ -60,6 +60,20 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   slow link stops is shown on the screen only, and the operating screen in a phone mode says "Hands-free aids off:
   taps do nothing". The app's unit tests pass unedited in a test plan that turns it off. The Settings form itself has
   no row for the aids.
+- A voice check behind a test switch, "Voice fine control (test)", last on the aids' page and off by default; the
+  master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
+  recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this
+  iPhone cannot recognise Taiwan Mandarin on the device (it never falls back to the network). When ready, the
+  operating screen in the phone modes, practice included, shows a mic button with redo and restart beside Fine
+  controls and a card with the prompt above them. Each tap listens once, only while no input is held, nothing moves
+  and no cue plays, for one of 21 fixed phrases: round 1 reads them three times each (63 tries), round 2 asks each
+  meaning in the person's own words (21 tries). Each try is counted right, wrong command or not understood, with the
+  time from the last change of the partial text to the final result; the sentence the later feature will say back
+  ("前進 1 公分。") is spoken; the audio session goes back to playback after every listen. Each try is written to
+  `session.log` and sent as telemetry kind `voice_check_try`. The summary at the end names the gate: wrong command 0,
+  not understood at most a tenth. The tests feed the recogniser text; the microphone, the on-device recogniser, the
+  latency and the volume keys after a listen need a phone. The control is a test and will change in the next
+  version, so it has no Figma frame.
   - Lock, chosen on the same page, in the two phone modes: a press of vol+, or a thumb slid up the glass while vol+ is
     held, keeps the arm following the phone with no key held, until any key or touch, STOP, the robot profile's time
     limit, lost tracking or a phone no longer held upright stops it.
@@ -199,8 +213,9 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
 
 - A screen to choose or import a robot profile, and a server that sends its own: one build drives one arm, chosen when
   the build is made.
-- Voice commands. Choosing the movement axis by voice is an unfinished experiment, shown only when the app is
-  launched with `-voiceEntry YES`.
+- Voice commands that move the arm. Choosing the movement axis by voice is an unfinished experiment, shown only when
+  the app is launched with `-voiceEntry YES` (the voice check's mic is not shown then); the voice check above listens
+  only.
 - Wrist buttons in buttons mode. They exist only on the Wrist page of Fine controls in the phone modes.
 - Distribution through TestFlight is handled in App Store Connect, outside the repository. The repository has what an
   upload needs (the privacy manifest `App/PrivacyInfo.xcprivacy`, which declares the install code as a device

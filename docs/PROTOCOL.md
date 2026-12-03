@@ -661,7 +661,7 @@ changes what the operator feels or hears.
   and the `source_state_id` and `trial_id` when the event is about a state: among them each state
   received (with bounds on its age), each cue decision, each stage of a spoken phrase (submitted, started, ended,
   cancelled), volume-key edges, the app being suspended, a bound on the clock offset (`clock_bound`) or a rejected clock
-  probe, the committing of a state to the app's model, the voice events of the unfinished voice experiment (`voice.*`),
+  probe, the committing of a state to the app's model, the voice events of the unfinished voice experiment (`voice.*`), each try of the voice check (`voice_check_try`: round, index, the command meant, the text heard, the command parsed or `none`, the outcome, `latency_ms` from the last change of the partial text to the final result or null, and `on_device`),
   the measurements the app cannot make (`measurement_capabilities`) and the report of events dropped
   (`telemetry_gap`, below).
 - When `welcome` also says `telemetry_acknowledgements: true`, an event stays pending until a `telemetry_ack` with

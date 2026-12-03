@@ -100,7 +100,7 @@ where a press the session accepts goes live at once and no message is sent.
 | `Input/` | `TouchSurfaceView`, a UIKit view that reports every raw touch with its radius and time. |
 | `Pose/` | `PoseTracker`: the phone's position and attitude from ARKit world tracking. |
 | `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
-| `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition for choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`. |
+| `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). |
 | `Haptics/`, `Audio/` | `CuePlayer`, and the players it drives: Core Haptics patterns, three synthesised sounds, and speech. The players play what they are told and decide nothing. |
 | `Localization/`, `Permissions/`, `Theme/` | The in-app language choice, the camera permission request, colours and sizes. |
 | `App/Resources/` | The string catalogs (`Localizable`, `Speech`, `Buttons`, `InfoPlist`), each in English and Traditional Chinese. |
@@ -476,7 +476,35 @@ the same header and above the same STOP band; the way back is in the title's pla
 either. The page holds the master switch, with what Off turns off under it, and, when the robot allows lock, a
 section headed Lock with one row per choice, disabled while the switch is off, with where lock works under it. The
 Settings form itself has nothing of the aids, and a later aid's settings go on the
-page too. Settings opens on its form every time, also after STOP was pressed on the aids' page.
+page too. Settings opens on its form every time, also after STOP was pressed on the aids' page. Last on the page, outside
+the master switch, is the voice check's test switch (next section).
+
+### The voice check (a test that listens only)
+
+Settings → Aids → "Voice fine control (test)" (`AppModel.voiceCheckOn`, kept as `voiceCheck`, off by default) turns on
+a check of on-device recognition of Taiwan Mandarin. It moves nothing. On, `VoiceCheckModel` asks
+`VoiceCheckAccessing` for the microphone and speech permissions not yet answered and for whether the phone recognises
+`zh-TW` on the device; the row under the switch says ready, refused (and where to allow it) or unsupported, and only
+ready shows the mic. There is no network fallback: the request requires on-device recognition.
+
+On the operating screen, in the phone modes on the bottom row where the hidden axis control would be (not when
+`-voiceEntry YES` shows that control), `VoiceCheckControls` draws the mic, redo and restart beside Fine controls, and
+above them a card with the prompt and the last result; only the three buttons take touches. A tap starts one listen
+with an `AxisSpeechRecognizer(vocabulary: .voiceCommands)`, only when `AppModel.voiceCheckMayListen` holds: the app in
+front, an operating route, no cue audio, and input idle as the hidden control needs it (no hold, no pad button, the
+panel closed, nothing moving). A volume key, any input that is not idle, a cue, leaving the screen or the app, or a
+second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (0.5 s after a partial that is one,
+`VoiceAxisEndpoint`), at the recogniser's final result, or after 6 s.
+
+The script is `VoiceCheck` in the core: round 1 asks the 21 canonical phrases of `VoiceCommand` three times each in a
+fixed shuffled order, round 2 asks each meaning once in the person's own words. A try is the final text (or the last
+partial when no final came) parsed by `VoiceCommand.parse`: right, wrong command or not understood, with the time from
+the last change of the partial text to the final result. A listen that heard nothing is not a try. After each try the
+audio session goes back to `.playback` (`CueAudioSession.endRecording`), then `CuePlayer.sayVoiceCheck` says the
+repeat-back sentence (`VoiceCheckWords.repeatBack`, the distances of "a little" and "again" shown as 1 and 0.5 cm
+until the profile holds them). Each event is written to `session.log` as `voice_check <event> ...`; each try is also
+telemetry kind `voice_check_try`. The summary at the end gives the counts per round, the median and worst latency and
+the gate: wrong command 0, not understood at most a tenth of all tries.
 
 ### One configuration, and off means no aid
 
