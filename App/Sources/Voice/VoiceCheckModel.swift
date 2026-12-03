@@ -75,8 +75,25 @@ final class VoiceCheckModel {
 
     deinit { recognizer.stop() }
 
-    /// The mic button shows only while the switch is on and the phone is ready.
-    var showsMic: Bool { on && readiness == .ready }
+    /// Why the check waits for the app to be opened again, while the switch is on.
+    enum Reopen: Equatable {
+        /// The switch was off when the app was opened, so the launch set playback.
+        case turnedOnAfterOpening
+        /// The launch could not set the recording category (the microphone was busy, as during a call).
+        case microphoneUnavailable
+    }
+
+    /// Nil while the switch is off, or when the launch set the recording category with it on.
+    var reopen: Reopen? {
+        guard on else { return nil }
+        if !openedOn { return .turnedOnAfterOpening }
+        return recordingAtLaunch == false ? .microphoneUnavailable : nil
+    }
+
+    /// The mic button shows, and a listen can start, only while all four hold: the switch is on now, it was on when
+    /// the app was opened, the launch set the recording category, and the phone is ready. Turning the switch off hides
+    /// it at once.
+    var showsMic: Bool { on && openedOn && recordingAtLaunch == true && readiness == .ready }
 
     /// Turns the switch; on asks for the permissions not yet answered. `save` false only for tests.
     func setOn(_ value: Bool, save: Bool = true) {

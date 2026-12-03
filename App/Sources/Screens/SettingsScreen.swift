@@ -252,8 +252,11 @@ struct SettingsScreen: View {
             Toggle(isOn: $model.voiceCheckOn) { Text("settings.voice_check") }
                 .accessibilityIdentifier("settings.voice_check")
         } footer: {
-            Text(verbatim: VoiceCheckWords.status(on: model.voiceCheck.on, readiness: model.voiceCheck.readiness))
-                .accessibilityIdentifier("settings.voice_check_status")
+            Text(
+                verbatim: VoiceCheckWords.status(
+                    on: model.voiceCheck.on, readiness: model.voiceCheck.readiness, reopen: model.voiceCheck.reopen)
+            )
+            .accessibilityIdentifier("settings.voice_check_status")
         }
     }
 

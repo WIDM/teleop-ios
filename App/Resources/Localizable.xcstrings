@@ -3760,6 +3760,38 @@
         }
       }
     },
+    "voice_check.status.reopen_turned_on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned on after the app was opened: close the app (swipe it up in the app switcher, not just Home) and open it again to start."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開關是在 App 開啟後才打開的：請關閉 App（在 App 切換器把它往上滑掉，不是只回主畫面），再打開才能開始。"
+          }
+        }
+      }
+    },
+    "voice_check.status.reopen_microphone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone was not available when the app opened, for example during a call: close the app (swipe it up in the app switcher) and open it again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 開啟時麥克風無法使用（例如正在通話）：請關閉 App（在 App 切換器把它往上滑掉），再重新打開。"
+          }
+        }
+      }
+    },
     "voice_check.status.unsupported": {
       "localizations": {
         "en": {

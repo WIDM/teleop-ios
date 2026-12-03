@@ -263,12 +263,13 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertFalse(model.voiceCheck.showsMic)
     }
 
-    func testTurningOnAsksForUndecidedPermissionsAndShowsTheMicWhenReady() {
-        let model = makeModel(on: false, readiness: nil, answer: .ready)
-        model.voiceCheck.setOn(true, save: false)
+    /// Stored on at launch and undecided: the permissions are asked for, and the mic shows once they are allowed.
+    func testOnAtLaunchAsksForUndecidedPermissionsAndShowsTheMicWhenReady() {
+        let model = makeModel(on: true, readiness: nil, answer: .ready)
         XCTAssertEqual(gate.asked, 1)
         XCTAssertEqual(model.voiceCheck.readiness, .ready)
         XCTAssertTrue(model.voiceCheck.showsMic)
+        XCTAssertNil(model.voiceCheck.reopen)
         XCTAssertEqual(VoiceCheckWords.status(on: true, readiness: .ready), L10n.string("voice_check.status.ready"))
         model.voiceCheck.setOn(false, save: false)
         XCTAssertFalse(model.voiceCheck.showsMic)

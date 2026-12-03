@@ -177,14 +177,21 @@ enum VoiceCheckWords {
         }
     }
 
-    /// The Settings row's line under the switch.
-    static func status(on: Bool, readiness: VoiceCheckReadiness?) -> String {
+    /// The Settings row's line under the switch; while the check waits for the app to be opened again, that line in
+    /// place of the ready text, or under the readiness line.
+    static func status(on: Bool, readiness: VoiceCheckReadiness?, reopen: VoiceCheckModel.Reopen? = nil) -> String {
         guard on else { return L10n.string("voice_check.status.off") }
+        let line: String
         switch readiness {
-        case nil: return L10n.string("voice_check.status.asking")
-        case .ready: return L10n.string("voice_check.status.ready")
-        case .refused: return L10n.string("voice_check.status.refused")
-        case .unsupported: return L10n.string("voice_check.status.unsupported")
+        case nil: line = L10n.string("voice_check.status.asking")
+        case .ready: line = L10n.string("voice_check.status.ready")
+        case .refused: line = L10n.string("voice_check.status.refused")
+        case .unsupported: line = L10n.string("voice_check.status.unsupported")
         }
+        guard let reopen else { return line }
+        let again = L10n.string(
+            reopen == .turnedOnAfterOpening
+                ? "voice_check.status.reopen_turned_on" : "voice_check.status.reopen_microphone")
+        return readiness == .ready ? again : line + "\n" + again
     }
 }
