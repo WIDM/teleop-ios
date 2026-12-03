@@ -1024,6 +1024,132 @@ final class VoiceCheckControlTests: XCTestCase {
         }
     }
 
+    /// A finger held on the control surface engages the controller (`isEngaged`) with the Fine controls panel closed:
+    /// that alone keeps a tap from listening and ends a listen in progress, uncounted. A plain volume key hold does the
+    /// same, with the panel closed, and so does a finger on the top band, which engages only the reset countdown.
+    func testAFingerOrAKeyHeldWithThePanelClosedBlocksAListenAndEndsOne() {
+        let savedMode = UserDefaults.standard.object(forKey: AppModel.controlModeKey)
+        defer { UserDefaults.standard.set(savedMode, forKey: AppModel.controlModeKey) }
+        let holds: [(String, (AppModel) -> Void, (AppModel) -> Void)] = [
+            (
+                "a finger on the control surface",
+                { model in
+                    let surface = model.operating.layout!.controlSurface
+                    model.touch(
+                        TouchSample(
+                            id: 1, phase: .began, x: surface.x + surface.width / 2, y: surface.y + surface.height / 2,
+                            majorRadius: 8), at: Double(self.linkClock) / 1000)
+                    model.inputsChanged()
+                },
+                { model in
+                    let surface = model.operating.layout!.controlSurface
+                    model.touch(
+                        TouchSample(
+                            id: 1, phase: .ended, x: surface.x + surface.width / 2, y: surface.y + surface.height / 2,
+                            majorRadius: 8), at: Double(self.linkClock) / 1000)
+                }
+            ),
+            ("a volume key", { $0.keyEvent(.upper, down: true) }, { $0.keyEvent(.upper, down: false) }),
+            (
+                "a finger on the top band (reset countdown)",
+                { model in
+                    let top = model.operating.layout!.topBand.maxY - 20
+                    model.touch(
+                        TouchSample(id: 2, phase: .began, x: 200, y: top, majorRadius: 8),
+                        at: Double(self.linkClock) / 1000)
+                    for _ in 0..<20 {
+                        self.linkClock += 33
+                        model.controller.tick()
+                    }
+                    model.inputsChanged()
+                    XCTAssertTrue(model.controller.isEngaged, "engaged by the countdown")
+                    XCTAssertFalse(model.controller.arbiter.isHoldingAnInput, "and by nothing else")
+                },
+                { model in
+                    let top = model.operating.layout!.topBand.maxY - 20
+                    model.touch(
+                        TouchSample(id: 2, phase: .ended, x: 200, y: top, majorRadius: 8),
+                        at: Double(self.linkClock) / 1000)
+                }
+            ),
+        ]
+        for (what, hold, release) in holds {
+            let blocked = makeModel(on: true, wire: VoiceCheckWire())
+            blocked.controlMode = .screenTurns
+            hold(blocked)
+            XCTAssertFalse(blocked.operating.precisionPanelOpen, "\(what): the panel is closed")
+            XCTAssertTrue(
+                blocked.controller.isEngaged || blocked.controller.arbiter.isHoldingAnInput,
+                "\(what): the controller holds an input")
+            blocked.voiceCheck.tap()
+            XCTAssertTrue(ears.starts.isEmpty, "\(what): no listen starts")
+            XCTAssertEqual(blocked.voiceCheck.notice, .notNow, what)
+            release(blocked)
+
+            let ended = makeModel(on: true, wire: VoiceCheckWire())
+            ended.controlMode = .screenTurns
+            ended.voiceCheck.tap()
+            XCTAssertTrue(ended.voiceCheck.listening, what)
+            hold(ended)
+            XCTAssertFalse(ended.voiceCheck.listening, "\(what): the listen ends")
+            XCTAssertTrue(ended.voiceCheck.check.tries.isEmpty, "\(what): uncounted")
+            XCTAssertEqual(ended.voiceCheck.notice, .stopped, what)
+            release(ended)
+        }
+    }
+
+    /// Item 1's rule in both orders. Cue audio first: a change the switch asks for waits until the cue is over. A change
+    /// first: cue audio that wants to start waits until it answers, at most 0.5 s, and the wait is recorded.
+    func testACategoryChangeWaitsForCueAudioAndCueAudioWaitsForAChange() {
+        // Cue audio first.
+        let first = makeModel(on: false, holdCategory: true)
+        speech.holds = true
+        first.send(.stop)
+        XCTAssertFalse(speech.speaking.isEmpty, "the stop's sentence is being said")
+        cuePlaying = true
+        first.voiceCheck.setOn(true, save: false)
+        XCTAssertTrue(category.asked.isEmpty, "no change while cue audio plays")
+        runLater()
+        XCTAssertTrue(category.asked.isEmpty, "still playing")
+        cuePlaying = false
+        runLater()
+        XCTAssertEqual(category.asked, [true], "asked once the cue is over")
+        category.answer()
+        XCTAssertTrue(first.voiceCheck.audioReady)
+
+        // A change first, answered in time.
+        let second = makeModel(on: false, holdCategory: true)
+        second.voiceCheck.setOn(true, save: false)
+        XCTAssertEqual(category.asked, [true])
+        let spokenBefore = speech.spoken.count
+        second.send(.stop)
+        XCTAssertEqual(speech.spoken.count, spokenBefore, "the stop's sentence waits for the change")
+        clock += 0.12
+        category.answer()
+        XCTAssertEqual(speech.spoken.count, spokenBefore + 1, "and is said once the change answers")
+        let waited = events.last { $0.0 == "cue_waited" }?.1
+        XCTAssertEqual(waited?["wait_ms"] as? Int, 120)
+        XCTAssertEqual(waited?["timed_out"] as? Bool, false)
+        runLater()
+        XCTAssertEqual(speech.spoken.count, spokenBefore + 1, "said once, the time limit finds nothing to play")
+
+        // A change first, answered late: the cue plays at 0.5 s anyway.
+        let third = makeModel(on: false, holdCategory: true)
+        third.voiceCheck.setOn(true, save: false)
+        let before = speech.spoken.count
+        third.send(.stop)
+        XCTAssertEqual(speech.spoken.count, before)
+        clock += 0.5
+        runLater()
+        XCTAssertEqual(speech.spoken.count, before + 1, "played anyway at the limit")
+        let late = events.last { $0.0 == "cue_waited" }?.1
+        XCTAssertEqual(late?["wait_ms"] as? Int, 500)
+        XCTAssertEqual(late?["timed_out"] as? Bool, true)
+        category.answer()
+        XCTAssertEqual(speech.spoken.count, before + 1, "not played twice")
+        XCTAssertEqual(third.voiceCheck.recordingCategory, true)
+    }
+
     /// Over a whole check on a live link, the app sends the server nothing that moves anything: every message that
     /// goes out is telemetry.
     func testTheLinkCarriesNoMotionCommandDuringAWholeCheck() {
