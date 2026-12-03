@@ -1092,6 +1092,60 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(summary["gate_passed"] as? Bool, true)
     }
 
+    /// The telemetry envelopes that reach the link carry each try, each redo with the try it took back, each restart
+    /// with what it dropped, and the summary with every count, the gate, the end wait and the redone wrong commands.
+    func testRedoRestartAndTheSummaryReachTheLinkAsTelemetry() {
+        let wire = VoiceCheckWire()
+        let model = makeModel(on: true, wire: wire)
+        let before = wire.sent.count
+        say(model, [], final: "聽不懂")
+        say(model, [], final: "還是聽不懂")
+        model.voiceCheck.restart()
+        let first = model.voiceCheck.check.prompt!.meant
+        say(model, [], final: VoiceCommand.canonical.first { $0 != first }!.canonicalPhrase)
+        model.voiceCheck.redoLast()
+        while let prompt = model.voiceCheck.check.prompt {
+            if prompt.round == .ownWords, prompt.index == 0 {
+                say(model, [], final: "合起來")
+            } else if prompt.round == .read, prompt.index == 5 {
+                model.voiceCheck.tap()
+                ears.send(.ended(.noSpeech))
+            } else {
+                say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase, latency: 0.3)
+            }
+        }
+        let envelopes = wire.sent.dropFirst(before).filter { $0["type"] as? String == "telemetry" }
+            .compactMap { $0["payload"] as? [String: Any] }
+        func details(_ kind: String) -> [[String: Any]] {
+            envelopes.filter { $0["kind"] as? String == kind }.compactMap { $0["details"] as? [String: Any] }
+        }
+        XCTAssertEqual(details("voice_check_try").count, 2 + 1 + 84, "every try, those before the restart too")
+        let restart = details("voice_check_restart")
+        XCTAssertEqual(restart.count, 1)
+        XCTAssertEqual(restart.first?["tries_dropped"] as? Int, 2)
+        XCTAssertEqual(restart.first?["redone_dropped"] as? Int, 0)
+        XCTAssertEqual(restart.first?["index"] as? Int, 3, "where the check was")
+        let redo = details("voice_check_redo")
+        XCTAssertEqual(redo.count, 1)
+        XCTAssertEqual(redo.first?["redone"] as? Bool, true)
+        XCTAssertEqual(redo.first?["outcome"] as? String, "wrong_command")
+        XCTAssertEqual(redo.first?["meant"] as? String, first.code)
+        let summaries = details("voice_check_summary")
+        XCTAssertEqual(summaries.count, 1)
+        let summary = summaries.first ?? [:]
+        let numbers: [String: Int] = [
+            "read_right": 62, "read_wrong_command": 0, "read_not_understood": 0, "read_nothing_heard": 1,
+            "read_listening_failed": 0, "own_right": 20, "own_wrong_command": 0, "own_not_understood": 1,
+            "own_nothing_heard": 0, "own_listening_failed": 0, "median_latency_ms": 300, "worst_latency_ms": 300,
+            "reached_limit": 0, "end_wait_ms": 500, "redone_wrong_command": 1,
+        ]
+        for (key, value) in numbers { XCTAssertEqual(summary[key] as? Int, value, key) }
+        XCTAssertEqual(summary["own_missed_heard"] as? [String], ["合起來"])
+        XCTAssertEqual(summary["gate_passed"] as? Bool, true)
+        let kinds = Set(envelopes.compactMap { $0["kind"] as? String }.filter { $0.hasPrefix("voice_check") })
+        XCTAssertEqual(kinds, ["voice_check_try", "voice_check_redo", "voice_check_restart", "voice_check_summary"])
+    }
+
     func testTheStoredSwitchSurvivesARelaunch() {
         let key = VoiceCheckModel.key
         let saved = UserDefaults.standard.object(forKey: key)

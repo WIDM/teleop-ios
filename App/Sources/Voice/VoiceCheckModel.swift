@@ -268,11 +268,16 @@ final class VoiceCheckModel {
 
     func restart() {
         guard !listening else { return }
+        // What the restart drops, so a reader of the record or telemetry can tell it from a redo.
+        let dropped: [String: Any] = [
+            "tries_dropped": check.tries.count, "redone_dropped": check.redone.count,
+            "round": check.prompt?.round.rawValue ?? NSNull(), "index": check.prompt.map { $0.index + 1 } ?? NSNull(),
+        ]
         check.restart()
         stopRepeatBack("restart")
         lastTry = nil
         notice = nil
-        record("restart", [:])
+        record("restart", dropped)
     }
 
     private func recognition(epoch: Int, event: AxisSpeechEvent) {
