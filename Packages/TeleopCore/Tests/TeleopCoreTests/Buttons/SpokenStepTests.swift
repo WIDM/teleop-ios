@@ -135,13 +135,17 @@ final class SpokenStepTests: XCTestCase {
         XCTAssertEqual(move.readings, 1)
     }
 
-    /// A reading that counted and then grew old no longer says the arm has arrived.
+    /// A reading first seen when it is already older than fresh is not counted, even if it shows the full travel: it
+    /// does not end the move, and a fresh one afterwards still does.
     func testAnOldReadingDoesNotArrive() {
         var move = step(metres: 0.02)
         move.started(atMs: 0, origin: origin, coordinatedHeight: false)
-        XCTAssertNil(move.judge(atMs: 300, newest: reading(at: 300, 0.005, from: origin)))
-        XCTAssertEqual(move.measuredM ?? -1, 0.005, accuracy: 1e-12)
-        XCTAssertNil(move.judge(atMs: 900, newest: reading(at: 300, 0.005, from: origin)))
+        XCTAssertNil(move.judge(atMs: 900, newest: reading(at: 300, 0.02, from: origin)), "600 ms old, full travel")
+        XCTAssertEqual(move.readings, 0)
+        XCTAssertNil(move.measuredM)
+        XCTAssertNil(move.lastReadingAtMs)
+        XCTAssertEqual(move.judge(atMs: 1_000, newest: reading(at: 1_000, 0.02, from: origin)), .arrived)
+        XCTAssertEqual(move.readings, 1)
     }
 
     func testOneStateOnManyTicksIsOneReading() {
@@ -237,7 +241,8 @@ final class SpokenStepTests: XCTestCase {
         move.started(atMs: 0, origin: origin, coordinatedHeight: false)
         var verdict: SpokenStep.Verdict?
         var ms = 0
-        while verdict == nil {
+        // Bounded well past the 3 s limit, so a move that never ends fails here instead of hanging.
+        while verdict == nil, ms < 10_000 {
             ms += 33
             verdict = move.judge(atMs: ms, newest: reading(at: ms / 200 * 200, 0.004, from: origin))
         }
