@@ -63,6 +63,14 @@ final class LiveLinkController {
     private var wristFromPad = false
     /// The simulator's level changed, from the first to the second, as `SimStallDetector` decides.
     var onSimulatorLevel: ((SimStallDetector.Level, SimStallDetector.Level) -> Void)?
+    /// A translation hold's first start has just gone on the wire (not a resync's restart): when, on this link's
+    /// clock, where the point the hold steers stood in the newest state then (`steeredPoint`; nil when that state did
+    /// not report it), and whether the hold is on the coordinated-height path. The same with the aids on or off.
+    var onTranslationStartSent: ((_ atMs: Int, _ steered: SIMD3<Double>?, _ coordinatedHeight: Bool) -> Void)?
+    /// The feedback monitor's events for a state, as it gave them: before a clamp the work-area rule foresaw is turned
+    /// into `commandOutside` and before a clamp whose side was told, or whose face is not watched, is dropped. A spoken
+    /// move ends on the measured arm held at an edge or no longer following, which the cues alone no longer show.
+    var onMonitorEvents: (([FeedbackEvent]) -> Void)?
 
     /// How the control connection names itself in the server's log; the listening one adds " observer".
     let clientName: String
@@ -141,8 +149,8 @@ final class LiveLinkController {
     /// The work-area rule has spoken in the operator's current hold: the server's own clamp END for it would tell the
     /// same crossing twice.
     private var workAreaToldThisHold = false
-    /// The running translation hold is one nobody holds, such as a follow the input rules latched. Set by AppModel;
-    /// cleared when the hold ends here and when the link closes. While it is set, the endings this link causes are told
+    /// The running translation hold is one nobody holds, such as a follow the input rules latched or a spoken move, or
+    /// the running jaw hold is a spoken one. Set by AppModel; cleared when the hold ends here and when the link closes. While it is set, the endings this link causes are told
     /// as the move's own endings, which are queued and never dropped.
     var holdIsLoose = false
     /// The running translation hold is a move to a point the operator tapped, which he does not steer. Set by AppModel
@@ -374,6 +382,33 @@ final class LiveLinkController {
     /// answer never leaves taps waiting; and when the link closes. Before that wait a state from the listening
     /// connection never counts: it may have been measured before the stop and still arrive after the answer.
     var armHeardAfterLastStop: Bool { stopUnanswered == nil }
+    /// The server has given its final answer to the last control this phone stopped.
+    var lastStopAnswered: Bool { link?.unfinishedStop == nil }
+    /// This connection has reported an arm position since it opened.
+    var positionsReported: Bool { newestArmState != nil }
+
+    /// The point the running translation hold steers, in `state`: the tool point on the tool-point path, the gripper
+    /// link otherwise. Nil when the state does not report it.
+    func steeredPoint(in state: ServerState?) -> SIMD3<Double>? {
+        holdParams.toolCalibrationID != nil ? state?.toolPoint : state?.endEffector
+    }
+
+    /// The newest arm state's steered point with when that state arrived, for a spoken move; nil before the first.
+    var steeredReading: (arrivedAtMs: Int, point: SIMD3<Double>?)? {
+        newestArmAtMs.map { ($0, steeredPoint(in: newestArmState)) }
+    }
+
+    /// The newest jaw reading, in `robot.gripper.unit`, with when its state arrived; nil before one.
+    var newestJawReading: (arrivedAtMs: Int, value: Double)? {
+        guard let at = newestStateAtMs, let value = newestState?.gripperDeg else { return nil }
+        return (at, value)
+    }
+
+    /// The newest arm state and when it arrived, on this link's clock; nil before the first.
+    var newestArm: (state: ServerState, arrivedAtMs: Int)? {
+        guard let state = newestArmState, let at = newestArmAtMs else { return nil }
+        return (state, at)
+    }
 
     /// The guide's aids this link runs; nil is version 1.0.1. `gripperBox`: the work box in gripper-link space, robot
     /// base frame, which the server keeps the gripper link inside. `sides`: the faces of that box the work-area rule
@@ -792,6 +827,8 @@ final class LiveLinkController {
         link?.gripperJogStop()
         noteStopSent()
         monitor.released(.gripper(.open))
+        // A spoken jaw hold is one nobody holds too; its mark goes with it.
+        if !translating { holdIsLoose = false }
     }
 
     /// A wrist hold whose angle comes from `setWristTarget`. False when the move could not start.
@@ -1261,6 +1298,7 @@ final class LiveLinkController {
             if !toolResync { armHeard(onControl: onControl) }
         }
         var events = monitor.observe(state, at: nowMs())
+        if !events.isEmpty { onMonitorEvents?(events) }
         objectHold.stateArrived(state)
         jawsReminder.stateArrived(state)
         if events.contains(.contact) { objectHold.apply(.contactReported) }
@@ -1348,6 +1386,10 @@ final class LiveLinkController {
                 : measuredControlPoint
         }
         let operatorStart = !restarting
+        if start.kind == .pose, operatorStart {
+            onTranslationStartSent?(
+                start.atMs, steeredPoint(in: newestArmState), holdParams.toolMotion == .coordinatedHeight)
+        }
         feedbackStartSent(start.kind, restart: restarting, at: start.atMs)
         restarting = false
         noteGripping()
