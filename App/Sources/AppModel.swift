@@ -1467,6 +1467,10 @@ final class AppModel {
         raise(.grasp(hint))
     }
 
+    /// Tests: each call of the grasp hints' two hooks, `press` (a gripper start went on the wire) and `release` (a
+    /// close was let go of).
+    @ObservationIgnored var onGraspHook: ((String) -> Void)?
+
     /// The attempt is over for every grasp hint: a reset, a new connection, new rules, or the hints out of reach.
     private func forgetGraspAttempt() {
         graspHints?.reset()
@@ -1486,6 +1490,7 @@ final class AppModel {
 
     /// A gripper press went on the wire (`target`), or the close key was let go (nil after a close).
     private func graspPressed(_ target: GripperState) {
+        onGraspHook?("press")
         guard session.state.liveLink else { return }
         if target == .open {
             graspHints?.openPressed()
@@ -1512,6 +1517,7 @@ final class AppModel {
     }
 
     private func graspCloseReleased() {
+        onGraspHook?("release")
         guard session.state.liveLink else { return }
         // A close that waited and went out since, with no state in between to count it: it counts now.
         if let waiting = graspCloseWaiting, !link.startWaiting, !graspStopped { closeWentOut(waiting) }

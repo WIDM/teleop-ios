@@ -61,7 +61,8 @@ final class SpokenMoveTests: XCTestCase {
     private func bringUp(
         _ mode: ControlMode = .screenTurns, aids: Bool = false, tool calibrated: Bool = false,
         coordinated: Bool = false, profile: RobotProfile = TestProfiles.so101, live: Bool = true,
-        listening: Bool = true, positions: Bool = true, lock: LockChoice = .off
+        listening: Bool = true, positions: Bool = true, lock: LockChoice = .off,
+        record: SessionRecord = .shared, telemetry: Bool = false
     ) {
         clock = 10_000
         events = []
@@ -85,7 +86,7 @@ final class SpokenMoveTests: XCTestCase {
                 return made
             },
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
-            profile: profile, assistOn: aids, lockChoice: lock)
+            profile: profile, assistOn: aids, lockChoice: lock, sessionRecord: record)
         model.onSpokenEvent = { [unowned self] in events.append(($0, $1)) }
         model.controlMode = mode
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
@@ -102,6 +103,11 @@ final class SpokenMoveTests: XCTestCase {
             welcome["tool_calibration_id"] = "test-tool"
         }
         if coordinated { welcome["tool_motion_modes"] = ["coordinated_height"] }
+        if telemetry {
+            welcome["telemetry_version"] = 1
+            welcome["server_clock_id"] = "s"
+            welcome["connection_id"] = "c"
+        }
         wire.server("welcome", welcome)
         wire.server("state", positions ? statePayload() : ["estop": false, "ik": "ok", "gripper": "open"])
         if listening {
@@ -1638,6 +1644,203 @@ final class SpokenMoveTests: XCTestCase {
             XCTAssertEqual(limits, [aids ? .limit(.lowest) : .limit(.blocked)], "aids \(aids)")
             XCTAssertEqual(wire.count("pose_stop"), 1, "aids \(aids)")
         }
+    }
+
+    // MARK: Fix round 1: the next press, the record, the hooks
+
+    /// Each kind of input that ends a spoken move, once lifted and the stop answered, works again the next time that
+    /// same control is pressed: the upper key starts a hold, a control-surface touch reaches the input rules, the
+    /// gear's tap opens Settings, the top band starts the countdown, the panel's button opens the panel.
+    func testAfterEachInputEndedAMoveThatSameControlWorksAgain() {
+        let layout = { (test: SpokenMoveTests) in test.model.operating.layout! }
+        let cases: [(String, (SpokenMoveTests) -> Void, (SpokenMoveTests) -> Void, (SpokenMoveTests) -> Bool)] = [
+            (
+                "upper key", { $0.model.keyEvent(.upper, down: true) }, { $0.model.keyEvent(.upper, down: false) },
+                { $0.model.session.state.armMoving }
+            ),
+            (
+                "control surface", { $0.touch(1, .began, at: $0.centre(layout($0).controlSurface)) },
+                { $0.touch(1, .ended, at: $0.centre(layout($0).controlSurface)) },
+                { $0.model.controller.arbiter.isHoldingAnInput }
+            ),
+            (
+                "gear", { $0.touch(2, .began, at: $0.centre(layout($0).gear)) },
+                { $0.touch(2, .ended, at: $0.centre(layout($0).gear)) },
+                { $0.model.session.route == .s6 }
+            ),
+            (
+                "top band", { $0.touch(3, .began, at: $0.centre(layout($0).topBand)) },
+                { $0.touch(3, .ended, at: $0.centre(layout($0).topBand)) },
+                { test in
+                    for _ in 0..<10 { test.tick() }
+                    return test.model.controller.resetCountdown != nil
+                }
+            ),
+            (
+                "panel button", { $0.model.setPrecisionPanelOpen(true) }, { _ in },
+                { $0.model.controller.precisionPanelOpen }
+            ),
+        ]
+        for (name, down, up, works) in cases {
+            bringUp()
+            say(little(.left))
+            run(ms: 300)
+            down(self)
+            XCTAssertEqual(ended()?["verdict"] as? String, "input", name)
+            XCTAssertFalse(works(self), "\(name): the press that ended the move did nothing else")
+            clock += 100
+            up(self)
+            answerStop()
+            clock += 100
+            down(self)
+            if name == "gear" { up(self) }
+            XCTAssertTrue(works(self), "\(name): the next press works")
+        }
+    }
+
+    /// With the panel open: after a pad button, the Close button, the page switch, the panel's close and a wrist button
+    /// ended a spoken move, the same control pressed again acts; a second wrist press turns the wrist.
+    func testWithThePanelOpenThatSameControlWorksAgain() {
+        let cases: [(String, (SpokenMoveTests) -> Void, (SpokenMoveTests) -> Void, (SpokenMoveTests) -> Bool)] = [
+            (
+                "pad button", { $0.model.buttonDown(.forward) }, { $0.model.buttonUp(.forward) },
+                { $0.model.session.state.armMoving }
+            ),
+            (
+                "close button", { $0.model.buttonDown(.close) }, { $0.model.buttonUp(.close) },
+                { $0.model.session.state.gripperMoving == .closed }
+            ),
+            ("page", { $0.model.setPanelPage(.wrist) }, { _ in }, { $0.model.controller.panelPage == .wrist }),
+            (
+                "panel close", { $0.model.setPrecisionPanelOpen(false) }, { _ in },
+                { !$0.model.controller.precisionPanelOpen }
+            ),
+        ]
+        for (name, press, release, works) in cases {
+            bringUp()
+            model.setPrecisionPanelOpen(true)
+            say(little(.left))
+            run(ms: 300)
+            press(self)
+            XCTAssertEqual(ended()?["verdict"] as? String, "input", name)
+            XCTAssertFalse(works(self), "\(name): the press that ended the move did nothing else")
+            release(self)
+            answerStop()
+            press(self)
+            XCTAssertTrue(works(self), "\(name): the next press works")
+        }
+        bringUp()
+        model.setPrecisionPanelOpen(true)
+        model.setPanelPage(.wrist)
+        say(little(.left))
+        run(ms: 300)
+        model.wristButtonDown(.turnLeft)
+        XCTAssertEqual(ended()?["verdict"] as? String, "input", "wrist button")
+        XCTAssertFalse(model.session.state.wristMoving)
+        model.wristButtonUp(.turnLeft)
+        answerStop()
+        model.wristButtonDown(.turnLeft)
+        XCTAssertTrue(model.session.state.wristMoving, "a second wrist press turns the wrist")
+        XCTAssertEqual(wire.count("orient_start"), 1)
+    }
+
+    /// The record as it is written: the `session.log` lines and the telemetry envelopes on the link, kind and fields,
+    /// for a refusal, an acceptance and an ending.
+    func testTheRecordLinesAsWrittenAndSent() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Spoken-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("session.log")
+        let record = SessionRecord(url: url)
+        bringUp(record: record, telemetry: true)
+        let before = wire.sent.count
+        say(.again)
+        followedMove(.forward)
+        let ended = ended() ?? [:]
+        record.flush()
+        let log = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let refusedLine = "voice_move refused command=\(VoiceCommand.again.code) reason=say_direction_first"
+        XCTAssertTrue(log.contains(refusedLine), log)
+        let code = little(.forward).code
+        XCTAssertTrue(log.contains("voice_move accepted command=\(code) hold=move metres=0.0100"), log)
+        let endedLine =
+            "voice_move ended command=\(code) commanded_mm=\(ended["commanded_mm"] as? String ?? "?") "
+            + "duration_ms=\(ended["duration_ms"] as? Int ?? -1) hold=move "
+            + "measured_mm=\(ended["measured_mm"] as? String ?? "?") readings=\(ended["readings"] as? Int ?? -1) "
+            + "verdict=arrived"
+        XCTAssertTrue(log.contains(endedLine), "\(endedLine)\n\(log)")
+        let telemetry = wire.sent.dropFirst(before).filter { $0["type"] as? String == "telemetry" }
+            .compactMap { $0["payload"] as? [String: Any] }
+            .filter { ($0["kind"] as? String)?.hasPrefix("voice_move") == true }
+        XCTAssertEqual(
+            telemetry.map { $0["kind"] as? String }, ["voice_move_refused", "voice_move_accepted", "voice_move_ended"])
+        let details = telemetry.map { $0["details"] as? [String: Any] ?? [:] }
+        XCTAssertEqual(details.first?["reason"] as? String, "say_direction_first")
+        XCTAssertEqual(details.first?["command"] as? String, VoiceCommand.again.code)
+        XCTAssertEqual(details.dropFirst().first?["metres"] as? String, "0.0100")
+        XCTAssertEqual(details.dropFirst().first?["hold"] as? String, "move")
+        let last = details.last ?? [:]
+        for key in ["verdict", "commanded_mm", "measured_mm", "hold", "command"] {
+            XCTAssertEqual(last[key] as? String, ended[key] as? String, key)
+        }
+        for key in ["duration_ms", "readings"] { XCTAssertEqual(last[key] as? Int, ended[key] as? Int, key) }
+    }
+
+    /// The step's own verdicts, arrived, time limit and unmeasured, say nothing new: no cue at all is raised from the
+    /// tick that ends the move through the stop's answer. With the aids off and on.
+    func testTheStepsOwnVerdictsSayNothingNew() {
+        for aids in [false, true] {
+            for verdict in ["arrived", "time_limit", "unmeasured"] {
+                bringUp(aids: aids, listening: verdict != "unmeasured")
+                say(little(.left))
+                let along = model.profile.frames.baseVector(.left)
+                let step = verdict == "arrived" ? 0.002 : 0.0004
+                var mark = model.cueLog.count
+                let end = clock + 4_000
+                var nextReport = clock + 200
+                while clock < end, model.controller.spokenHoldLive {
+                    mark = model.cueLog.count
+                    tick()
+                    if clock >= nextReport, model.controller.spokenHoldLive {
+                        nextReport += 200
+                        arm += along * step
+                        tool += along * step
+                        report()
+                    }
+                }
+                let name = "aids \(aids), \(verdict)"
+                XCTAssertEqual(ended()?["verdict"] as? String, verdict, name)
+                answerStop()
+                run(ms: 400)
+                XCTAssertEqual(model.cueLog.dropFirst(mark).map(\.event), [], name)
+            }
+        }
+    }
+
+    /// The grasp hints' hooks run exactly once each for a spoken close, one press and one release, as for a pressed
+    /// close.
+    func testTheGraspHooksRunOnceEachForASpokenClose() {
+        func calls(_ close: (SpokenMoveTests) -> Void, _ release: (SpokenMoveTests) -> Void) -> [String] {
+            bringUp()
+            var calls: [String] = []
+            model.onGraspHook = { calls.append($0) }
+            close(self)
+            run(ms: 600)
+            release(self)
+            run(ms: 200)
+            return calls
+        }
+        let pressed = calls(
+            {
+                $0.model.setPrecisionPanelOpen(true)
+                $0.model.buttonDown(.close)
+            },
+            { $0.model.buttonUp(.close) })
+        let spoken = calls({ $0.say(.gripper(.close)) }, { $0.model.keyEvent(.lower, down: true) })
+        XCTAssertEqual(pressed, ["press", "release"])
+        XCTAssertEqual(spoken, ["press", "release"])
+        let ended = calls({ $0.say(.gripper(.close)) }, { $0.report(ik: "gripper_contact", jaw: 20) })
+        XCTAssertEqual(ended, ["press", "release"], "ended by contact")
     }
 
 }
