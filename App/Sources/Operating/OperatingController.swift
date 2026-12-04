@@ -45,6 +45,8 @@ final class OperatingController {
     /// The model's `stopEpoch` when each top band touch began: the countdown dates from the touch that started it,
     /// even when it starts in the same step as a stop.
     private var topBandTouchEpochs: [Int: Int] = [:]
+    /// Touches on the gear the input rules were handed, until they lift.
+    private var gearTouches: Set<Int> = []
     /// The engaged wrist hold's newest target, before the lead bound.
     private(set) var wristTarget = WristTarget.identity
     /// Buttons mode: touches that began in the control surface belong to the pad, not to the input rules.
@@ -185,8 +187,14 @@ final class OperatingController {
         if sample.phase == .began, arbiter.layout.zone(x: sample.x, y: sample.y) == .topBand {
             topBandTouchEpochs[sample.id] = model.stopEpoch
         }
+        if sample.phase == .began, arbiter.layout.zone(x: sample.x, y: sample.y) == .gear {
+            gearTouches.insert(sample.id)
+        }
         feed([.touch(sample)], at: time)
-        if sample.phase == .ended || sample.phase == .cancelled { topBandTouchEpochs[sample.id] = nil }
+        if sample.phase == .ended || sample.phase == .cancelled {
+            topBandTouchEpochs[sample.id] = nil
+            gearTouches.remove(sample.id)
+        }
     }
 
     func attitude(_ attitude: simd_quatd, at time: TimeInterval) {
@@ -691,6 +699,7 @@ final class OperatingController {
         let held =
             isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
             || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
+            || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
             || state.armMoving || state.gripperMoving != nil || state.wristMoving
         guard !held else { return refuseSpoken(command, .engaged) }
         let facts = model.inputFacts()

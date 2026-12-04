@@ -61,7 +61,7 @@ final class SpokenMoveTests: XCTestCase {
     private func bringUp(
         _ mode: ControlMode = .screenTurns, aids: Bool = false, tool calibrated: Bool = false,
         coordinated: Bool = false, profile: RobotProfile = TestProfiles.so101, live: Bool = true,
-        listening: Bool = true, positions: Bool = true
+        listening: Bool = true, positions: Bool = true, lock: LockChoice = .off
     ) {
         clock = 10_000
         events = []
@@ -85,7 +85,7 @@ final class SpokenMoveTests: XCTestCase {
                 return made
             },
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
-            profile: profile, assistOn: aids, lockChoice: .off)
+            profile: profile, assistOn: aids, lockChoice: lock)
         model.onSpokenEvent = { [unowned self] in events.append(($0, $1)) }
         model.controlMode = mode
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
@@ -1146,5 +1146,32 @@ final class SpokenMoveTests: XCTestCase {
             XCTAssertEqual(told, [.drive(.ended(.linkHiccup))], "aids \(aids): the hold's own ending, once")
             XCTAssertEqual(wire.count("gripper_jog_stop"), 0, "aids \(aids): the server ended it")
         }
+    }
+
+    /// Check 2 counts a finger resting on the top band or the gear, and a pending ask to open the panel, as the panel
+    /// does: each refuses `engaged`, and once it is gone the command is accepted.
+    func testTheDoorRefusesWhileAFingerRestsOnABandOrThePanelIsAsked() {
+        let layout = { (test: SpokenMoveTests) in test.model.operating.layout! }
+        for (name, rect) in [("top band", { layout($0).topBand }), ("gear", { layout($0).gear })] {
+            bringUp()
+            touch(4, .began, at: centre(rect(self)))
+            clock += 150
+            say(little(.left))
+            XCTAssertEqual(refused(), "engaged", name)
+            XCTAssertEqual(wire.count("pose_start"), 0, name)
+            touch(4, .cancelled, at: centre(rect(self)))
+            say(little(.left))
+            XCTAssertNotNil(accepted(), "\(name): lifted")
+        }
+        bringUp(aids: true, lock: .pressPress)
+        clock += 100
+        model.keyEvent(.upper, down: true)
+        clock += 100
+        model.keyEvent(.upper, down: false)
+        XCTAssertTrue(model.link.holdIsLoose, "a latched follow")
+        model.setPrecisionPanelOpen(true)
+        XCTAssertTrue(model.controller.panelAsked, "the panel waits for the follow's stop")
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "a pending ask")
     }
 }
