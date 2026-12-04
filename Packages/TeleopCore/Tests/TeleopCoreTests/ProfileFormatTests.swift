@@ -81,6 +81,11 @@ final class ProfileFormatTests: XCTestCase {
               "off_target": true, "no_contact": false, "lift_check": true, "near_m": 0.08, "lift_rise_m": 0.012,
               "follow_share": 0.7
             }
+          },
+          "voice": {
+            "little_m": 0.015, "again_m": 0.01, "max_step_m": 0.04, "arrive_tolerance_m": 0.003, "time_factor": 2.5,
+            "unmeasured_wait_s": 0.6, "near_target_m": 0.08, "close_limit_s": 5, "open_limit_s": 3, "jaw_still": 0.3,
+            "jaw_still_s": 0.5
           }
         }
         """
@@ -155,6 +160,36 @@ final class ProfileFormatTests: XCTestCase {
             profile.assist.grasp,
             GraspHintRules(
                 offTarget: true, noContact: false, liftCheck: true, nearM: 0.08, liftRiseM: 0.012, followShare: 0.7))
+        XCTAssertEqual(profile.voice, TestVoice.benchB)
+        XCTAssertEqual(profile.validate(), [])
+    }
+
+    /// `voice` may be null: the arm takes no spoken moves. Its key must still be written, and so must each of its own.
+    func testVoiceIsNullableAndStrict() throws {
+        let none = changing(try object(), at: ["voice"]) { $0["voice"] = NSNull() }
+        let profile = try decode(none)
+        XCTAssertNil(profile.voice)
+        XCTAssertEqual(profile.validate(), [])
+        XCTAssertEqual(try JSONDecoder().decode(RobotProfile.self, from: JSONEncoder().encode(profile)), profile)
+        let left = changing(try object(), at: ["voice"]) { $0["voice"] = nil }
+        XCTAssertEqual(error(left), .missingKey("voice"))
+        let extra = changing(try object(), at: ["voice", "little_cm"]) { $0["little_cm"] = 1 }
+        XCTAssertEqual(error(extra), .unknownKey("voice.little_cm"))
+        let text = changing(try object(), at: ["voice", "time_factor"]) { $0["time_factor"] = "three" }
+        XCTAssertThrowsError(try RobotProfile.load(json: JSONSerialization.data(withJSONObject: text))) { error in
+            XCTAssertEqual(error as? ProfileFormatError, .badValue("voice.time_factor"))
+        }
+    }
+
+    /// The arrival tolerance may be anything under the smallest distance a phrase asks for, and the two amount words
+    /// may equal the largest step.
+    func testVoiceNumbersAtTheirLimitsAreValid() throws {
+        var profile = try RobotProfile.load(json: Data(Self.sample.utf8))
+        var voice = try XCTUnwrap(profile.voice)
+        voice.littleM = voice.maxStepM
+        voice.againM = voice.maxStepM
+        voice.arriveToleranceM = 0.0099
+        profile.voice = voice
         XCTAssertEqual(profile.validate(), [])
     }
 
@@ -664,6 +699,38 @@ final class ProfileFormatTests: XCTestCase {
             ("assist.grasp.lift_rise_m must be above zero.", { $0.assist.grasp?.liftRiseM = -0.01 }),
             ("assist.grasp.follow_share must be above 0 and at most 1.", { $0.assist.grasp?.followShare = 1.2 }),
             ("assist.grasp.follow_share must be above 0 and at most 1.", { $0.assist.grasp?.followShare = 0 }),
+            ("voice.little_m must be above zero.", { $0.voice?.littleM = 0 }),
+            ("voice.again_m must be above zero.", { $0.voice?.againM = -0.005 }),
+            ("voice.max_step_m must be above zero.", { $0.voice?.maxStepM = 0 }),
+            ("voice.arrive_tolerance_m must be above zero.", { $0.voice?.arriveToleranceM = 0 }),
+            ("voice.time_factor must be above zero.", { $0.voice?.timeFactor = -3 }),
+            ("voice.unmeasured_wait_s must be above zero.", { $0.voice?.unmeasuredWaitS = 0 }),
+            ("voice.near_target_m must be above zero.", { $0.voice?.nearTargetM = 0 }),
+            ("voice.close_limit_s must be above zero.", { $0.voice?.closeLimitS = 0 }),
+            ("voice.open_limit_s must be above zero.", { $0.voice?.openLimitS = .nan }),
+            ("voice.jaw_still must be above zero.", { $0.voice?.jawStill = 0 }),
+            ("voice.jaw_still_s must be above zero.", { $0.voice?.jawStillS = 0 }),
+            ("voice.little_m must not be above voice.max_step_m.", { $0.voice?.littleM = 0.05 }),
+            ("voice.again_m must not be above voice.max_step_m.", { $0.voice?.againM = 0.041 }),
+            (
+                "voice.arrive_tolerance_m must be below the smallest distance a phrase asks for (voice.little_m, "
+                    + "voice.again_m and 1 cm).",
+                { $0.voice?.arriveToleranceM = 0.01 }
+            ),
+            (
+                "voice.arrive_tolerance_m must be below the smallest distance a phrase asks for (voice.little_m, "
+                    + "voice.again_m and 1 cm).",
+                {
+                    $0.voice?.againM = 0.002; $0.voice?.arriveToleranceM = 0.002
+                }
+            ),
+            (
+                "voice.arrive_tolerance_m must be below the smallest distance a phrase asks for (voice.little_m, "
+                    + "voice.again_m and 1 cm).",
+                {
+                    $0.voice?.littleM = 0.004; $0.voice?.arriveToleranceM = 0.005
+                }
+            ),
         ]
         for (sentence, fault) in cases {
             var profile = valid

@@ -60,6 +60,13 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
         (.centimetres(1), ["一公分", "1公分"])
     ]
 
+    /// The fewest centimetres an amount word of the table names: the shortest move a phrase with a number asks for.
+    public static let fewestCentimetres: Int =
+        (amountWords + extraAmountWords).compactMap { amount, _ -> Int? in
+            if case .centimetres(let n) = amount { return n }
+            return nil
+        }.min()!
+
     static let againWords = ["再一點", "再一點點"]
     static let jawWords: [(VoiceJaws, [String])] = [
         (.close, ["夾緊", "夾住"]),
