@@ -92,7 +92,7 @@ where a press the session accepts goes live at once and no message is sent.
 | Folder | What it is for |
 |---|---|
 | `TeleopApp.swift`, `AppModel.swift` | The entry point and the one model object. `AppModel` owns the session, the operating controller, the link controller, the cue player and the recorder narrator. Every screen talks to it. |
-| `Operating/` | The operating screen's logic: `OperatingController`, `OperatingRules`, `OperatingDisplay`, `GuidePicture`, and `OperatingFixtures` for UI tests. `Operating/Views/` draws it: `OperatingScreen`, `OperatingWords`, `GuideView`, `GuideWords`, `GuideLayout` (the fixed slots of the control surface). |
+| `Operating/` | The operating screen's logic: `OperatingController`, `OperatingRules`, `OperatingDisplay`, `GuidePicture`, and `OperatingFixtures` for UI tests, `SpokenHold` (a spoken hold's state, refusals and endings). `Operating/Views/` draws it: `OperatingScreen`, `OperatingWords`, `GuideView`, `GuideWords`, `GuideLayout` (the fixed slots of the control surface). |
 | `Screens/` | `RootView` (picks the screen from `session.route`; there is no `NavigationStack`), `ConnectScreen`, `SettingsScreen` (with the aids' page), `TutorialScreens`, `PermissionsScreen`, `ButtonPadView`. |
 | `Components/` | `StopBand` (the STOP band of the other screens), the button styles, `HoldButton`, `PracticeBanner`. |
 | `Link/` | `LiveLinkController` (the two sockets and the 30 Hz timer), `LinkTransport` (one WebSocket), `ProfileLoader` (chooses and reads the robot profile file, `docs/PROFILE.md`), and `Guidance.swift`, which holds the profile's pinch-point helper, `PhoneAxes` and `PhonePosture`. |
@@ -582,6 +582,83 @@ that parsed to a command (included in each the 500 ms end-of-phrase wait when th
 command 0 over both rounds, round 1's not understood, nothing heard and listening failed at most a tenth of round 1;
 round 2 has no miss limit) with the redone wrong commands beside it, and how many of round 2's heard texts were not
 understood, with where the list is (the Aids page).
+
+### The spoken door (no screen calls it yet)
+
+`OperatingController.spoken(_ command: VoiceCommand)` turns a parsed phrase into motion. It is queued like the other
+inputs and returns nothing; what happened is a record event. Nothing on the screen calls it: no button, no string and
+no sound of its own, so the app a person uses shows what 1.7.0 shows. The listen that will hand it phrases, and the
+words for its new refusals, come with the screen.
+
+The checks, in order; the first that fails refuses, with the reason the record writes (`SpokenRefusal.code`):
+
+1. `not_available`: the profile has no `voice` section. `not_in_this_mode`: buttons mode, where the volume keys that
+   end a spoken move change the system volume instead of reaching the app. `not_operating`: the app is not active or
+   not on an operating route (practice is one).
+2. `engaged`: anything is engaged or held: a phone hold, a countdown, a latched follow or a going move, a pad or wrist
+   button or a key down, any arm, jaw or wrist hold, another spoken hold. The listen needs idle input, so this is a
+   race, and it is silent.
+3. `input_<reason>`: `InputFacts.refusal` as for a pad press, with the pad's words. With `-voiceEntry YES` the door
+   refuses `input_wait` whether or not an axis is chosen: the two listens share one microphone and one idle rule.
+4. The phrase on this arm (`VoiceCommand.resolved`): `say_direction_first`, `no_distance`,
+   `longer_than_largest_step`; a close while the jaws grip, `already_gripping`, with the existing words.
+5. `too_far_from_target`, for a move: the pinch point of the newest arm state, when it arrived within the blocked
+   rule's freshness and reports a target, is farther than `voice.near_target_m` from that target across the table (the
+   two base axes that are not up). No target, no fresh state, or practice: no gate. The jaws are never gated.
+6. `wait`, said as the pad's "請稍等": on a live link the last stop has not been answered (`link.lastStopAnswered`),
+   or the link has reported positions and none has been heard since that answer (`armHeardAfterLastStop`). On a link
+   that has never reported a position the answer alone is the barrier. This is the barrier for spoken jaws too.
+7. `not_started_<refusal>`: the session or the link did not start the hold; the link's refusal of a pad start
+   (`padStartRefusal`) is told as for a pad hold.
+
+Not checked, on purpose: whether the fine panel is open, phone tracking, the aids switch, and which phone mode. The
+pad's two panel guards (`OperatingController.press` refuses a pad start in a phone mode with the panel closed;
+`AppModel.send` lets only the engaged pad button start with the panel open) are unchanged; `AppModel.send` lets a
+spoken start through with the panel open only for its owner (`ArmSource.voice` with a spoken move held by the
+controller; a jaw start whose target the controller's spoken jaw hold names).
+
+**The move.** `SpokenMoveRun` holds the core's `SpokenStep` (the command `direction * min(distance, fine * t)` and the
+verdicts). `AppModel.driveLink` starts it on the pad's path (`LiveLinkController.startPadHold`), vertical taken from the
+spoken direction, the step's offsets as the target, always the profile's fine speed, and marks it loose
+(`holdIsLoose`); `holdIsGoing` stays false, so the blocked, work-area and lowest cues are said as for a finger. The link
+calls `onTranslationStartSent` when the first start goes on the wire (not a resync's): the step's start and its origin,
+the steered point (the tool point on the tool path, the gripper link once an object is held) in the newest state then,
+the same with the aids on or off. In practice the start is the session's acceptance and there is no origin. Each tick of
+the controller judges the step on the newest arm state's steered point dated by its arrival (`link.steeredReading`);
+the link's `onMonitorEvents` hands it the feedback monitor's events before a foreseen clamp becomes `commandOutside` or
+a told clamp is dropped, and a blocked, work-area clamp or lowest event ends it `blocked`. "A little more" repeats the
+last accepted move's direction (`rememberedDirection`) with `voice.again_m`; any other hold that starts, a spoken jaw
+hold included, STOP, a scene reset, a lost link, leaving the operating routes and a mode change forget it.
+
+**The jaws.** `SpokenJawRun` holds the core's `SpokenJaw`. The hold is the one the Close or Open button starts, with
+the same message and the link's keepalive; it is marked loose while it runs, and the grasp hints' hooks run once each
+because the start and the end go through the same session actions. Contact and the fully-open limit come from the same
+monitor events; jaw readings are the newest state's `gripper_deg` dated by its arrival.
+
+**The finger comes first.** While a spoken hold runs, a volume key going down, a touch beginning on the control surface,
+the gear or the top band, a pad or wrist button, the panel's page and opening or closing the panel end it before any
+other routing, and that press does nothing else until it lifts (the key in `precisionKeys`, the touch in `padTouches`, a
+pad button left down and dead). STOP is STOP. A spoken hold ends by sending its own stop (`pose_stop` or
+`gripper_jog_stop`) before the owner is forgotten, and the owner is cleared only once the session no longer runs the
+hold. Everything that ends a pad hold ends a spoken one; nothing listens while one runs (`isEngaged`, so
+`voiceInputIdle` is false).
+
+**Endings and what is said.** The record's verdicts (`SpokenEnding.code`) and the cue each produces today:
+
+| Verdict | Cause | Said or felt |
+|---|---|---|
+| `arrived`, `time_limit`, `unmeasured` | the step's own verdict; the app sends the stop | nothing new |
+| `blocked` | a blocked, clamp or lowest event | that event's own cue, as for a finger (a foreseen clamp: the work-area side) |
+| `contact`, `still`, `fully_open`, `time_limit` (jaws) | the jaw's own ending; the app sends the stop | contact's own cue, as for a finger; otherwise nothing new |
+| `input` | a finger | nothing: the press is swallowed |
+| `stop` | STOP, pressed or the server's | the alarm, as always |
+| `link_lost` | the link went | the link-lost sound and words, as always |
+| `slow_link` | the link stayed slow | nothing: the let-go words of a held hold are not said |
+| `left_screen`, `app_inactive`, `camera_stopped`, `scene_reset` | the app ended it; it sends the stop | nothing new |
+| `ended_by_link` | the server or the link ended it (watchdog, refusal, success, stopped simulator, a resync's timeout, the coordinated-height path without a fresh state) | the hold is loose, so the link tells it as a move's own ending ("Stopped here." and why), or not at all when another cue tells it (the alarm, a success's narration); never the let-go words |
+
+**Record.** `session.log` gets `voice_move accepted|refused|ended k=v...` and telemetry kinds `voice_move_accepted`,
+`voice_move_refused` and `voice_move_ended` (`AppModel.spokenRecord`, docs/PROTOCOL.md).
 
 ### One configuration, and off means no aid
 
