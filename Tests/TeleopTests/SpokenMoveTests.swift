@@ -594,7 +594,8 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(ended()?["readings"] as? Int, 1)
     }
 
-    /// Each ending the app causes besides the move's own: the stop goes out once and the hold is forgotten.
+    /// Each ending the app causes besides the move's own: the stop goes out once and the hold is forgotten. With the
+    /// aids off and on.
     func testEachNonInputEndingStopsOnce() {
         let cases: [(String, (SpokenMoveTests) -> Void)] = [
             ("app_inactive", { $0.model.activeChanged(false) }),
@@ -603,19 +604,22 @@ final class SpokenMoveTests: XCTestCase {
             ("left_screen", { $0.model.send(.openSettings) }),
             ("stop", { $0.model.send(.stop) }),
         ]
-        for (verdict, end) in cases {
-            bringUp()
-            say(little(.left))
-            run(ms: 300)
-            end(self)
-            XCTAssertEqual(ended()?["verdict"] as? String, verdict)
-            XCTAssertFalse(model.controller.spokenHoldLive, verdict)
-            XCTAssertFalse(model.session.state.armMoving, verdict)
-            XCTAssertLessThanOrEqual(wire.count("pose_stop"), 1, verdict)
-            if verdict == "stop" {
-                XCTAssertEqual(wire.count("estop"), 1)
-            } else {
-                XCTAssertEqual(wire.count("pose_stop"), 1, verdict)
+        for aids in [false, true] {
+            for (verdict, end) in cases {
+                bringUp(aids: aids)
+                say(little(.left))
+                run(ms: 300)
+                end(self)
+                let name = "aids \(aids), \(verdict)"
+                XCTAssertEqual(ended()?["verdict"] as? String, verdict, name)
+                XCTAssertFalse(model.controller.spokenHoldLive, name)
+                XCTAssertFalse(model.session.state.armMoving, name)
+                XCTAssertLessThanOrEqual(wire.count("pose_stop"), 1, name)
+                if verdict == "stop" {
+                    XCTAssertEqual(wire.count("estop"), 1, name)
+                } else {
+                    XCTAssertEqual(wire.count("pose_stop"), 1, name)
+                }
             }
         }
     }
@@ -639,18 +643,21 @@ final class SpokenMoveTests: XCTestCase {
     }
 
     /// The server ends the hold (its watchdog after GO): the move ends `ended_by_link`, told as a move's own ending,
-    /// never with the let-go words.
+    /// never with the let-go words. With the aids off and on.
     func testAnEndingTheServerCausesIsNotToldAsALetGo() {
-        bringUp()
-        say(little(.left))
-        run(ms: 600)
-        let mark = model.cueLog.count
-        let start = wire.messages("pose_start").last!["seq"] as! Int
-        wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": "pose_watchdog_timeout"])
-        XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link")
-        let told = model.cueLog.dropFirst(mark).map(\.event)
-        XCTAssertFalse(told.contains { if case .letGo = $0 { true } else { false } }, "\(told)")
-        XCTAssertEqual(wire.count("pose_stop"), 0, "the server ended it: no stop of ours")
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            say(little(.left))
+            run(ms: 600)
+            let mark = model.cueLog.count
+            let start = wire.messages("pose_start").last!["seq"] as! Int
+            wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": "pose_watchdog_timeout"])
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", "aids \(aids)")
+            let told = model.cueLog.dropFirst(mark).map(\.event)
+            XCTAssertFalse(told.contains { if case .letGo = $0 { true } else { false } }, "aids \(aids): \(told)")
+            XCTAssertEqual(told, [.drive(.ended(.linkHiccup))], "aids \(aids): the move's own ending, once")
+            XCTAssertEqual(wire.count("pose_stop"), 0, "aids \(aids): the server ended it: no stop of ours")
+        }
     }
 
     /// A resync's pause on the tool point's path does not end the move by itself: it arrives across it.
@@ -1205,4 +1212,432 @@ final class SpokenMoveTests: XCTestCase {
         say(little(.left))
         XCTAssertNotNil(accepted(), "5 cm across")
     }
+
+    // MARK: Fix round 1: refusals
+
+    /// Check 1: the app inactive, and a route that is not an operating one, refuse `not_operating`, with the aids off
+    /// and on (the door reads neither).
+    func testNotOperatingWhenInactiveOrOffTheOperatingRoutes() {
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            model.activeChanged(false)
+            say(little(.left))
+            XCTAssertEqual(refused(), "not_operating", "aids \(aids): inactive")
+            model.activeChanged(true)
+            model.send(.openSettings)
+            XCTAssertEqual(model.session.route, .s6)
+            say(.gripper(.close))
+            XCTAssertEqual(refused(), "not_operating", "aids \(aids): Settings")
+            XCTAssertEqual(wire.count("pose_start") + wire.count("gripper_jog_start"), 0, "aids \(aids)")
+        }
+    }
+
+    /// No link: a lost link leaves the operating screen, so the door refuses `not_operating`; a link being replaced,
+    /// which the session still reads as connected, is the link's own refusal of the start, `not_started_noLink`, told
+    /// as for a pad hold. Check 3, the input rules' reasons: a scene reset waiting for its answer and a success on
+    /// show (sim busy; also right after a success ended a move, in `testATaskSuccessEndsTheMove`), with the pad's
+    /// words. Nothing on the wire for any of them.
+    func testNoLinkResetPendingAndSimBusy() {
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            wire.onClose?()
+            say(little(.left))
+            XCTAssertEqual(refused(), "not_operating", "aids \(aids): the link lost")
+            XCTAssertNotEqual(model.session.route, .p4, "aids \(aids)")
+
+            bringUp(aids: aids)
+            model.connect()
+            XCTAssertTrue(model.session.state.connected, "aids \(aids)")
+            let sent = wire.sent.count
+            say(little(.left))
+            XCTAssertEqual(refused(), "not_started_noLink", "aids \(aids): a link being replaced")
+            XCTAssertEqual(model.cueLog.last?.event, .refused(.noLink), "aids \(aids)")
+            XCTAssertFalse(wire.sent.dropFirst(sent).contains { $0["type"] as? String == "pose_start" }, "aids \(aids)")
+
+            bringUp(aids: aids)
+            XCTAssertTrue(model.link.resetScene())
+            XCTAssertTrue(model.link.resetPending)
+            say(little(.left))
+            XCTAssertEqual(refused(), "input_wait", "aids \(aids): a reset waiting")
+            XCTAssertEqual(model.cueLog.last?.event, .refused(.notReady), "aids \(aids)")
+            XCTAssertEqual(wire.count("pose_start"), 0, "aids \(aids)")
+
+            bringUp(aids: aids)
+            report(extra: ["task_success": true])
+            wire.server("state", statePayload(extra: ["task_success": true]))
+            say(.gripper(.open))
+            XCTAssertEqual(refused(), "input_wait", "aids \(aids): a success on show")
+            XCTAssertEqual(wire.count("gripper_jog_start"), 0, "aids \(aids)")
+        }
+    }
+
+    /// Check 2 against each other owner of the arm: another spoken hold, a wrist button's hold, the reset countdown,
+    /// a latched follow and a move to a tapped point. Each refuses `engaged` with nothing new on the wire.
+    func testEngagedByEachOtherOwner() {
+        bringUp()
+        say(little(.left))
+        let starts = wire.count("pose_start")
+        say(little(.right))
+        XCTAssertEqual(refused(), "engaged", "another spoken move")
+        say(.gripper(.close))
+        XCTAssertEqual(refused(), "engaged", "a jaw phrase during a spoken move")
+        XCTAssertEqual(wire.count("pose_start"), starts)
+        XCTAssertEqual(wire.count("gripper_jog_start"), 0)
+
+        bringUp()
+        model.setPrecisionPanelOpen(true)
+        model.setPanelPage(.wrist)
+        model.wristButtonDown(.turnLeft)
+        XCTAssertTrue(model.session.state.wristMoving)
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "a wrist button")
+        model.wristButtonUp(.turnLeft)
+
+        bringUp()
+        let band = centre(model.operating.layout!.topBand)
+        touch(5, .began, at: band)
+        for _ in 0..<10 { tick() }
+        XCTAssertNotNil(model.controller.resetCountdown, "the countdown runs")
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "the countdown")
+        touch(5, .cancelled, at: band)
+
+        bringUp(aids: true, lock: .pressPress)
+        clock += 100
+        model.keyEvent(.upper, down: true)
+        clock += 100
+        model.keyEvent(.upper, down: false)
+        guard case .latched? = model.controller.arbiter.engagement else { return XCTFail("no latched follow") }
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "a latched follow")
+
+        bringUp(aids: true)
+        model.taskAid = true
+        let rect = SurfaceLayout.Rect(x: 118, y: 262, width: 166, height: 166)
+        model.surfaceChanged(width: 402, height: 874, safeTop: 62, safeBottom: 34)
+        model.guidePanelChanged(rect)
+        guard let panel = model.inputFacts().goPanel else { return XCTFail("no panel reaches the rules") }
+        let point = panel.point(over: pinch(arm: arm) + SIMD3(0.06, 0, 0))
+        clock += 50
+        touch(6, .began, at: point)
+        clock += 50
+        touch(6, .ended, at: point)
+        tick()
+        guard case .going? = model.controller.arbiter.engagement else {
+            return XCTFail("no move: \(String(describing: model.controller.arbiter.engagement))")
+        }
+        let goStarts = wire.count("pose_start")
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "a move to a tapped point")
+        XCTAssertEqual(wire.count("pose_start"), goStarts)
+    }
+
+    /// Check 7, the link's own refusals of a start come back as `not_started_<refusal>`: a calibrated server whose
+    /// newest state is stale (no arm data) or still says it runs a hold (busy), and a simulator that stopped running,
+    /// for a move and for a jaw hold, which no finger will release. Nothing stays held, and nothing is on the wire.
+    func testTheLinksOwnStartRefusals() {
+        for aids in [false, true] {
+            bringUp(aids: aids, tool: true)
+            clock += 500
+            say(little(.left))
+            XCTAssertEqual(refused(), "not_started_noArmData", "aids \(aids)")
+            XCTAssertFalse(model.session.state.armMoving, "aids \(aids)")
+            XCTAssertFalse(model.controller.spokenHoldLive, "aids \(aids)")
+
+            bringUp(aids: aids, tool: true)
+            wire.server("state", statePayload(ik: "pose_tracking"))
+            say(little(.left))
+            XCTAssertEqual(refused(), "not_started_busy", "aids \(aids)")
+            XCTAssertEqual(wire.count("pose_start"), 0, "aids \(aids)")
+
+            bringUp(aids: aids)
+            for _ in 0..<3 {
+                clock += 200
+                wire.server("state", statePayload(extra: ["sim_stalled": true, "loop_age_ms": 5_000]))
+                tick()
+            }
+            XCTAssertTrue(model.link.simulatorStalled, "aids \(aids)")
+            say(little(.left))
+            XCTAssertEqual(refused(), "not_started_simulatorStalled", "aids \(aids): a move")
+            say(.gripper(.close))
+            XCTAssertEqual(refused(), "not_started_simulatorStalled", "aids \(aids): a jaw hold")
+            XCTAssertNil(model.session.state.gripperMoving, "aids \(aids): the door ended the press the session kept")
+            XCTAssertFalse(model.controller.spokenHoldLive, "aids \(aids)")
+            XCTAssertEqual(wire.count("pose_start") + wire.count("gripper_jog_start"), 0, "aids \(aids)")
+        }
+    }
+
+    /// The barrier for spoken jaws on a link that has never reported a position: the answered stop alone.
+    func testTheJawBarrierOnALinkWithoutPositions() {
+        bringUp(positions: false)
+        say(.gripper(.open))
+        XCTAssertNotNil(accepted())
+        idle(ms: 5_000)
+        XCTAssertEqual(ended()?["verdict"] as? String, "time_limit")
+        events = []
+        say(.gripper(.close))
+        XCTAssertEqual(refused(), "wait", "the jaw stop is not answered")
+        let start = wire.messages("gripper_jog_start").last!["seq"] as! Int
+        wire.server("ack", seq: start, ["seq": start, "status": "ok", "reason": "gripper_jog_stopped"])
+        say(.gripper(.close))
+        XCTAssertNotNil(accepted(), "no position will ever come: the answer is enough")
+    }
+
+    /// The hidden axis control's launch argument (`-voiceEntry YES`) refuses `input_wait`, axis chosen or not; it is
+    /// read when the model is made, from the launch's argument domain.
+    func testTheVoiceEntryLaunchArgumentRefuses() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        var launched = saved
+        launched["voiceEntry"] = "YES"
+        defaults.setVolatileDomain(launched, forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(saved, forName: UserDefaults.argumentDomain) }
+        bringUp()
+        XCTAssertTrue(model.voiceEntryShown)
+        say(little(.left))
+        XCTAssertEqual(refused(), "input_wait")
+        say(.gripper(.close))
+        XCTAssertEqual(refused(), "input_wait")
+        XCTAssertEqual(wire.count("pose_start") + wire.count("gripper_jog_start"), 0)
+        defaults.setVolatileDomain(saved, forName: UserDefaults.argumentDomain)
+        bringUp()
+        XCTAssertFalse(model.voiceEntryShown)
+        say(little(.left))
+        XCTAssertNotNil(accepted(), "without the argument")
+    }
+
+    /// When two checks fail the earlier refuses: no voice section before buttons mode; buttons mode before an
+    /// inactive app; an inactive app before a finger on the top band; that finger before a stopped robot; the target
+    /// before an unanswered stop; a close while gripping before an unanswered stop.
+    func testTheOrderWhenTwoChecksFail() {
+        var profile = TestProfiles.so101
+        profile.voice = nil
+        bringUp(.buttons, profile: profile)
+        say(little(.left))
+        XCTAssertEqual(refused(), "not_available")
+
+        bringUp(.buttons)
+        model.activeChanged(false)
+        say(little(.left))
+        XCTAssertEqual(refused(), "not_in_this_mode")
+
+        bringUp()
+        let band = centre(model.operating.layout!.topBand)
+        touch(7, .began, at: band)
+        model.activeChanged(false)
+        say(little(.left))
+        XCTAssertEqual(refused(), "not_operating", "inactive before engaged")
+        model.activeChanged(true)
+        touch(7, .cancelled, at: band)
+
+        bringUp()
+        model.send(.stop)
+        touch(8, .began, at: band)
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "engaged before stopped")
+        touch(8, .cancelled, at: band)
+
+        bringUp()
+        followedMove(.left)
+        events = []
+        object = model.profile.frames.world(fromBase: pinch(arm: arm) + SIMD3(0.08, 0.08, 0))
+        report()
+        say(little(.left))
+        XCTAssertEqual(refused(), "too_far_from_target", "the target before the unanswered stop")
+
+        bringUp()
+        say(.gripper(.close))
+        report(ik: "gripper_contact", jaw: 20)
+        tick()
+        XCTAssertEqual(ended()?["verdict"] as? String, "contact")
+        events = []
+        say(.gripper(.close))
+        XCTAssertEqual(refused(), "already_gripping", "gripping before the unanswered jaw stop")
+    }
+
+    // MARK: Fix round 1: endings
+
+    /// The server ends a spoken move with a success: `ended_by_link`, told by the success's own narration alone (no
+    /// "Stopped here.", no let-go words), and the next phrase waits while the success shows. With the aids off and on.
+    func testATaskSuccessEndsTheMove() {
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            say(little(.left))
+            run(ms: 400)
+            let mark = model.cueLog.count
+            let start = wire.messages("pose_start").last!["seq"] as! Int
+            wire.server("ack", seq: start, ["seq": start, "status": "ok", "reason": "task_success"])
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", "aids \(aids)")
+            XCTAssertFalse(model.session.state.armMoving, "aids \(aids)")
+            XCTAssertEqual(wire.count("pose_stop"), 0, "aids \(aids): the server ended it")
+            let told = model.cueLog.dropFirst(mark).map(\.event)
+            XCTAssertFalse(told.contains { if case .drive = $0 { true } else { false } }, "aids \(aids): \(told)")
+            XCTAssertFalse(told.contains { if case .letGo = $0 { true } else { false } }, "aids \(aids): \(told)")
+            wire.server("state", statePayload(extra: ["task_success": true]))
+            events = []
+            say(little(.left))
+            XCTAssertEqual(refused(), "input_wait", "aids \(aids): after a success")
+        }
+    }
+
+    /// The simulator stops while a spoken move runs and the server answers it `sim_stalled`: `ended_by_link`, told as
+    /// the server's ending of a move nobody holds, never as a let-go. With the aids off and on.
+    func testASimulatorStallEndsTheMove() {
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            say(little(.left))
+            run(ms: 400)
+            let mark = model.cueLog.count
+            let start = wire.messages("pose_start").last!["seq"] as! Int
+            wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": "sim_stalled"])
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", "aids \(aids)")
+            let told = model.cueLog.dropFirst(mark).map(\.event)
+            XCTAssertEqual(told, [.drive(.endedByServer(.simulatorStalled))], "aids \(aids)")
+        }
+    }
+
+    /// On the tool point's path the link pauses the move to learn where the arm is; a server that never finishes the
+    /// paused hold makes the link end it at the resync's timeout: `ended_by_link`, told "Stopped here." with why.
+    func testAResyncTimeoutEndsTheMove() {
+        for aids in [false, true] {
+            bringUp(aids: aids, tool: true)
+            say(.move(.forward, .centimetres(2)))
+            let along = model.profile.frames.baseVector(.forward)
+            var stops = 0
+            var mark = model.cueLog.count
+            let end = clock + 6_000
+            var nextReport = clock + 200
+            while clock < end, model.controller.spokenHoldLive {
+                if stops == 0 { mark = model.cueLog.count }
+                tick()
+                stops = wire.count("pose_stop")
+                if clock >= nextReport {
+                    nextReport += 200
+                    if stops == 0 {
+                        tool += along * 0.001
+                        arm += along * 0.001
+                    }
+                    report()
+                }
+            }
+            XCTAssertEqual(stops, 1, "aids \(aids): the resync's stop, never answered")
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", "aids \(aids)")
+            XCTAssertEqual(
+                model.cueLog.dropFirst(mark).map(\.event), [.drive(.ended(.noAnswer))], "aids \(aids): once")
+        }
+    }
+
+    /// The endings the app and the link cause end a spoken jaw hold as they end a move: the verdict, the jaw stop sent
+    /// once by the app where the link is still up, and never the let-go words. With the aids off and on.
+    func testEachNonInputEndingOfASpokenJawHold() {
+        let cases: [(String, (SpokenMoveTests) -> Void)] = [
+            ("app_inactive", { $0.model.activeChanged(false) }),
+            ("camera_stopped", { $0.model.controller.cameraInterrupted(true) }),
+            ("scene_reset", { $0.model.controller.sceneReset() }),
+            ("left_screen", { $0.model.send(.openSettings) }),
+            (
+                "slow_link",
+                {
+                    $0.model.send(.linkLatency(ms: 450))
+                    $0.model.send(.linkLatency(ms: 450))
+                }
+            ),
+            ("link_lost", { $0.wire.onClose?() }),
+        ]
+        for aids in [false, true] {
+            for (verdict, end) in cases {
+                bringUp(aids: aids)
+                say(.gripper(.close))
+                run(ms: 300)
+                let mark = model.cueLog.count
+                end(self)
+                let name = "aids \(aids), \(verdict)"
+                XCTAssertEqual(ended()?["verdict"] as? String, verdict, name)
+                XCTAssertFalse(model.controller.spokenHoldLive, name)
+                XCTAssertNil(model.session.state.gripperMoving, name)
+                XCTAssertLessThanOrEqual(wire.count("gripper_jog_stop"), 1, name)
+                let told = model.cueLog.dropFirst(mark).map(\.event)
+                XCTAssertFalse(told.contains { if case .letGo = $0 { true } else { false } }, "\(name): \(told)")
+                XCTAssertFalse(told.contains { if case .drive = $0 { true } else { false } }, "\(name): \(told)")
+            }
+        }
+    }
+
+    /// The jaw start the link cannot send (the simulator stopped running): no finger will release the press the
+    /// session keeps, so the door ends it, records `not_started_simulatorStalled`, and the operator hears the pad's
+    /// refusal; a later phrase is taken once the simulator runs again.
+    func testAJawStartTheLinkCannotSend() {
+        bringUp()
+        for _ in 0..<3 {
+            clock += 200
+            wire.server("state", statePayload(extra: ["sim_stalled": true, "loop_age_ms": 5_000]))
+            tick()
+        }
+        XCTAssertTrue(model.link.simulatorStalled)
+        say(.gripper(.open))
+        XCTAssertEqual(refused(), "not_started_simulatorStalled")
+        XCTAssertEqual(model.cueLog.last?.event, .refused(.simulatorStalled))
+        XCTAssertNil(model.session.state.gripperMoving)
+        XCTAssertFalse(model.controller.spokenHoldLive)
+        XCTAssertEqual(wire.count("gripper_jog_start"), 0)
+        XCTAssertNil(accepted())
+    }
+
+    /// A resync re-sends the start from where the arm then stands; the move's origin stays where its first start
+    /// went out. The scripted arm lags until the first resync and then makes 13.5 of the 18.5 mm it travels: judged
+    /// from the restart point it would never arrive, judged from the origin it does. With the aids off and on (they
+    /// change where the link takes a start point).
+    func testTheOriginIsKeptAcrossAResync() {
+        for aids in [false, true] {
+            bringUp(aids: aids, tool: true)
+            say(.move(.forward, .centimetres(2)))
+            let along = model.profile.frames.baseVector(.forward)
+            let from = tool
+            var resynced = false
+            var travelAtResync = 0.0
+            let end = clock + 8_000
+            var nextReport = clock + 200
+            while clock < end, model.controller.spokenHoldLive {
+                let stops = wire.count("pose_stop")
+                tick()
+                if wire.count("pose_stop") > stops, model.session.state.armMoving {
+                    if !resynced { travelAtResync = simd_dot(tool - from, along) }
+                    resynced = true
+                    answerStop()
+                }
+                if clock >= nextReport {
+                    nextReport += 200
+                    let travel = simd_dot(tool - from, along)
+                    let step = resynced ? min(0.002, 0.0185 - travel) : 0.001
+                    if step > 0 {
+                        tool += along * step
+                        arm += along * step
+                    }
+                    report()
+                }
+            }
+            XCTAssertTrue(resynced, "aids \(aids): the link paused the hold")
+            XCTAssertLessThan(travelAtResync, 0.006, "aids \(aids): the resync came early")
+            XCTAssertGreaterThan(0.0185 - travelAtResync, 0, "aids \(aids)")
+            XCTAssertLessThan(0.0185 - travelAtResync, 0.018, "aids \(aids): from the restart point it falls short")
+            XCTAssertEqual(ended()?["verdict"] as? String, "arrived", "aids \(aids)")
+            XCTAssertEqual(Double(ended()?["measured_mm"] as? String ?? "") ?? 0, 18.5, accuracy: 0.6, "aids \(aids)")
+        }
+    }
+
+    /// The lowest-point limit reaches the spoken move through the link: with the aids on, an arm that stands against a
+    /// spoken "down" is told "Can't go lower." and the move ends `blocked` on that event. With the aids off that rule
+    /// does not exist, and the monitor's other blocked rule ends it.
+    func testTheLowestLimitThroughTheLinkWithTheAidsOnAndTheOtherRuleOff() {
+        for aids in [true, false] {
+            bringUp(aids: aids)
+            say(.move(.down, .centimetres(3)))
+            run(ms: 7_000, until: { !self.model.controller.spokenHoldLive })
+            XCTAssertEqual(ended()?["verdict"] as? String, "blocked", "aids \(aids)")
+            let limits = model.cueLog.map(\.event).filter { [.limit(.lowest), .limit(.blocked)].contains($0) }
+            XCTAssertEqual(limits, [aids ? .limit(.lowest) : .limit(.blocked)], "aids \(aids)")
+            XCTAssertEqual(wire.count("pose_stop"), 1, "aids \(aids)")
+        }
+    }
+
 }
