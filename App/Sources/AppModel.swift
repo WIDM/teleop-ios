@@ -756,7 +756,10 @@ final class AppModel {
     }
 
     /// The operating screen went away: a listen in progress ends uncounted.
+    /// The operating screen went away: the panel closes, and that is no operator's press (a spoken hold ends for
+    /// leaving the screen, not as a finger's input), then the voice check leaves.
     func operatingScreenLeft() {
+        controller.screenLeft()
         voiceCheck.leave(reason: "left_screen")
     }
 

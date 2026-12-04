@@ -684,8 +684,12 @@ final class OperatingController {
     /// An ending closes the panel: not the operator's press, so a spoken hold ends for that ending's own reason.
     private func closePanel() { enqueue(.precision(false, byOperator: false)) }
 
+    /// The operating screen went away: its panel closes, which no finger pressed.
+    func screenLeft() { closePanel() }
+
     /// The door. Each check refuses in this order, the first that fails wins: the arm takes spoken commands, the app
-    /// is in a phone mode, active and on an operating route; nothing is engaged or held; the input rules' refusal of a
+    /// is in a phone mode, active and on an operating route; nothing is engaged or held (a finger resting on the top
+    /// band or the gear and a pending ask to open the panel included, as for the panel); the input rules' refusal of a
     /// start, and the hidden axis control's launch argument; the phrase resolved on this arm (and a close while
     /// gripping); a move near the target; the last stop answered. The link's own refusals of the start come back as
     /// they do for a pad hold.

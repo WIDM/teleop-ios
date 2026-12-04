@@ -1174,4 +1174,19 @@ final class SpokenMoveTests: XCTestCase {
         say(little(.left))
         XCTAssertEqual(refused(), "engaged", "a pending ask")
     }
+
+    /// The screen going away closes the panel as no finger: a spoken hold does not end as an input then; leaving the
+    /// operating routes ends it for that.
+    func testTheScreenLeavingIsNotAnInput() {
+        bringUp()
+        model.setPrecisionPanelOpen(true)
+        say(little(.left))
+        run(ms: 300)
+        model.operatingScreenLeft()
+        XCTAssertFalse(model.controller.precisionPanelOpen)
+        XCTAssertTrue(model.controller.spokenHoldLive, "not ended by the panel's close")
+        XCTAssertNil(ended())
+        model.send(.openSettings)
+        XCTAssertEqual(ended()?["verdict"] as? String, "left_screen")
+    }
 }
