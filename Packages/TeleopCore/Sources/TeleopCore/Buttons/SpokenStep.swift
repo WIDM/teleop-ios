@@ -128,7 +128,7 @@ public struct SpokenStep: Equatable, Sendable {
 
     private func firstVerdict(atMs nowMs: Int) -> Verdict? {
         if let measuredM, let last = lastReadingAtMs, nowMs - last <= freshMs,
-            measuredM >= distanceM - voice.arriveToleranceM
+            measuredM >= distanceM - voice.arriveToleranceM - Self.slackM
         {
             return .arrived
         }
@@ -141,6 +141,9 @@ public struct SpokenStep: Equatable, Sendable {
         }
         return nil
     }
+
+    /// Travel exactly at the tolerance projects a few attometres short in floating point (0.108 - 0.1 < 0.008).
+    private static let slackM = 1e-9
 
     private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
 }

@@ -85,6 +85,44 @@ final class SpokenStepTests: XCTestCase {
         }
     }
 
+    /// Travel of exactly the distance less the tolerance arrives, whatever floating point makes of the subtraction;
+    /// 0.1 mm less does not.
+    func testTravelOfExactlyTheDistanceLessTheToleranceArrives() {
+        let starts = [origin, SIMD3(0.1, 0.1, 0.1), SIMD3(-0.137, 0.291, 0.0731)]
+        for (name, frames) in TestFrames.all {
+            for direction in OperatorDirection.allCases {
+                for start in starts {
+                    let base = frames.baseVector(direction)
+                    for (travel, expected) in [(0.008, SpokenStep.Verdict.arrived), (0.0079, nil)] {
+                        var move = step(direction, frames: frames)
+                        move.started(atMs: 0, origin: start, coordinatedHeight: false)
+                        let point = start + base * travel
+                        XCTAssertEqual(
+                            move.judge(atMs: 800, newest: SpokenStep.Reading(arrivedAtMs: 800, point: point)), expected,
+                            "\(name) \(direction) from \(start), \(travel) m")
+                    }
+                }
+            }
+        }
+        // The reviewer's case: up on the SO-101 from z = 0.1 to z = 0.108 projects to 0.007999999999999993.
+        var up = step(.up)
+        up.started(atMs: 0, origin: SIMD3(0.02, -0.18, 0.1), coordinatedHeight: false)
+        XCTAssertEqual(
+            up.judge(atMs: 800, newest: SpokenStep.Reading(arrivedAtMs: 800, point: SIMD3(0.02, -0.18, 0.108))),
+            .arrived)
+        var short = step(.up)
+        short.started(atMs: 0, origin: SIMD3(0.02, -0.18, 0.1), coordinatedHeight: false)
+        XCTAssertNil(
+            short.judge(atMs: 800, newest: SpokenStep.Reading(arrivedAtMs: 800, point: SIMD3(0.02, -0.18, 0.1079))))
+        // Exactly at the tolerance with a blocked notice on the same tick: the arrival comes first.
+        var both = step(.up)
+        both.started(atMs: 0, origin: SIMD3(0.02, -0.18, 0.1), coordinatedHeight: false)
+        both.blocked()
+        XCTAssertEqual(
+            both.judge(atMs: 800, newest: SpokenStep.Reading(arrivedAtMs: 800, point: SIMD3(0.02, -0.18, 0.108))),
+            .arrived)
+    }
+
     func testAReadingFromBeforeTheStartOrOlderThanFreshIsIgnored() {
         var move = step()
         move.started(atMs: 1_000, origin: origin, coordinatedHeight: false)
@@ -281,8 +319,9 @@ final class SpokenStepTests: XCTestCase {
                             atMs: ms, newest: reading(at: stamp, travelled, from: origin, direction, frames: frames))
                     }
                     XCTAssertEqual(verdict, .arrived, "\(name) \(direction) \(metres)")
-                    XCTAssertGreaterThanOrEqual(move.measuredM ?? 0, metres - voice.arriveToleranceM)
-                    // The fixture's points are sums of floating-point numbers: a picometre is not overshoot.
+                    // The fixture's points are sums of floating-point numbers: a picometre is neither short nor
+                    // overshoot.
+                    XCTAssertGreaterThanOrEqual(move.measuredM ?? 0, metres - voice.arriveToleranceM - 1e-12)
                     XCTAssertLessThanOrEqual(move.measuredM ?? 1, metres + 1e-12)
                 }
             }
