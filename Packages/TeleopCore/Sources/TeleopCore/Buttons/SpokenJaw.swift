@@ -32,6 +32,8 @@ public struct SpokenJaw: Equatable, Sendable {
     public let startMs: Int
     public let voice: VoiceProfile
     public private(set) var ending: Ending?
+    /// How many distinct readings have arrived after the start (a close only: an open does not read the jaws).
+    public private(set) var readings = 0
     /// The reading the jaws are judged to have moved from: the one at the start when given, else the first after it.
     private var baseline: Double?
     private var moved = false
@@ -89,6 +91,7 @@ public struct SpokenJaw: Equatable, Sendable {
             return
         }
         lastArrivedAtMs = reading.arrivedAtMs
+        readings += 1
         guard let baseline else {
             baseline = reading.value
             return

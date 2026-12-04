@@ -50,6 +50,17 @@ final class SpokenJawTests: XCTestCase {
         XCTAssertEqual(jaw.judge(atMs: 7_000, newest: reading(1_200, 40)), .timeLimit)
     }
 
+    /// The record's count of readings: each distinct reading after the start once, however many ticks see it.
+    func testTheReadingsCountedAreTheDistinctOnesAfterTheStart() {
+        var jaw = close()
+        _ = jaw.judge(atMs: 1_100, newest: reading(900, 60))
+        XCTAssertEqual(jaw.readings, 0, "a reading from before the start")
+        for ms in [1_200, 1_233, 1_266] { _ = jaw.judge(atMs: ms, newest: reading(1_200, 50)) }
+        XCTAssertEqual(jaw.readings, 1, "one state seen on three ticks")
+        _ = jaw.judge(atMs: 1_400, newest: reading(1_400, 45))
+        XCTAssertEqual(jaw.readings, 2)
+    }
+
     /// Jaws that never moved more than `jaw_still` from where they started are not "stopped closing": a close that
     /// meets the target at once ends on contact or at the limit.
     func testJawsThatNeverMovedAreNotStill() {
