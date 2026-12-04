@@ -1088,4 +1088,32 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertGreaterThan(ended["readings"] as? Int ?? 0, 3)
         XCTAssertGreaterThan(ended["duration_ms"] as? Int ?? 0, 700)
     }
+
+    // MARK: Fix round 1: the door
+
+    /// A close while the jaws grip is refused on either arm, also on one whose second pressed close goes out
+    /// (`reclose_loosens_grip` false, bench arm B): the door reads the real grip, not the pad's view of it. The pad's
+    /// rule stays the arm's.
+    func testACloseWhileGrippingIsRefusedOnEitherArm() {
+        for (name, profile) in [("SO-101", TestProfiles.so101), ("bench arm B", TestProfiles.benchB)] {
+            bringUp(profile: profile)
+            say(.gripper(.close))
+            report(ik: "gripper_contact", jaw: 20)
+            tick()
+            XCTAssertEqual(ended()?["verdict"] as? String, "contact", name)
+            answerJawStop()
+            XCTAssertTrue(model.gripping, name)
+            events = []
+            let starts = wire.count("gripper_jog_start")
+            say(.gripper(.close))
+            XCTAssertEqual(refused(), "already_gripping", name)
+            XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping), name)
+            XCTAssertEqual(wire.count("gripper_jog_start"), starts, "\(name): nothing on the wire")
+            model.setPrecisionPanelOpen(true)
+            model.buttonDown(.close)
+            XCTAssertEqual(
+                wire.count("gripper_jog_start"), starts + (profile.recloseLoosensGrip ? 0 : 1),
+                "\(name): a pressed close follows the arm's rule")
+        }
+    }
 }

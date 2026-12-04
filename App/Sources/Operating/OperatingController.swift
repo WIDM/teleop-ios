@@ -702,7 +702,9 @@ final class OperatingController {
         switch resolution {
         case .refused(let why):
             return refuseSpoken(command, .voice(why))
-        case .gripper(.close) where facts.gripping:
+        // The jaws' real grip, not the pad's view of it: an arm whose second close does not loosen the grip lets a
+        // pressed close through (`recloseLoosensGrip`), but a spoken close never squeezes on a grip.
+        case .gripper(.close) where model.gripping:
             return refuseSpoken(command, .alreadyGripping)
         case .move where !model.spokenMoveNearTarget(voice):
             return refuseSpoken(command, .tooFarFromTarget)
