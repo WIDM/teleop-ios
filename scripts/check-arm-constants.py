@@ -836,6 +836,9 @@ def builds(code, bodies, report):
         if not (DECLARES.search(code, max(0, m.start() - 40), m.start()) or declared_field(code, m.start())):
             report(m.start(), "a robot profile built in code")
     for m in VOICE_INIT_LABEL.finditer(code):
+        # `flag ? littleM : againM` is a ternary's first branch, not a label.
+        if code[: m.start()].rstrip().endswith("?"):
+            continue
         if not (DECLARES.search(code, max(0, m.start() - 40), m.start()) or declared_field(code, m.start())):
             report(m.start(), "a robot's spoken-move numbers built in code")
     for m in IMPLICIT_INIT.finditer(code):

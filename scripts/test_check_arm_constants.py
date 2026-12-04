@@ -346,7 +346,8 @@ class CheckArmConstantsTests(unittest.TestCase):
         self.assertPasses(
             {
                 APP: "func use(_ voice: VoiceProfile?) -> Double? { voice?.againM }\nlet voice = profile.voice\n"
-                "let s = SpokenStep(distanceM: voice.littleM, limit: voice.closeLimitS)\nlet littleM: Double, againM: Double\n",
+                "let s = SpokenStep(distanceM: voice.littleM, limit: voice.closeLimitS)\nlet littleM: Double, againM: Double\n"
+                "move(by: again ? againM : littleM)\nreturn flag ? littleM : againM\n",
                 PROFILE: "public struct VoiceProfile {}\nlet v = VoiceProfile(littleM: 0.01)\n"
                 "let w: VoiceProfile = .init(littleM: 0.01)\nlet x = TeleopCore.VoiceProfile(littleM: 0.01)\n",
             }
