@@ -53,7 +53,8 @@ loader, the profile files, the tests, the build settings and the test plans this
      fields given a number as a default or a constant (`var littleM = 0.01`), and, inside `VoiceProfile`,
      `SpokenStep` or `SpokenJaw`, `arriveToleranceM` or `timeFactor` given one (other types have fields of those
      names); and a `VoiceProfile` built, or held in a `static let` or `static var`, outside the core's Profile folder
-     and the tests. They are `voice` of the profile file, read through `VoiceProfile`.
+     and the tests: any argument labelled with a voice-only field (`littleM:` ...), as every call of its initializer
+     writes them, however the call is written. They are `voice` of the profile file, read through `VoiceProfile`.
 Naming a profile is not building one. Everywhere but the core's Profile folder and the tests, the loader included, it
 refuses a RobotProfile built in code: `RobotProfile(...)`, `RobotProfile.init(...)`, `.init(...)` whose type is
 RobotProfile (inside the type, also `Self`): written beside it (`let p: RobotProfile = .init(...)`) or as the type of
@@ -314,6 +315,9 @@ IMPLICIT_INIT = re.compile(r"(?<![\w)\].])\.init\s*\(")
 # Any call of the initializer, such as `AppModel(profile: .init(...))`: it has no defaults, so every call writes this
 # label. A field declared with that name (`let offsetMeasuredAt: SIMD3<Float>`) is not a call.
 INIT_LABEL = re.compile(r"(?<![.\w])offsetMeasuredAt\s*:(?!:)")
+# Any call of VoiceProfile's initializer, however it is written (`[.init(littleM: ...)]`, `f(voice: .init(...))`): it
+# has no defaults, so every call writes these labels. A field declared with one of these names is not a call.
+VOICE_INIT_LABEL = re.compile(r"(?<![.\w])(?:" + VOICE_FIELDS + r")\s*:(?!:)")
 DECLARES = re.compile(r"\b(?:let|var)\s+$")
 # A line that declares stored properties: `let id: Int, offsetMeasuredAt: SIMD3<Float>` names a field, not a call.
 DECLARATION_LINE = re.compile(
@@ -831,6 +835,9 @@ def builds(code, bodies, report):
     for m in INIT_LABEL.finditer(code):
         if not (DECLARES.search(code, max(0, m.start() - 40), m.start()) or declared_field(code, m.start())):
             report(m.start(), "a robot profile built in code")
+    for m in VOICE_INIT_LABEL.finditer(code):
+        if not (DECLARES.search(code, max(0, m.start() - 40), m.start()) or declared_field(code, m.start())):
+            report(m.start(), "a robot's spoken-move numbers built in code")
     for m in IMPLICIT_INIT.finditer(code):
         kind = init_type(code, m.start(), 0)
         if names_profile(kind, inside=False):

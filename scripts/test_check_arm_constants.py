@@ -334,6 +334,8 @@ class CheckArmConstantsTests(unittest.TestCase):
             (CORE, "let voice: VoiceProfile? = .init(littleM: 0.01)\n"),
             (APP, "let v = TeleopCore.VoiceProfile(littleM: 0.01)\n"),
             (CORE, "let v = TeleopCore.VoiceProfile.init(littleM: 0.01)\n"),
+            (APP, "let voices: [VoiceProfile] = [.init(littleM: 0.01, againM: 0.005)]\n"),
+            (CORE, "start(voice: .init(maxStepM: 0.03, nearTargetM: 0.1))\n"),
         ):
             out = self.assertFails(
                 {relative: text}, "spoken-move numbers", f"{relative}: {text}"
@@ -343,7 +345,8 @@ class CheckArmConstantsTests(unittest.TestCase):
     def test_a_voice_profile_passed_around_or_built_in_the_profile_folder_passes(self):
         self.assertPasses(
             {
-                APP: "func use(_ voice: VoiceProfile?) -> Double? { voice?.againM }\nlet voice = profile.voice\n",
+                APP: "func use(_ voice: VoiceProfile?) -> Double? { voice?.againM }\nlet voice = profile.voice\n"
+                "let s = SpokenStep(distanceM: voice.littleM, limit: voice.closeLimitS)\nlet littleM: Double, againM: Double\n",
                 PROFILE: "public struct VoiceProfile {}\nlet v = VoiceProfile(littleM: 0.01)\n"
                 "let w: VoiceProfile = .init(littleM: 0.01)\nlet x = TeleopCore.VoiceProfile(littleM: 0.01)\n",
             }
