@@ -812,13 +812,13 @@ final class AppModel {
         return SpokenJaw.Reading(arrivedAtMs: reading.arrivedAtMs, value: reading.value)
     }
 
-    /// A move phrase is near enough the target: the pinch point of the newest state and the target it reports, both
-    /// in the base frame, are at most `voice.near_target_m` apart across the table (the two axes that are not up). The
-    /// pinch point is the reported `tool_pos`, or, without it, estimated from `ee_pos` as the guide does. True when the
-    /// newest state reports no target or no pinch point, is not fresh (the blocked rule's freshness), or in practice:
-    /// no gate then.
+    /// A move phrase is near enough the target: the pinch point of the newest state that reports `tool_pos` or
+    /// `ee_pos` and the target that state reports, both in the base frame, are at most `voice.near_target_m` apart
+    /// across the table (the two axes that are not up). The pinch point is the reported `tool_pos`, or, without it,
+    /// estimated from `ee_pos` as the guide does. True when there is no such state, it reports no target, it is not
+    /// fresh (the blocked rule's freshness), or in practice: no gate then.
     func spokenMoveNearTarget(_ voice: VoiceProfile) -> Bool {
-        guard session.state.liveLink, let newest = link.newestReport,
+        guard session.state.liveLink, let newest = link.newestPositioned,
             nowMs() - newest.arrivedAtMs <= profile.blocked.freshMs, let object = newest.state.object
         else { return true }
         let state = newest.state

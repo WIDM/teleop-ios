@@ -1239,6 +1239,27 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertNotNil(accepted(), "5 cm across")
     }
 
+    /// A newer state without positions (and so without a pinch point) does not hide the newest one that has them:
+    /// the gate still judges on the full state, refusing when it is beyond the distance and accepting when within.
+    func testTheNearTargetGateJudgesTheNewestStateWithPositions() {
+        bringUp()
+        let bare: [String: Any] = ["estop": false, "ik": "ok", "gripper": "open"]
+        object = model.profile.frames.world(fromBase: pinch(arm: arm) + SIMD3(0.08, 0.08, 0))
+        report()
+        clock += 50
+        observer?.server("state", bare)
+        say(little(.left))
+        XCTAssertEqual(refused(), "too_far_from_target", "11.3 cm across in the newest state with positions")
+        XCTAssertEqual(wire.count("pose_start"), 0)
+        object = model.profile.frames.world(fromBase: pinch(arm: arm) + SIMD3(0.05, 0, 0))
+        report()
+        clock += 50
+        observer?.server("state", bare)
+        events = []
+        say(little(.left))
+        XCTAssertNotNil(accepted(), "5 cm across in the newest state with positions")
+    }
+
     // MARK: Fix round 1: refusals
 
     /// Check 1: the app inactive, and a route that is not an operating one, refuse `not_operating`, with the aids off

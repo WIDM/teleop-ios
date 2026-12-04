@@ -173,6 +173,9 @@ final class LiveLinkController {
     private(set) var newestArmState: ServerState?
     /// When `newestArmState` arrived.
     private var newestArmAtMs: Int?
+    /// The newest `state` from either connection that carried `tool_pos` or `ee_pos`, and when it arrived.
+    private var newestPositionedState: ServerState?
+    private var newestPositionedAtMs: Int?
     /// The newest round trips, as many as the feedback monitor's acceptance time is the median of: half the median is
     /// how long a state took to get here after the server measured it.
     private var roundTrips: [Int] = []
@@ -405,9 +408,10 @@ final class LiveLinkController {
         return (at, value)
     }
 
-    /// The newest state from either connection, whatever it reports, and when it arrived; nil before the first.
-    var newestReport: (state: ServerState, arrivedAtMs: Int)? {
-        guard let state = newestState, let at = newestStateAtMs else { return nil }
+    /// The newest state from either connection that reports `tool_pos` or `ee_pos`, and when it arrived; nil before
+    /// the first. A state with neither never makes it newer.
+    var newestPositioned: (state: ServerState, arrivedAtMs: Int)? {
+        guard let state = newestPositionedState, let at = newestPositionedAtMs else { return nil }
         return (state, at)
     }
 
@@ -543,6 +547,8 @@ final class LiveLinkController {
         looseEnding = nil
         newestArmState = nil
         newestArmAtMs = nil
+        newestPositionedState = nil
+        newestPositionedAtMs = nil
         leadCapped = false
         stopUnanswered = nil
         lastNotedStop = nil
@@ -1299,6 +1305,10 @@ final class LiveLinkController {
         newestState = state
         if state.activity != coordinatedLeftOverLabel { coordinatedLeftOverLabel = nil }
         newestStateAtMs = nowMs()
+        if state.endEffector != nil || state.toolPoint != nil {
+            newestPositionedState = state
+            newestPositionedAtMs = nowMs()
+        }
         if state.endEffector != nil {
             newestArmState = state
             newestArmAtMs = nowMs()

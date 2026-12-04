@@ -605,10 +605,11 @@ The checks, in order; the first that fails refuses, with the reason the record w
    `longer_than_largest_step`; a close while the jaws grip, `already_gripping`, with the existing words. The door reads
    the real grip (`AppModel.gripping`), not the pad's view of it, which an arm with `reclose_loosens_grip` false clears
    so that a pressed close may squeeze again.
-5. `too_far_from_target`, for a move: the pinch point of the newest state (its `tool_pos`, or estimated from `ee_pos`
-   when it reports no tool point), when that state arrived within the blocked rule's freshness and reports a target,
-   is farther than `voice.near_target_m` from that target across the table (the two base axes that are not up). No
-   target, no pinch point, no fresh state, or practice: no gate. The jaws are never gated.
+5. `too_far_from_target`, for a move: the pinch point of the newest state that reports `tool_pos` or `ee_pos` (its
+   `tool_pos`, or estimated from `ee_pos` when it reports no tool point), when that state arrived within the blocked
+   rule's freshness and reports a target, is farther than `voice.near_target_m` from that target across the table
+   (the two base axes that are not up). A newer state with neither position does not replace it. No such state, no
+   target in it, not fresh, or practice: no gate. The jaws are never gated.
 6. `wait`, said as the pad's "請稍等": on a live link the last stop has not been answered (`link.lastStopAnswered`),
    or the link has reported positions and none has been heard since that answer (`armHeardAfterLastStop`). On a link
    that has never reported a position the answer alone is the barrier. This is the barrier for spoken jaws too.
