@@ -152,8 +152,14 @@ final class LiveLinkController {
     /// The running hold is one nobody holds: a follow the input rules latched, a move to a tapped point, a spoken move
     /// or a spoken jaw hold. Set by AppModel; cleared when the hold ends here (a jaw hold's in `stopGripper`) and when
     /// the link closes. While it is set, the endings this link causes are told as the move's own endings, queued and
-    /// never dropped, and one the server's reason has another cue for is not told again (`toldOnce`).
+    /// never dropped, and, for a translation hold, one the server's reason has another cue for is not told again
+    /// (`toldOnce`).
     var holdIsLoose = false
+    /// The running jaw hold is a spoken one. Set by AppModel where the spoken jaw hold's start goes out; cleared when
+    /// the jaws stop (`stopGripper`), when the server ends the jaw hold and when the link closes. Only then is a jaw
+    /// hold the server ends for a reason another cue tells told by that cue alone (`toldOnce`); a pressed jaw hold is
+    /// told as it always was, whatever else `holdIsLoose` marks.
+    var jawHoldIsSpoken = false
     /// The running translation hold is a move to a point the operator tapped, which he does not steer. Set by AppModel
     /// with `holdIsLoose`; cleared with it. A limit such a move meets is told once, by the move's own ending: neither
     /// the work-area rule, the server's clamp END, "Blocked." nor "Can't go lower." plays during it, and the guide
@@ -544,6 +550,7 @@ final class LiveLinkController {
         lastTickAtMs = nil
         holdIsLoose = false
         holdIsGoing = false
+        jawHoldIsSpoken = false
         looseEnding = nil
         newestArmState = nil
         newestArmAtMs = nil
@@ -840,8 +847,9 @@ final class LiveLinkController {
         link?.gripperJogStop()
         noteStopSent()
         monitor.released(.gripper(.open))
-        // A spoken jaw hold is one nobody holds too; its mark goes with it.
+        // A spoken jaw hold is one nobody holds too; its marks go with it.
         if !translating { holdIsLoose = false }
+        jawHoldIsSpoken = false
     }
 
     /// A wrist hold whose angle comes from `setWristTarget`. False when the move could not start.
@@ -1237,7 +1245,9 @@ final class LiveLinkController {
             onLog?("link: gripper hold ended by server: \(reason)")
             if link.lastStart?.kind == .gripper(.open) { objectHold.apply(.openRefused) }
             observeStall(.refused(request: "gripper_jog_start", reason: reason))
-            emit(toldOnce(monitor.startRefused(reason: reason, at: nowMs()), serverReason: reason))
+            let spoken = jawHoldIsSpoken
+            jawHoldIsSpoken = false
+            emit(toldOnce(monitor.startRefused(reason: reason, at: nowMs()), serverReason: reason, loose: spoken))
             onAction?(.gripperEnd)
         case .turnRefused(let reason):
             onLog?("link: wrist hold ended by server: \(reason)")
@@ -1517,15 +1527,15 @@ final class LiveLinkController {
         guard holdIsLoose else { return emit(events) }
         let converted = events.contains(where: Self.endsTheHold)
         let toldElsewhere = serverReason.map(FeedbackMonitor.isToldElsewhere) ?? false
-        emit(toldOnce(events, serverReason: serverReason))
+        emit(toldOnce(events, serverReason: serverReason, loose: holdIsLoose))
         looseEnding = converted || toldElsewhere ? .announced : .unnamed
     }
 
-    /// For a hold nobody holds (a spoken jaw hold among them) the server ended for a reason another cue tells, the
-    /// events without the let-go or refusal: that one cue is the only one, never "Stopped here." with refusal words
-    /// beside the alarm. Anything else unchanged.
-    private func toldOnce(_ events: [FeedbackEvent], serverReason: String?) -> [FeedbackEvent] {
-        guard holdIsLoose, let serverReason, FeedbackMonitor.isToldElsewhere(serverReason) else { return events }
+    /// For a hold nobody holds (`loose`: a loose translation hold, or a spoken jaw hold) the server ended for a reason
+    /// another cue tells, the events without the let-go or refusal: that one cue is the only one, never "Stopped here."
+    /// with refusal words beside the alarm. Anything else unchanged.
+    private func toldOnce(_ events: [FeedbackEvent], serverReason: String?, loose: Bool) -> [FeedbackEvent] {
+        guard loose, let serverReason, FeedbackMonitor.isToldElsewhere(serverReason) else { return events }
         return events.filter { !Self.endsTheHold($0) }
     }
 

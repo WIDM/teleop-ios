@@ -1894,7 +1894,10 @@ final class AppModel {
                     }
                 } else {
                     graspPressed(target)
-                    if pendingSpokenJaw == target { link.holdIsLoose = true }
+                    if pendingSpokenJaw == target {
+                        link.holdIsLoose = true
+                        link.jawHoldIsSpoken = true
+                    }
                 }
             } else {
                 if before.gripperMoving == .closed { graspCloseReleased() }

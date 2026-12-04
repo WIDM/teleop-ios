@@ -1164,6 +1164,30 @@ final class SpokenMoveTests: XCTestCase {
         }
     }
 
+    /// Only a spoken jaw hold is told by the other cue alone. A pressed jaw hold the server ends for a stopped robot is
+    /// told as it always was, also while the link's mark for a hold nobody holds is set, as a latched follow or a move
+    /// to a tapped point sets it. Through the inputs the two never overlap (the session stops the jaws before an arm
+    /// hold and refuses the jaws while one runs), so the test sets the mark itself.
+    func testOnlyASpokenJawHoldIsToldByTheOtherCueAlone() {
+        var told: [[CueKey]] = []
+        for going in [false, true] {
+            bringUp(aids: true, lock: .pressPress)
+            model.setPrecisionPanelOpen(true)
+            model.buttonDown(.close)
+            run(ms: 400)
+            XCTAssertNotNil(model.session.state.gripperMoving)
+            model.link.holdIsLoose = true
+            model.link.holdIsGoing = going
+            let mark = model.cueLog.count
+            let start = wire.messages("gripper_jog_start").last!["seq"] as! Int
+            wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": "estop_active"])
+            told.append(model.cueLog.dropFirst(mark).map(\.event))
+            XCTAssertEqual(told.last?.count, 1, "going \(going): the late rejection told, \(told.last ?? [])")
+        }
+        XCTAssertEqual(told[0], told[1])
+        XCTAssertEqual(told[0], [.drive(.ended(.serverRefused))])
+    }
+
     /// Check 2 counts a finger resting on the top band or the gear, and a pending ask to open the panel, as the panel
     /// does: each refuses `engaged`, and once it is gone the command is accepted.
     func testTheDoorRefusesWhileAFingerRestsOnABandOrThePanelIsAsked() {
