@@ -15,7 +15,8 @@ final class SpokenStepTests: XCTestCase {
         _ direction: OperatorDirection = .forward, metres: Double = 0.01, frames: Frames = TestFrames.so101,
         voice: VoiceProfile = TestVoice.so101
     ) -> SpokenStep {
-        SpokenStep(direction: direction, distanceM: metres, speedMps: speed, frames: frames, voice: voice, freshMs: fresh)
+        SpokenStep(
+            direction: direction, distanceM: metres, speedMps: speed, frames: frames, voice: voice, freshMs: fresh)
     }
 
     /// A reading of a point `metres` along `direction` from `origin`, plus `sideways` along another axis.
@@ -68,18 +69,18 @@ final class SpokenStepTests: XCTestCase {
                 var sideways = step(direction, frames: frames)
                 sideways.started(atMs: 0, origin: origin, coordinatedHeight: false)
                 let drift = frames.baseVector(across) * 0.03
-                XCTAssertNil(
-                    sideways.judge(
-                        atMs: 800, newest: reading(at: 800, 0, from: origin, direction, frames: frames, sideways: drift)),
-                    "\(name) \(direction): 3 cm sideways")
+                let drifted = reading(at: 800, 0, from: origin, direction, frames: frames, sideways: drift)
+                XCTAssertNil(sideways.judge(atMs: 800, newest: drifted), "\(name) \(direction): 3 cm sideways")
                 XCTAssertEqual(sideways.measuredM ?? -1, 0, accuracy: 1e-12)
 
                 var along = step(direction, frames: frames)
                 along.started(atMs: 0, origin: origin, coordinatedHeight: false)
-                XCTAssertNil(along.judge(atMs: 800, newest: reading(at: 800, 0.0079, from: origin, direction, frames: frames)))
+                let short = reading(at: 800, 0.0079, from: origin, direction, frames: frames)
+                XCTAssertNil(along.judge(atMs: 800, newest: short))
+                let nearly = reading(at: 1_000, 0.0081, from: origin, direction, frames: frames)
                 XCTAssertEqual(
-                    along.judge(atMs: 1_000, newest: reading(at: 1_000, 0.0081, from: origin, direction, frames: frames)),
-                    .arrived, "\(name) \(direction): 2 mm short of 1 cm still arrives")
+                    along.judge(atMs: 1_000, newest: nearly), .arrived,
+                    "\(name) \(direction): 2 mm short of 1 cm still arrives")
             }
         }
     }

@@ -98,7 +98,9 @@ public struct SpokenJaw: Equatable, Sendable {
             moved = true
         }
         stillRun.append(reading)
-        while let low = stillRun.map(\.value).min(), let high = stillRun.map(\.value).max(), high - low > voice.jawStill {
+        while let low = stillRun.map(\.value).min(), let high = stillRun.map(\.value).max(),
+            high - low > voice.jawStill
+        {
             stillRun.removeFirst()
         }
     }
