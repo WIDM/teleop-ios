@@ -638,18 +638,20 @@ last accepted move's direction (`rememberedDirection`) with `voice.again_m`; any
 hold included, STOP, a scene reset, a lost link, leaving the operating routes and a mode change forget it.
 
 **The jaws.** `SpokenJawRun` holds the core's `SpokenJaw`. The hold is the one the Close or Open button starts, with
-the same message and the link's keepalive; it is marked loose while it runs (cleared in `stopGripper`), and the grasp
-hints' hooks run once each because the start and the end go through the same session actions. Contact and the fully-open limit come from the same
-monitor events; jaw readings are the newest state's `gripper_deg` dated by its arrival.
+the same message and the link's keepalive; while it runs it is marked loose and spoken (`holdIsLoose`,
+`jawHoldIsSpoken`, both cleared in `stopGripper`), and the grasp hints' hooks run once each because the start and the
+end go through the same session actions. Contact and the fully-open limit come from the same monitor events; jaw
+readings are the newest state's `gripper_deg` dated by its arrival.
 
 **The finger comes first.** While a spoken hold runs, a volume key going down, a touch beginning on the control surface,
 the gear or the top band, a pad or wrist button, the panel's page and opening or closing the panel end it before any
 other routing, and that press does nothing else until it lifts (the key in `precisionKeys`, the touch in `padTouches`, a
 pad button left down and dead). STOP is STOP. The screen going away closes the panel as no one's press
-(`AppModel.operatingScreenLeft`), so a spoken hold then ends for leaving the operating routes, not as an input. A spoken hold ends by sending its own stop (`pose_stop` or
-`gripper_jog_stop`) before the owner is forgotten, and the owner is cleared only once the session no longer runs the
-hold. Everything that ends a pad hold ends a spoken one; nothing listens while one runs (`isEngaged`, so
-`voiceInputIdle` is false).
+(`AppModel.operatingScreenLeft`), so a spoken hold then ends for leaving the operating routes, not as an input; the
+fingers that screen saw on the top band and the gear are forgotten with it, since the next screen numbers its touches
+from 1 again. A spoken hold ends by sending its own stop (`pose_stop` or `gripper_jog_stop`) before the owner is
+forgotten, and the owner is cleared only once the session no longer runs the hold. Everything that ends a pad hold ends
+a spoken one; nothing listens while one runs (`isEngaged`, so `voiceInputIdle` is false).
 
 **Endings and what is said.** The record's verdicts (`SpokenEnding.code`) and the cue each produces today, for a
 spoken move and a spoken jaw hold alike unless the row names one:
@@ -664,7 +666,7 @@ spoken move and a spoken jaw hold alike unless the row names one:
 | `link_lost` | the link went | the link-lost sound and words, as always |
 | `slow_link` | the link stayed slow | nothing: the let-go words of a held hold are not said |
 | `left_screen`, `app_inactive`, `camera_stopped`, `scene_reset` | the app ended it; it sends the stop | nothing new |
-| `ended_by_link` | the server or the link ended it (watchdog, refusal, success, stopped simulator, a resync's timeout, the coordinated-height path without a fresh state) | the hold is loose, so the link tells it once as a move's own ending ("Stopped here." and why, or the server's ending of a move nobody holds), or not at all when the server's reason has another cue (`FeedbackMonitor.isToldElsewhere`: the alarm for a stopped robot, a success's narration), for jaws as for a move (`LiveLinkController.toldOnce`); never the let-go words |
+| `ended_by_link` | the server or the link ended it (watchdog, refusal, success, stopped simulator; for a move also a resync's timeout and the coordinated-height path without a fresh state) | the hold is loose, so the link tells it once as a move's own ending ("Stopped here." and why, or the server's ending of a move nobody holds), or not at all when the server's reason has another cue (`FeedbackMonitor.isToldElsewhere`: the alarm for a stopped robot, a success's narration; `LiveLinkController.toldOnce`, for a jaw hold only when it is spoken, `jawHoldIsSpoken`); never the let-go words |
 
 **Record.** `session.log` gets `voice_move accepted|refused|ended k=v...` and telemetry kinds `voice_move_accepted`,
 `voice_move_refused` and `voice_move_ended` (`AppModel.spokenRecord`, docs/PROTOCOL.md).

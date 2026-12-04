@@ -755,9 +755,9 @@ final class AppModel {
         speechActive && voiceInputIdle && !cues.hasAudio && OperatingController.operatingRoutes.contains(session.route)
     }
 
-    /// The operating screen went away: a listen in progress ends uncounted.
     /// The operating screen went away: the panel closes, and that is no operator's press (a spoken hold ends for
-    /// leaving the screen, not as a finger's input), then the voice check leaves.
+    /// leaving the screen, not as a finger's input), the fingers it saw on the top band and the gear are forgotten,
+    /// then the voice check leaves and a listen in progress ends uncounted.
     func operatingScreenLeft() {
         controller.screenLeft()
         voiceCheck.leave(reason: "left_screen")
