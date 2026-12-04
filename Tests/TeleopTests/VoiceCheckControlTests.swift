@@ -927,26 +927,44 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(queued.started.count, 1, "with nothing in between it starts")
     }
 
-    /// The device's own speech player: an utterance stopped after it was handed over and before it started never starts,
-    /// while one handed over later does. (Handed over in the same turn of the main queue as the stop, the later one is
-    /// cut by the synthesiser too.)
+    /// The device's own speech player: an utterance stopped after it was handed over and before it started never
+    /// reports a start, while one handed over later does. (Handed over in the same turn of the main queue as the stop,
+    /// the later one is cut by the synthesiser too, so the later one waits for the cut to be reported, or 2 s.) The
+    /// stopped one is not left to be said either: it is never reported as said to the end, which it would be before
+    /// the later one could start, since the synthesiser says its utterances in order. An utterance that starts and is
+    /// cut at once by the guard in `didStart` is not seen here. The report of the cut itself is not asserted: the
+    /// iOS 27.2 simulator reports an utterance that never started as cut at once, the iOS 26.2 simulator of the CI
+    /// runner did not report it as cut within 10 s. The test prints the player's reports with their times, so a
+    /// run's log shows what the system did.
     func testTheRealSpeechPlayerNeverStartsAnUtteranceStoppedBeforeItStarted() {
         let player = SpeechPlayer()
         let cutStarted = expectation(description: "the stopped utterance starts")
         cutStarted.isInverted = true
-        let cutEnded = expectation(description: "the stopped utterance is reported cut")
+        let cutSaid = expectation(description: "the stopped utterance is said to the end")
+        cutSaid.isInverted = true
+        let cutEnded = XCTestExpectation(description: "the stopped utterance is reported cut")
         let keptStarted = expectation(description: "the later utterance starts")
+        let began = Date()
+        let note = { (what: String) in
+            print("speech player test: \(what) at \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+        }
         player.onStarted = { id in
+            note("started id=\(id)")
             if id == -7 { cutStarted.fulfill() }
             if id == -8 { keptStarted.fulfill() }
         }
-        player.onEnded = { id, cut in if id == -7, cut { cutEnded.fulfill() } }
+        player.onEnded = { id, cut in
+            note("ended id=\(id) cut=\(cut)")
+            guard id == -7 else { return }
+            cut ? cutEnded.fulfill() : cutSaid.fulfill()
+        }
         player.speak("前進 1 公分。", language: "zh-TW", interrupt: false, id: -7)
         player.stop(id: -7)
-        wait(for: [cutEnded], timeout: 10)
+        let reported = XCTWaiter.wait(for: [cutEnded], timeout: 2)
+        note("the cut was \(reported == .completed ? "reported" : "not reported"); the later utterance is handed over")
         player.speak("後退 1 公分。", language: "zh-TW", interrupt: false, id: -8)
         wait(for: [keptStarted], timeout: 15)
-        wait(for: [cutStarted], timeout: 0.5)
+        wait(for: [cutStarted, cutSaid], timeout: 0.5)
         player.stop(id: -8)
     }
 
