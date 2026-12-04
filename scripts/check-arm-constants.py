@@ -286,7 +286,8 @@ INFERRED_WRIST_JAW_VALUE = re.compile(
 )
 WRIST_JAW_TYPE = re.compile(r"\b" + WRIST_JAW_TYPES + r"\b(?!\s*\.\s*\w)")
 FRAMES_TYPE = re.compile(r"\bFrames\b(?!\s*\.\s*\w)")
-BUILDS_VOICE = re.compile(r"(?<![\w.])VoiceProfile\s*(?:\.\s*init\s*)?\(")
+# With or without the module name (`TeleopCore.VoiceProfile(`).
+BUILDS_VOICE = re.compile(r"(?<![\w.])(?:\w+\s*\.\s*)*VoiceProfile\s*(?:\.\s*init\s*)?\(")
 INFERRED_VOICE_VALUE = re.compile(r"(?:\w+\s*\.\s*)*VoiceProfile\s*(?:\.\s*(?!self\b|Type\b)\w+|\()")
 VOICE_TYPE = re.compile(r"\bVoiceProfile\b(?!\s*\.\s*\w)")
 BUILDS_FRAMES = re.compile(r"(?<!\w)Frames\s*\(")
@@ -481,6 +482,11 @@ def names_profile(kind, inside):
     inside the RobotProfile type, `Self`."""
     kind = re.sub(r"\s", "", kind or "").rstrip("?!")
     return kind.split(".")[-1] == "RobotProfile" or (inside and kind == "Self")
+
+
+def names_voice(kind):
+    """Whether a written type is one VoiceProfile: `VoiceProfile` or `TeleopCore.VoiceProfile`, optional or not."""
+    return re.sub(r"\s", "", kind or "").rstrip("?!").split(".")[-1] == "VoiceProfile"
 
 
 def skip_space(code, i, end):
@@ -826,8 +832,11 @@ def builds(code, bodies, report):
         if not (DECLARES.search(code, max(0, m.start() - 40), m.start()) or declared_field(code, m.start())):
             report(m.start(), "a robot profile built in code")
     for m in IMPLICIT_INIT.finditer(code):
-        if names_profile(init_type(code, m.start(), 0), inside=False):
+        kind = init_type(code, m.start(), 0)
+        if names_profile(kind, inside=False):
             report(m.start(), "a robot profile built in code")
+        if names_voice(kind):
+            report(m.start(), "a robot's spoken-move numbers built in code")
     for opening, closing, body in bodies:
         for m in SELF_BUILDS.finditer(body, opening, closing):
             report(m.start(), "a robot profile built in code")
