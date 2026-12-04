@@ -69,13 +69,25 @@ final class OperatingController {
     private var queue: [Step] = []
     private var running = false
     private var timer: Timer?
+    /// The spoken move that runs now (`spoken(_:)`): from the door's acceptance until its stop has gone out or the
+    /// session dropped it. Nobody holds it.
+    private(set) var spokenMove: SpokenMoveRun?
+    /// The spoken jaw hold that runs now, likewise.
+    private(set) var spokenJaw: SpokenJawRun?
+    /// The direction "a little more" repeats: the last accepted spoken move's, until something forgets it.
+    private(set) var rememberedDirection: VoiceDirection?
+    /// The door is carrying a spoken start: the session's change it causes is that start's, not an ending.
+    private var spokenStarting = false
+    /// A spoken hold's stop is being sent: the session's change it causes is that ending's.
+    private var spokenStopping = false
 
     private enum Step {
         case events([InputEvent], TimeInterval)
         case press(ButtonID)
         case release(ButtonID)
         case speed(ButtonSpeed)
-        case precision(Bool)
+        /// `byOperator`: the panel's own button; false when an ending closes it.
+        case precision(Bool, byOperator: Bool)
         case page(PanelPage)
         case wristPress(WristButton)
         case wristRelease(WristButton)
@@ -84,6 +96,10 @@ final class OperatingController {
         case axis(TranslationAxis?)
         /// The pad's running hold ends with its stop, and its button stays dead until lifted (I-11).
         case endButtonHold
+        /// A spoken command handed to the door.
+        case spoken(VoiceCommand)
+        /// The running spoken hold ends for this reason, its stop sent first.
+        case endSpokenHold(SpokenEnding)
         /// The attitude frame moves, and the input rules see it in a call of their own, after every step queued before
         /// it: a camera stop's end of every hold included.
         case newAttitudeFrame
@@ -124,6 +140,12 @@ final class OperatingController {
     func key(_ key: InputKey, down: Bool) {
         guard mode != .buttons else { return }
         if down { dropAskedPanel() }
+        // The finger comes first: a key going down ends a spoken hold and does nothing else until it lifts.
+        if down, spokenHoldLive {
+            precisionKeys.insert(key)
+            enqueue(.endSpokenHold(.input))
+            return
+        }
         if down, precisionPanelOpen || precisionKeys.contains(key) || !buttons.down.isEmpty {
             precisionKeys.insert(key)
             return
@@ -135,6 +157,14 @@ final class OperatingController {
     func touch(_ sample: TouchSample, at time: TimeInterval) {
         // Any new touch, the gear and the bands included, is the operator doing something else.
         if sample.phase == .began { dropAskedPanel() }
+        // The finger comes first: a touch on the control surface, the gear or the top band ends a spoken hold and is
+        // dead until it lifts. The STOP band is not one of them: STOP does what it always does.
+        if sample.phase == .began, spokenHoldLive,
+            [.controlSurface, .gear, .topBand].contains(arbiter.layout.zone(x: sample.x, y: sample.y))
+        {
+            padTouches.insert(sample.id)
+            enqueue(.endSpokenHold(.input))
+        }
         if mode == .buttons || precisionPanelOpen || !buttons.down.isEmpty {
             if sample.phase == .began, arbiter.layout.zone(x: sample.x, y: sample.y) == .controlSurface {
                 padTouches.insert(sample.id)
@@ -167,7 +197,11 @@ final class OperatingController {
     func buttonDown(_ button: ButtonID) { enqueue(.press(button)) }
     func buttonUp(_ button: ButtonID) { enqueue(.release(button)) }
     func selectSpeed(_ speed: ButtonSpeed) { enqueue(.speed(speed)) }
-    func setPrecisionPanelOpen(_ open: Bool) { enqueue(.precision(open)) }
+    func setPrecisionPanelOpen(_ open: Bool) { enqueue(.precision(open, byOperator: true)) }
+    /// A spoken command (docs/ARCHITECTURE.md, "The spoken door"), queued like the other inputs. It returns nothing:
+    /// what happened is a record event, `voice_move accepted`, `refused` or, when the hold ends, `ended`, and a refusal
+    /// whose reason a pad press has too is told as the pad's.
+    func spoken(_ command: VoiceCommand) { enqueue(.spoken(command)) }
     func setPanelPage(_ page: PanelPage) { enqueue(.page(page)) }
     func wristButtonDown(_ button: WristButton) { enqueue(.wristPress(button)) }
     func wristButtonUp(_ button: WristButton) { enqueue(.wristRelease(button)) }
@@ -178,6 +212,7 @@ final class OperatingController {
     func tick() {
         model.measurementTick()
         tickWristButton()
+        tickSpokenHolds()
         feed([.tick], at: now())
     }
 
@@ -189,7 +224,8 @@ final class OperatingController {
 
     func modeChanged(_ mode: ControlMode, hand: Hand) {
         model.disableVoiceAxis(reason: "mode_changed")
-        setPrecisionPanelOpen(false)
+        rememberedDirection = nil
+        closePanel()
         self.mode = mode
         self.hand = hand
         releaseAllButtons()
@@ -208,8 +244,9 @@ final class OperatingController {
         self.active = active
         if !active {
             model.disableVoiceAxis(reason: "background")
-            setPrecisionPanelOpen(false)
+            closePanel()
             enqueue(.endButtonHold)
+            enqueue(.endSpokenHold(.appInactive))
         }
         feed([active ? .becameActive : .holdsEnded(.appLeft)], at: now())
     }
@@ -231,6 +268,7 @@ final class OperatingController {
             cameraStopped = true
             model.sessionRecord.note("camera mark set")
             enqueue(.endButtonHold)
+            enqueue(.endSpokenHold(.cameraStopped))
             feed([.holdsEnded(.cameraStopped)], at: now())
         }
         startAttitudeFrame(since: now())
@@ -260,7 +298,9 @@ final class OperatingController {
     /// The server reset the scene, started a new episode or a new run.
     func sceneReset() {
         model.disableVoiceAxis(reason: "scene_reset")
-        setPrecisionPanelOpen(false)
+        rememberedDirection = nil
+        closePanel()
+        enqueue(.endSpokenHold(.sceneReset))
         feed([.sceneReset], at: now())
     }
 
@@ -293,8 +333,9 @@ final class OperatingController {
         wasBlocked = blocked
         if left || newlyStopped || lostLink || newlyBlocked {
             model.disableVoiceAxis(reason: "session_interrupted")
-            setPrecisionPanelOpen(false)
+            closePanel()
         }
+        settleSpokenHolds(left: left, stopped: newlyStopped, lostLink: lostLink, blocked: newlyBlocked)
         if let held = buttons.engaged {
             if !Self.holds(held, model.session.state) {
                 buttons.holdEnded()
@@ -316,11 +357,14 @@ final class OperatingController {
     /// Something is engaged: a hold of either set of rules, or the reset countdown.
     var isEngaged: Bool {
         arbiter.engagedHold != nil || countdownStartedAt != nil || buttons.engaged != nil || wristRamp != nil
+            || spokenHoldLive
     }
 
     var engagedHold: HoldKind? {
         if let kind = arbiter.engagedHold { return kind }
         if wristRamp != nil { return .wrist }
+        if spokenMove != nil { return .translation }
+        if let jaw = spokenJaw { return .gripper(jaw.target) }
         switch buttons.engaged {
         case .open?: return .gripper(.open)
         case .close?: return .gripper(.closed)
@@ -390,8 +434,8 @@ final class OperatingController {
             case .speed(let speed):
                 guard !precisionPanelOpen else { continue }
                 for command in buttons.selectSpeed(speed) { carry(command) }
-            case .precision(let open):
-                changePrecisionPanel(open)
+            case .precision(let open, let byOperator):
+                changePrecisionPanel(open, byOperator: byOperator)
             case .page(let page):
                 changePage(page)
             case .wristPress(let button):
@@ -411,6 +455,10 @@ final class OperatingController {
                 for command in commands { carry(command, starts: &starts) }
             case .endButtonHold:
                 endButtonHold()
+            case .spoken(let command):
+                handleSpoken(command)
+            case .endSpokenHold(let ending):
+                endSpokenHolds(ending)
             }
             settleAskedPanel()
             model.inputsChanged()
@@ -428,7 +476,9 @@ final class OperatingController {
         for command in commands { carry(command, starts: &starts) }
     }
 
-    private func changePrecisionPanel(_ open: Bool) {
+    private func changePrecisionPanel(_ open: Bool, byOperator: Bool) {
+        // The finger comes first: the panel's button ends a spoken hold, and that press does nothing else.
+        if byOperator, open != precisionPanelOpen, spokenHoldLive { return endSpokenHolds(.input) }
         if !open { dropAskedPanel() }
         guard open != precisionPanelOpen, panelAskedAt == nil else { return }
         if open {
@@ -511,6 +561,11 @@ final class OperatingController {
     private func press(_ button: ButtonID) {
         let facts = model.inputFacts()
         let commands = buttons.press(button, atMs: milliseconds(now()), gripping: facts.gripping)
+        // The finger comes first: the press ends a spoken hold, and its button stays dead until it is released.
+        if spokenHoldLive {
+            buttons.holdEnded()
+            return endSpokenHolds(.input)
+        }
         let starts = commands.contains {
             if case .startTranslation = $0 { true } else if case .startGripper = $0 { true } else { false }
         }
@@ -613,9 +668,262 @@ final class OperatingController {
         carry(held.direction == nil ? ButtonCommand.stopGripper : .stopTranslation)
     }
 
+    // MARK: Spoken commands
+
+    /// A spoken move or jaw hold runs.
+    var spokenHoldLive: Bool { spokenMove != nil || spokenJaw != nil }
+
+    /// An ending closes the panel: not the operator's press, so a spoken hold ends for that ending's own reason.
+    private func closePanel() { enqueue(.precision(false, byOperator: false)) }
+
+    /// The door. Each check refuses in this order, the first that fails wins: the arm takes spoken commands, the app
+    /// is in a phone mode, active and on an operating route; nothing is engaged or held; the input rules' refusal of a
+    /// start, and the hidden axis control's launch argument; the phrase resolved on this arm (and a close while
+    /// gripping); a move near the target; the last stop answered. The link's own refusals of the start come back as
+    /// they do for a pad hold.
+    private func handleSpoken(_ command: VoiceCommand) {
+        let state = model.session.state
+        guard let voice = model.profile.voice else { return refuseSpoken(command, .notAvailable) }
+        guard mode != .buttons else { return refuseSpoken(command, .notInThisMode) }
+        guard active, Self.operatingRoutes.contains(model.session.route) else {
+            return refuseSpoken(command, .notOperating)
+        }
+        let held =
+            isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
+            || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
+            || state.armMoving || state.gripperMoving != nil || state.wristMoving
+        guard !held else { return refuseSpoken(command, .engaged) }
+        let facts = model.inputFacts()
+        if let refusal = facts.refusal { return refuseSpoken(command, .input(refusal)) }
+        // The two listens share one microphone and one idle rule: with the hidden axis control's argument the door
+        // refuses whether or not an axis is chosen.
+        if model.voiceEntryShown { return refuseSpoken(command, .input(.wait)) }
+        let resolution = command.resolved(voice: voice, remembered: rememberedDirection)
+        switch resolution {
+        case .refused(let why):
+            return refuseSpoken(command, .voice(why))
+        case .gripper(.close) where facts.gripping:
+            return refuseSpoken(command, .alreadyGripping)
+        case .move where !model.spokenMoveNearTarget(voice):
+            return refuseSpoken(command, .tooFarFromTarget)
+        default:
+            break
+        }
+        // On a link that has never reported a position the answered stop alone is the barrier: the flag that a
+        // position was heard since is cleared only by a position.
+        if state.liveLink,
+            !model.link.lastStopAnswered || (model.link.positionsReported && !model.link.armHeardAfterLastStop)
+        {
+            return refuseSpoken(command, .wait)
+        }
+        switch resolution {
+        case .move(let direction, let metres):
+            startSpokenMove(command, direction, metres: metres, voice: voice)
+        case .gripper(let jaws):
+            startSpokenJaw(command, jaws, voice: voice)
+        case .refused:
+            break
+        }
+    }
+
+    private func startSpokenMove(
+        _ command: VoiceCommand, _ direction: VoiceDirection, metres: Double, voice: VoiceProfile
+    ) {
+        let profile = model.profile
+        let step = SpokenStep(
+            direction: OperatorDirection(direction), distanceM: metres, speedMps: profile.motion.fineMps,
+            frames: profile.frames, voice: voice, freshMs: profile.blocked.freshMs)
+        let now = model.clockMs()
+        spokenMove = SpokenMoveRun(command: command, step: step, acceptedAtMs: now)
+        spokenStarting = true
+        model.startArmHold(.voice)
+        spokenStarting = false
+        guard model.session.state.armMoving else {
+            spokenMove = nil
+            return refuseSpoken(command, .notStarted(model.takeSpokenStartRefusal()))
+        }
+        rememberedDirection = direction
+        // In practice nothing goes on a wire: the start is the session's acceptance, with no origin to measure from.
+        if !model.session.state.liveLink {
+            spokenMove?.step.started(atMs: now, origin: nil, coordinatedHeight: false)
+        }
+        model.spokenRecord(
+            "accepted", ["hold": "move", "command": command.code, "metres": Self.number(metres, digits: 4)])
+    }
+
+    private func startSpokenJaw(_ command: VoiceCommand, _ jaws: VoiceJaws, voice: VoiceProfile) {
+        let target: GripperState = jaws == .close ? .closed : .open
+        let now = model.clockMs()
+        let start = model.session.state.liveLink ? model.link.newestJawReading?.value : nil
+        spokenJaw = SpokenJawRun(
+            command: command, target: target, jaw: SpokenJaw(jaws: jaws, startMs: now, voice: voice, startReading: start)
+        )
+        spokenStarting = true
+        model.spokenJawStart(target)
+        model.send(.gripperStart(target))
+        model.spokenJawStart(nil)
+        // Nothing went out, and no finger will release it: the door ends the press the session keeps.
+        if model.spokenJawNotSent, model.session.state.gripperMoving == target { model.send(.gripperEnd) }
+        spokenStarting = false
+        guard model.session.state.gripperMoving == target else {
+            spokenJaw = nil
+            return refuseSpoken(command, .notStarted(model.takeSpokenStartRefusal()))
+        }
+        model.spokenRecord("accepted", ["hold": "jaws", "command": command.code])
+    }
+
+    /// Records the refusal. One whose reason a pad press has is told as the pad's; a race, and the reasons only a
+    /// spoken command has, are silent until the screen gives them words.
+    private func refuseSpoken(_ command: VoiceCommand, _ refusal: SpokenRefusal) {
+        model.spokenRecord("refused", ["command": command.code, "reason": refusal.code])
+        switch refusal {
+        case .input(let reason): model.raise(.refused(Self.refusal(reason)))
+        case .wait: model.raise(.refused(.notReady))
+        case .alreadyGripping: model.raise(.limit(.alreadyGripping))
+        // The session or the link has told its own refusal of the start.
+        case .notStarted: break
+        case .notAvailable, .notInThisMode, .notOperating, .engaged, .voice, .tooFarFromTarget: break
+        }
+    }
+
+    /// The offset the running spoken move asks for now, metres in the link's frame, for the link to stream.
+    func spokenTarget() -> SIMD3<Double>? { spokenMove?.step.offset(atMs: model.clockMs()) }
+
+    /// The running spoken move goes along up or down: the link takes the coordinated-height path for it where the
+    /// server has one.
+    var spokenMoveIsVertical: Bool { spokenMove.map { $0.step.direction == .up || $0.step.direction == .down } ?? false }
+
+    /// The spoken move's first start went on the wire at `atMs`, with the steered point where `steered` says.
+    func spokenStartSent(atMs: Int, steered: SIMD3<Double>?, coordinatedHeight: Bool) {
+        spokenMove?.step.started(atMs: atMs, origin: steered, coordinatedHeight: coordinatedHeight)
+    }
+
+    /// The feedback monitor's events for a state, before the link replaces or drops any: the measured arm stopped
+    /// following, or is held at an edge or at the lowest point, ends a spoken move; contact ends a spoken close, the
+    /// fully-open limit a spoken open.
+    func spokenMonitorEvents(_ events: [FeedbackEvent]) {
+        if spokenMove != nil,
+            events.contains(where: { $0 == .limit(.blocked) || $0 == .limit(.workspace) || $0 == .limit(.lowest) })
+        {
+            spokenMove?.step.blocked()
+        }
+        if spokenJaw != nil {
+            if events.contains(.contact) { spokenJaw?.jaw.contact() }
+            if events.contains(.limit(.fullyOpen)) { spokenJaw?.jaw.fullyOpen() }
+        }
+    }
+
+    /// Something other than a spoken move moved the arm or the jaws: "a little more" has no direction to repeat.
+    func forgetSpokenDirection() { rememberedDirection = nil }
+
+    /// Each tick judges the running spoken hold on the newest readings and ends it on its verdict.
+    private func tickSpokenHolds() {
+        let now = model.clockMs()
+        if var run = spokenMove, model.session.state.armMoving {
+            let verdict = run.step.judge(atMs: now, newest: model.spokenReading)
+            spokenMove = run
+            if let verdict {
+                endSpokenMove(.move(verdict))
+                model.inputsChanged()
+            }
+        }
+        if var run = spokenJaw, model.session.state.gripperMoving == run.target {
+            let ending = run.jaw.judge(atMs: now, newest: model.spokenJawReading)
+            spokenJaw = run
+            if let ending {
+                endSpokenJaw(.jaws(ending))
+                model.inputsChanged()
+            }
+        }
+    }
+
+    private func endSpokenHolds(_ ending: SpokenEnding) {
+        endSpokenMove(ending)
+        endSpokenJaw(ending)
+    }
+
+    /// Sends the spoken move's stop, as a released button does, and then forgets it. The owner is kept while the
+    /// session still runs the hold.
+    private func endSpokenMove(_ ending: SpokenEnding) {
+        guard spokenMove != nil else { return }
+        if model.session.state.armMoving {
+            spokenStopping = true
+            model.send(.holdArmEnd)
+            spokenStopping = false
+        }
+        guard !model.session.state.armMoving else { return }
+        finishSpokenMove(ending)
+    }
+
+    /// Sends the spoken jaw hold's stop (`gripper_jog_stop`: the link keeps a jaw hold alive by itself), then forgets it.
+    private func endSpokenJaw(_ ending: SpokenEnding) {
+        guard let run = spokenJaw else { return }
+        if model.session.state.gripperMoving == run.target {
+            spokenStopping = true
+            model.send(.gripperEnd)
+            spokenStopping = false
+        }
+        guard model.session.state.gripperMoving != run.target else { return }
+        finishSpokenJaw(ending)
+    }
+
+    private func finishSpokenMove(_ ending: SpokenEnding) {
+        guard let run = spokenMove else { return }
+        spokenMove = nil
+        let now = model.clockMs()
+        let step = run.step
+        model.spokenRecord(
+            "ended",
+            [
+                "hold": "move", "command": run.command.code, "verdict": ending.code,
+                "commanded_mm": Self.number(step.commandedM(atMs: now) * 1000, digits: 1),
+                "measured_mm": step.measuredM.map { Self.number($0 * 1000, digits: 1) } ?? "none",
+                "duration_ms": now - (step.startMs ?? run.acceptedAtMs), "readings": step.readings,
+            ])
+    }
+
+    private func finishSpokenJaw(_ ending: SpokenEnding) {
+        guard let run = spokenJaw else { return }
+        spokenJaw = nil
+        model.spokenRecord(
+            "ended",
+            [
+                "hold": "jaws", "command": run.command.code, "verdict": ending.code, "commanded_mm": "none",
+                "measured_mm": "none", "duration_ms": model.clockMs() - run.jaw.startMs, "readings": run.jaw.readings,
+            ])
+    }
+
+    /// The session changed: a spoken hold the session dropped is over (its stop went out with the drop, or nothing is
+    /// left to stop), and one still running on leaving the operating routes is ended. STOP, a lost link and leaving
+    /// forget the direction of "a little more".
+    private func settleSpokenHolds(left: Bool, stopped: Bool, lostLink: Bool, blocked: Bool) {
+        if stopped || lostLink || left { rememberedDirection = nil }
+        guard !spokenStarting, !spokenStopping else { return }
+        let state = model.session.state
+        let dropped: SpokenEnding =
+            stopped ? .stop : lostLink ? .linkLost : blocked ? .slowLink : left ? .leftScreen : .endedByLink
+        if spokenMove != nil {
+            if !state.armMoving {
+                finishSpokenMove(dropped)
+            } else if left {
+                enqueue(.endSpokenHold(.leftScreen))
+            }
+        }
+        if let run = spokenJaw {
+            if state.gripperMoving != run.target {
+                finishSpokenJaw(dropped)
+            } else if left {
+                enqueue(.endSpokenHold(.leftScreen))
+            }
+        }
+    }
+
+    private static func number(_ value: Double, digits: Int) -> String { String(format: "%.\(digits)f", value) }
+
     // MARK: The wrist page
 
     private func changePage(_ page: PanelPage) {
+        if spokenHoldLive { return endSpokenHolds(.input) }
         guard page != panelPage else { return }
         guard precisionPanelOpen, buttons.down.isEmpty, slippedFingers.isEmpty, wristDown.isEmpty,
             buttons.engaged == nil, wristRamp == nil
@@ -630,6 +938,8 @@ final class OperatingController {
     private func pressWrist(_ button: WristButton) {
         guard wristDown.insert(button).inserted else { return }
         model.sessionRecord.note("wrist button \(button.rawValue) down")
+        // The finger comes first: the press ends a spoken hold, and the button is dead until it is lifted.
+        if spokenHoldLive { return endSpokenHolds(.input) }
         let state = model.session.state
         guard precisionPanelOpen, panelPage == .wrist, active, Self.operatingRoutes.contains(model.session.route),
             wristDown.count == 1, buttons.down.isEmpty, slippedFingers.isEmpty, !isEngaged, !arbiter.isHoldingAnInput,
