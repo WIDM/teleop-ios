@@ -1621,12 +1621,22 @@ final class SpokenMoveTests: XCTestCase {
                 say(.gripper(.close))
                 run(ms: 300)
                 let mark = model.cueLog.count
+                // The connection the hold ran on: a lost link's reconnect makes a new one.
+                let held: SpokenWire = wire
+                XCTAssertGreaterThan(held.count("jog_keepalive"), 0, "the hold's keepalive runs")
+                XCTAssertEqual(held.count("gripper_jog_stop"), 0)
                 end(self)
                 let name = "aids \(aids), \(verdict)"
                 XCTAssertEqual(ended()?["verdict"] as? String, verdict, name)
                 XCTAssertFalse(model.controller.spokenHoldLive, name)
                 XCTAssertNil(model.session.state.gripperMoving, name)
-                XCTAssertLessThanOrEqual(wire.count("gripper_jog_stop"), 1, name)
+                // Exactly one stop for every ending, a lost link's included: the app hands it to the connection the
+                // hold ran on.
+                XCTAssertEqual(held.count("gripper_jog_stop"), 1, name)
+                let keepalives = held.count("jog_keepalive")
+                idle(ms: 1_000)
+                XCTAssertEqual(held.count("jog_keepalive"), keepalives, "\(name): the keepalive stops")
+                XCTAssertEqual(held.count("gripper_jog_stop"), 1, "\(name): once")
                 let told = model.cueLog.dropFirst(mark).map(\.event)
                 XCTAssertFalse(told.contains { if case .letGo = $0 { true } else { false } }, "\(name): \(told)")
                 XCTAssertFalse(told.contains { if case .drive = $0 { true } else { false } }, "\(name): \(told)")
