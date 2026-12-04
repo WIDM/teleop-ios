@@ -30,7 +30,6 @@ struct OperatingScreen: View {
         // The screen stays awake while it shows: it is held, not looked at.
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
-            model.setPrecisionPanelOpen(false)
             model.operatingScreenLeft()
             UIApplication.shared.isIdleTimerDisabled = false
         }

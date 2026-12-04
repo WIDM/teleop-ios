@@ -150,5 +150,18 @@
       "lift_rise_m": 0.01,
       "follow_share": 0.75
     }
+  },
+  "voice": {
+    "little_m": 0.01,
+    "again_m": 0.005,
+    "max_step_m": 0.03,
+    "arrive_tolerance_m": 0.002,
+    "time_factor": 3,
+    "unmeasured_wait_s": 0.5,
+    "near_target_m": 0.1,
+    "close_limit_s": 6,
+    "open_limit_s": 4,
+    "jaw_still": 0.5,
+    "jaw_still_s": 0.6
   }
 }

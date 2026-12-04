@@ -84,7 +84,7 @@ public enum InputEvent: Equatable, Sendable {
 
 /// Where the arm hold the session starts takes its motion from. The input rules record `.phone` for each
 /// `.startTranslation` of a call (`InputArbiter.startsThisCall`); the app also uses `.pad` for a direction button's
-/// hold.
+/// hold and `.voice` for a spoken move.
 public enum ArmSource: Equatable, Sendable {
     /// The link follows the phone: a held translation, or a follow latched with no input down.
     case phone
@@ -92,6 +92,8 @@ public enum ArmSource: Equatable, Sendable {
     case pad
     /// The link streams the offsets of a move to a point the operator chose.
     case going
+    /// The link streams the offsets of a spoken move (`SpokenStep`) on the pad's path.
+    case voice
 }
 
 /// Why a press does nothing, as the operator will hear it (E2).

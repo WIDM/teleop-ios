@@ -62,6 +62,8 @@ public struct RobotProfile: Equatable, Sendable {
     /// used when the guide's aids ask for it. Nil: the grasp tolerance. `graspTolerance` keeps its other jobs (the
     /// level word, the approximate threshold, parity with the server model).
     public var onTargetWindow: SIMD2<Float>?
+    /// The numbers of spoken moves. Nil: this arm takes none, and a spoken command is refused as not available.
+    public var voice: VoiceProfile?
 
     public init(
         name: String,
@@ -86,7 +88,8 @@ public struct RobotProfile: Equatable, Sendable {
         recloseLoosensGrip: Bool,
         usesDirectionalBlockedFeedback: Bool,
         assist: AssistProfile,
-        onTargetWindow: SIMD2<Float>?
+        onTargetWindow: SIMD2<Float>?,
+        voice: VoiceProfile?
     ) {
         self.name = name
         self.toolOffset = toolOffset
@@ -111,6 +114,7 @@ public struct RobotProfile: Equatable, Sendable {
         self.usesDirectionalBlockedFeedback = usesDirectionalBlockedFeedback
         self.assist = assist
         self.onTargetWindow = onTargetWindow
+        self.voice = voice
     }
 
     public var gripperWorkspace: (low: SIMD3<Double>, high: SIMD3<Double>) {

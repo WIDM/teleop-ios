@@ -288,6 +288,71 @@ class CheckArmConstantsTests(unittest.TestCase):
             }
         )
 
+    def test_a_removed_or_written_spoken_move_number_fails(self):
+        removed = "the spoken amounts in code"
+        written = "a spoken-move number written as a default or a constant"
+        in_type = "replaced by voice.arrive_tolerance_m and voice.time_factor"
+        for text, what in (
+            ("public static let littleCentimetres = 1.0\n", removed),
+            ("let cm = VoiceAmount.littleCentimetres\n", removed),
+            ("static let againCentimetres = 0.5\n", removed),
+            ("var littleM = 0.01\n", written),
+            ("let againM: Double = 0.005\n", written),
+            ("static let maxStepM = 0.03\n", written),
+            ("jawStillS: Double = 0.6,\n", written),
+            ("var unmeasuredWaitS = 0.5\n", written),
+            ("struct SpokenStep {\n    var timeFactor = 3.0\n}\n", in_type),
+            (
+                "struct VoiceProfile {\n    var arriveToleranceM: Double = 0.002\n}\n",
+                in_type,
+            ),
+            ("extension SpokenJaw {\n    static let timeFactor = 2\n}\n", in_type),
+        ):
+            for relative in (APP, CORE):
+                out = self.assertFails({relative: text}, what, f"{relative}: {text}")
+                self.assertIn("put the number in the robot profile file", out)
+
+    def test_a_spoken_move_number_read_from_the_profile_passes(self):
+        self.assertPasses(
+            {
+                APP: "let m = profile.voice?.littleM\nvar littleM: Double\nlet f = voice.timeFactor\n"
+                "struct GoToLimits {\n    var timeFactor: Double\n}\nlet t = goTo.timeFactor * 2\n",
+                CORE: '// littleCentimetres is gone\nlet s = "againCentimetres = 0.5"\n'
+                "struct Other {\n    var timeFactor = 1.5\n}\n",
+                APP_TEST: "static let littleCentimetres = 1.0\nvar littleM = 0.01\n",
+                CORE_TEST: "static let voice = VoiceProfile(littleM: 0.01)\n",
+            }
+        )
+
+    def test_a_voice_profile_built_or_held_in_code_fails(self):
+        for relative, text in (
+            (APP, "let v = VoiceProfile(littleM: 0.01, againM: 0.005)\n"),
+            (CORE, "let v = VoiceProfile.init(littleM: 0.01)\n"),
+            (APP, "static let voice: VoiceProfile? = nil\n"),
+            (CORE, "static let voice = VoiceProfile.so101\n"),
+            (APP, "let voice: VoiceProfile = .init(littleM: 0.01, againM: 0.005)\n"),
+            (CORE, "let voice: VoiceProfile? = .init(littleM: 0.01)\n"),
+            (APP, "let v = TeleopCore.VoiceProfile(littleM: 0.01)\n"),
+            (CORE, "let v = TeleopCore.VoiceProfile.init(littleM: 0.01)\n"),
+            (APP, "let voices: [VoiceProfile] = [.init(littleM: 0.01, againM: 0.005)]\n"),
+            (CORE, "start(voice: .init(maxStepM: 0.03, nearTargetM: 0.1))\n"),
+        ):
+            out = self.assertFails(
+                {relative: text}, "spoken-move numbers", f"{relative}: {text}"
+            )
+            self.assertIn("put the number in the robot profile file", out)
+
+    def test_a_voice_profile_passed_around_or_built_in_the_profile_folder_passes(self):
+        self.assertPasses(
+            {
+                APP: "func use(_ voice: VoiceProfile?) -> Double? { voice?.againM }\nlet voice = profile.voice\n"
+                "let s = SpokenStep(distanceM: voice.littleM, limit: voice.closeLimitS)\nlet littleM: Double, againM: Double\n"
+                "move(by: again ? againM : littleM)\nreturn flag ? littleM : againM\n",
+                PROFILE: "public struct VoiceProfile {}\nlet v = VoiceProfile(littleM: 0.01)\n"
+                "let w: VoiceProfile = .init(littleM: 0.01)\nlet x = TeleopCore.VoiceProfile(littleM: 0.01)\n",
+            }
+        )
+
     def test_frames_held_or_built_in_code_fail(self):
         for relative, text in (
             (APP, "static let arm = Frames(forward: f, left: l, up: u)\n"),

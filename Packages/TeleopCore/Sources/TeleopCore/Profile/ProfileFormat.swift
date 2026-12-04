@@ -76,7 +76,8 @@ extension RobotProfile: Codable {
         let version = try container.decode(Int.self, forKey: "profile_version")
         guard version == Self.formatVersion else { throw ProfileFormatError.unsupportedVersion(version) }
         let top = try StrictObject(
-            checking: container, ["profile_version", "name", "robot", "server", "scene", "response", "assist"])
+            checking: container,
+            ["profile_version", "name", "robot", "server", "scene", "response", "assist", "voice"])
         let robot = try top.section("robot", ["directions", "wrist", "gripper", "motion"])
         let directions = try robot.section("directions", ["forward", "left", "up"])
         let server = try top.section(
@@ -173,7 +174,8 @@ extension RobotProfile: Codable {
             recloseLoosensGrip: try gripper.value("reclose_loosens_grip"),
             usesDirectionalBlockedFeedback: try response.value("directional_blocked_feedback"),
             assist: try top.value("assist"),
-            onTargetWindow: try scene.optionalVector2("on_target_window_m")
+            onTargetWindow: try scene.optionalVector2("on_target_window_m"),
+            voice: try top.optional("voice")
         )
     }
 
@@ -266,6 +268,7 @@ extension RobotProfile: Codable {
         try lowest.encode(self.lowest.quickMs, forKey: "quick_ms")
         try lowest.encode(self.lowest.descentMps, forKey: "descent_mps")
         try top.encode(assist, forKey: "assist")
+        try top.encode(voice, forKey: "voice")
     }
 
     private static func array(_ v: SIMD3<Float>) -> [Float] { [v.x, v.y, v.z] }
@@ -332,6 +335,36 @@ extension GraspHintRules: Codable {
         try c.encode(nearM, forKey: "near_m")
         try c.encode(liftRiseM, forKey: "lift_rise_m")
         try c.encode(followShare, forKey: "follow_share")
+    }
+}
+
+extension VoiceProfile: Codable {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.strictContainer([
+            "little_m", "again_m", "max_step_m", "arrive_tolerance_m", "time_factor", "unmeasured_wait_s",
+            "near_target_m", "close_limit_s", "open_limit_s", "jaw_still", "jaw_still_s",
+        ])
+        self.init(
+            littleM: try c.value("little_m"), againM: try c.value("again_m"), maxStepM: try c.value("max_step_m"),
+            arriveToleranceM: try c.value("arrive_tolerance_m"), timeFactor: try c.value("time_factor"),
+            unmeasuredWaitS: try c.value("unmeasured_wait_s"), nearTargetM: try c.value("near_target_m"),
+            closeLimitS: try c.value("close_limit_s"), openLimitS: try c.value("open_limit_s"),
+            jawStill: try c.value("jaw_still"), jawStillS: try c.value("jaw_still_s"))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: ProfileKey.self)
+        try c.encode(littleM, forKey: "little_m")
+        try c.encode(againM, forKey: "again_m")
+        try c.encode(maxStepM, forKey: "max_step_m")
+        try c.encode(arriveToleranceM, forKey: "arrive_tolerance_m")
+        try c.encode(timeFactor, forKey: "time_factor")
+        try c.encode(unmeasuredWaitS, forKey: "unmeasured_wait_s")
+        try c.encode(nearTargetM, forKey: "near_target_m")
+        try c.encode(closeLimitS, forKey: "close_limit_s")
+        try c.encode(openLimitS, forKey: "open_limit_s")
+        try c.encode(jawStill, forKey: "jaw_still")
+        try c.encode(jawStillS, forKey: "jaw_still_s")
     }
 }
 

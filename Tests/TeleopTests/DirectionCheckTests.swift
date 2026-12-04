@@ -263,7 +263,7 @@ private final class SwappingTransport: LinkTransport {
 
 /// The app's socket through a server that also tells the app it has a tool calibration, so the app drives the tool
 /// point (`tool_pos`) as it does against the simulator: the welcome gains `control_points` and `tool_calibration_id`.
-private final class ToolCalibratedTransport: LinkTransport {
+final class ToolCalibratedTransport: LinkTransport {
     var onText: ((String) -> Void)?
     var onClose: (() -> Void)?
     private let socket: WebSocketTransport

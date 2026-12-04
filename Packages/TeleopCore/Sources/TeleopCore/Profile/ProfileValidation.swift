@@ -188,6 +188,28 @@ extension RobotProfile {
         if assist.explain != nil && assist.guide == nil {
             faults.append("assist.explain is set, so assist.guide must be set too.")
         }
+        if let voice {
+            let numbers: [(String, Double)] = [
+                ("little_m", voice.littleM), ("again_m", voice.againM), ("max_step_m", voice.maxStepM),
+                ("arrive_tolerance_m", voice.arriveToleranceM), ("time_factor", voice.timeFactor),
+                ("unmeasured_wait_s", voice.unmeasuredWaitS), ("near_target_m", voice.nearTargetM),
+                ("close_limit_s", voice.closeLimitS), ("open_limit_s", voice.openLimitS),
+                ("jaw_still", voice.jawStill), ("jaw_still_s", voice.jawStillS),
+            ]
+            for (key, value) in numbers { positive("voice.\(key)", value) }
+            for (key, step) in [("little_m", voice.littleM), ("again_m", voice.againM)]
+            where step.isFinite && voice.maxStepM.isFinite && step > voice.maxStepM {
+                faults.append("voice.\(key) must not be above voice.max_step_m.")
+            }
+            // The smallest distance a phrase can ask for: "a little", "a little more", or the table's fewest
+            // centimetres.
+            let smallest = min(voice.littleM, voice.againM, Double(VoiceCommand.fewestCentimetres) / 100)
+            if voice.arriveToleranceM.isFinite, smallest.isFinite, voice.arriveToleranceM >= smallest {
+                faults.append(
+                    "voice.arrive_tolerance_m must be below the smallest distance a phrase asks for "
+                        + "(voice.little_m, voice.again_m and \(VoiceCommand.fewestCentimetres) cm).")
+            }
+        }
         return faults
     }
 }

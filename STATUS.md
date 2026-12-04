@@ -230,7 +230,10 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   the build is made.
 - Voice commands that move the arm. Choosing the movement axis by voice is an unfinished experiment, shown only when
   the app is launched with `-voiceEntry YES` (the voice check's mic is not shown then); the voice check above listens
-  only.
+  only. The rules of a spoken move and a spoken jaw hold are in the code with their tests, behind a door nothing on
+  the screen calls yet (docs/ARCHITECTURE.md, "The spoken door"): no button, string or sound of its own, so a person
+  using the app sees what 1.7.0 shows. On the in-app server model sixty spoken moves of "a little" each travelled
+  9.2 to 10.0 mm; the lab's simulator has not measured them.
 - Wrist buttons in buttons mode. They exist only on the Wrist page of Fine controls in the phone modes.
 - Distribution through TestFlight is handled in App Store Connect, outside the repository. The repository has what an
   upload needs (the privacy manifest `App/PrivacyInfo.xcprivacy`, which declares the install code as a device

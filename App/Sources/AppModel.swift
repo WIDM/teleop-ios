@@ -159,6 +159,10 @@ final class AppModel {
     /// The fine panel's wrist page starts the wrist hold the next `.wristStart` carries; the phone's rotation
     /// otherwise.
     @ObservationIgnored private var pendingWristFromPad = false
+    /// The spoken door starts the jaw hold the next `.gripperStart` of this target carries.
+    @ObservationIgnored private var pendingSpokenJaw: GripperState?
+    /// Why the link did not start the spoken hold just asked for, as the operator heard it; read once by the door.
+    @ObservationIgnored private var spokenStartRefusal: Refusal?
     /// Where the guide's view from above is drawn, in the operating screen's coordinates, which touches arrive in, as
     /// the screen reported it; nil while it is not drawn. Not observed: the screen reports it while laying out.
     @ObservationIgnored private(set) var guidePanelRect: SurfaceLayout.Rect?
@@ -360,6 +364,7 @@ final class AppModel {
         // Made before the players: with the switch stored on, their first `activate` sets the recording category.
         voiceCheck = VoiceCheckModel(
             on: voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false),
+            voice: profile.voice,
             recognizer: voiceCheckRecognizer ?? Self.voiceCheckRecognizer(),
             access: voiceCheckAccess ?? Self.voiceCheckAccess(),
             audio: voiceCheckAudio ?? (audible ? CueAudioCategory() : QuietCueAudio()))
@@ -461,6 +466,10 @@ final class AppModel {
         // A close that waited and never went out closed nothing: it is neither told nor watched.
         link.onGripperStartDropped = { [weak self] in if $0 == .closed { self?.graspCloseWaiting = nil } }
         link.onSimulatorLevel = { [weak self] in self?.simulatorLevelChanged(from: $0, to: $1) }
+        link.onTranslationStartSent = { [weak self] in
+            self?.controller.spokenStartSent(atMs: $0, steered: $1, coordinatedHeight: $2)
+        }
+        link.onMonitorEvents = { [weak self] in self?.controller.spokenMonitorEvents($0) }
         controller = OperatingController(
             model: self, mode: mode, hand: hand, constants: profile.inputConstants, assist: assist, now: inputClock
         )
@@ -746,8 +755,11 @@ final class AppModel {
         speechActive && voiceInputIdle && !cues.hasAudio && OperatingController.operatingRoutes.contains(session.route)
     }
 
-    /// The operating screen went away: a listen in progress ends uncounted.
+    /// The operating screen went away: the panel closes, and that is no operator's press (a spoken hold ends for
+    /// leaving the screen, not as a finger's input), the fingers it saw on the top band and the gear are forgotten,
+    /// then the voice check leaves and a listen in progress ends uncounted.
     func operatingScreenLeft() {
+        controller.screenLeft()
         voiceCheck.leave(reason: "left_screen")
     }
 
@@ -769,6 +781,78 @@ final class AppModel {
 
     /// Tests: every voice check event, as recorded.
     @ObservationIgnored var onVoiceCheckEvent: ((String, [String: Any]) -> Void)?
+
+    // MARK: Spoken moves
+
+    /// Each event of the spoken door, `accepted`, `refused` and `ended`, goes to the phone's diagnostic record as
+    /// `voice_move <event> k=v...` and out as telemetry, kind `voice_move_<event>`, when the link's telemetry is on.
+    func spokenRecord(_ kind: String, _ details: [String: Any]) {
+        sessionRecord.note(
+            "voice_move " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
+        experimentTiming.event(kind: "voice_move_" + kind, details: details)
+        onSpokenEvent?(kind, details)
+    }
+
+    /// Tests: every spoken door event, as recorded.
+    @ObservationIgnored var onSpokenEvent: ((String, [String: Any]) -> Void)?
+
+    /// The clock the link dates states by, which spoken moves are judged on.
+    func clockMs() -> Int { nowMs() }
+
+    /// The newest arm state's steered point, dated by its arrival, for the running spoken move; nil in practice and
+    /// before the first.
+    var spokenReading: SpokenStep.Reading? {
+        guard session.state.liveLink, let reading = link.steeredReading else { return nil }
+        return SpokenStep.Reading(arrivedAtMs: reading.arrivedAtMs, point: reading.point)
+    }
+
+    /// The newest jaw reading, dated by its arrival, for the running spoken jaw hold; nil in practice and before one.
+    var spokenJawReading: SpokenJaw.Reading? {
+        guard session.state.liveLink, let reading = link.newestJawReading else { return nil }
+        return SpokenJaw.Reading(arrivedAtMs: reading.arrivedAtMs, value: reading.value)
+    }
+
+    /// A move phrase is near enough the target: the pinch point of the newest state that reports `tool_pos` or
+    /// `ee_pos` and the target that state reports, both in the base frame, are at most `voice.near_target_m` apart
+    /// across the table (the two axes that are not up). The pinch point is the reported `tool_pos`, or, without it,
+    /// estimated from `ee_pos` as the guide does. True when there is no such state, it reports no target, it is not
+    /// fresh (the blocked rule's freshness), or in practice: no gate then.
+    func spokenMoveNearTarget(_ voice: VoiceProfile) -> Bool {
+        guard session.state.liveLink, let newest = link.newestPositioned,
+            nowMs() - newest.arrivedAtMs <= profile.blocked.freshMs, let object = newest.state.object
+        else { return true }
+        let state = newest.state
+        let pinch: SIMD3<Float>
+        if let tool = state.toolPoint {
+            pinch = SIMD3<Float>(tool)
+        } else if let gripper = state.endEffector {
+            pinch =
+                profile.pinchPoint(
+                    gripper: SIMD3<Float>(gripper), tool: nil, flexDeg: state.wristFlexDeg, rollDeg: state.wristRollDeg
+                ).point
+        } else {
+            return true
+        }
+        var across = SIMD3<Double>(pinch) - SIMD3<Double>(profile.inBase(world: SIMD3<Float>(object)))
+        across[profile.frames.up.axis.index] = 0
+        return simd_length(across) <= voice.nearTargetM
+    }
+
+    /// The spoken door is carrying a jaw start for `target` (nil once it is carried): `send` lets that start through
+    /// with the panel open, and one the link cannot send is noted for the door to end (`spokenJawNotSent`).
+    func spokenJawStart(_ target: GripperState?) {
+        pendingSpokenJaw = target
+        if target != nil { spokenJawNotSent = false }
+    }
+
+    /// The link could not send the spoken jaw start just carried; the session still holds it, as it holds a press.
+    @ObservationIgnored private(set) var spokenJawNotSent = false
+
+    /// Why the link did not start the spoken hold just asked for; nil when it gave no reason. Read once.
+    func takeSpokenStartRefusal() -> Refusal? {
+        defer { spokenStartRefusal = nil }
+        return spokenStartRefusal
+    }
 
     /// The device's recogniser for the table's phrases, or under `-voiceCheckHears <text>` a stand-in that hears it.
     /// It prepares no audio: the launch set the category. `system`: tests stand in for the system's steps of a listen.
@@ -1013,10 +1097,15 @@ final class AppModel {
         if controller?.precisionPanelOpen == true {
             let allowed: Bool
             switch action {
+            // A spoken hold is let through only for its own owner: the door holds the move or the jaw hold.
             case .holdArmStart:
-                allowed = pendingArmSource == .pad && controller.buttons.engaged?.direction != nil
+                allowed =
+                    (pendingArmSource == .pad && controller.buttons.engaged?.direction != nil)
+                    || (pendingArmSource == .voice && controller.spokenMove != nil)
             case .gripperStart(let target):
-                allowed = controller.buttons.engaged == (target == .open ? .open : .close)
+                allowed =
+                    controller.buttons.engaged == (target == .open ? .open : .close)
+                    || (pendingSpokenJaw == target && controller.spokenJaw?.target == target)
             case .wristStart:
                 allowed = pendingWristFromPad && controller.wristRamp != nil
             default:
@@ -1378,6 +1467,10 @@ final class AppModel {
         raise(.grasp(hint))
     }
 
+    /// Tests: each call of the grasp hints' two hooks, `press` (a gripper start went on the wire) and `release` (a
+    /// close was let go of).
+    @ObservationIgnored var onGraspHook: ((String) -> Void)?
+
     /// The attempt is over for every grasp hint: a reset, a new connection, new rules, or the hints out of reach.
     private func forgetGraspAttempt() {
         graspHints?.reset()
@@ -1397,6 +1490,7 @@ final class AppModel {
 
     /// A gripper press went on the wire (`target`), or the close key was let go (nil after a close).
     private func graspPressed(_ target: GripperState) {
+        onGraspHook?("press")
         guard session.state.liveLink else { return }
         if target == .open {
             graspHints?.openPressed()
@@ -1423,6 +1517,7 @@ final class AppModel {
     }
 
     private func graspCloseReleased() {
+        onGraspHook?("release")
         guard session.state.liveLink else { return }
         // A close that waited and went out since, with no state in between to count it: it counts now.
         if let waiting = graspCloseWaiting, !link.startWaiting, !graspStopped { closeWentOut(waiting) }
@@ -1553,7 +1648,9 @@ final class AppModel {
         let before = session.state
         let routeBefore = session.route
         let wasMoving = before.armMoving
-        let heldOnTheLink = Self.isLatency(action) && Self.heldControl(before) != nil && controller.loose == nil
+        let heldOnTheLink =
+            Self.isLatency(action) && Self.heldControl(before) != nil && controller.loose == nil
+            && !controller.spokenHoldLive
         // A server that counts episodes says every reset with a new episode, which arms the cue once (`stateArrived`).
         if action == .sceneResetDone, lastEpisode == nil { onTargetRearmOwed = true }
         session.perform(action)
@@ -1571,6 +1668,12 @@ final class AppModel {
         }
         if routeBefore != .p4, session.route == .p4 {
             UserDefaults.standard.set(true, forKey: Self.firstRunDoneKey)
+        }
+        // Any hold but a spoken move that starts moves the arm, the wrist or the jaws: "a little more" forgets.
+        if Self.isPress(action), Self.heldControl(session.state) != Self.heldControl(before),
+            Self.heldControl(session.state) != nil, pendingArmSource != .voice
+        {
+            controller.forgetSpokenDirection()
         }
         if session.state.liveLink { driveLink(action, before: before, fromServer: fromServer) }
         if !session.state.emergencyStop {
@@ -1714,6 +1817,17 @@ final class AppModel {
                 {
                     buttonHoldNotStarted()
                 }
+            case .voice:
+                // A spoken move: the pad's path, its vertical taken from the spoken direction, the spoken step's
+                // offsets. Nobody holds it, so the endings the link causes are told as a move's own, never with the
+                // words for letting go; nobody steers it into a limit on purpose, but the limit cues stay.
+                if link.startPadHold(
+                    vertical: controller.spokenMoveIsVertical, { [weak self] in self?.controller.spokenTarget() })
+                {
+                    link.holdIsLoose = true
+                } else {
+                    buttonHoldNotStarted()
+                }
             case .going:
                 // A move to a point the operator tapped: a hold on the pad's path, with the input rules' offsets.
                 // Nobody holds it, so the link tells the endings it causes as the move's own; nobody steers it, so the
@@ -1766,13 +1880,24 @@ final class AppModel {
             if let target = after.gripperMoving {
                 // The session keeps the press until it is released; nothing goes out, and the operator hears why.
                 if !link.startGripper(target) {
+                    var refusal: Refusal?
                     if link.simulatorStalled {
-                        raise(.refused(.simulatorStalled))
+                        refusal = .simulatorStalled
                     } else if link.resetPending {
-                        raise(.refused(.notReady))
+                        refusal = .notReady
+                    }
+                    if let refusal { raise(.refused(refusal)) }
+                    // A spoken jaw hold has no finger to release it: the door ends it.
+                    if pendingSpokenJaw == target {
+                        spokenStartRefusal = refusal
+                        spokenJawNotSent = true
                     }
                 } else {
                     graspPressed(target)
+                    if pendingSpokenJaw == target {
+                        link.holdIsLoose = true
+                        link.jawHoldIsSpoken = true
+                    }
                 }
             } else {
                 if before.gripperMoving == .closed { graspCloseReleased() }
@@ -1803,6 +1928,7 @@ final class AppModel {
         let reason = link.padStartRefusal ?? .busy
         log("link: button hold not started reason=\(reason.rawValue)")
         pendingRefusal = reason
+        if pendingArmSource == .voice { spokenStartRefusal = reason }
         session.perform(.holdArmEnd)
         session.pendingCue(.commandBlocked)
     }

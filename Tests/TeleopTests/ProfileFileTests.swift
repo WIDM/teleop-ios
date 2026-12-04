@@ -112,6 +112,17 @@ final class ProfileFileTests: XCTestCase {
             ("assist.grasp.liftRiseM", p.assist.grasp?.liftRiseM, Double?(0.01)),
             ("assist.grasp.followShare", p.assist.grasp?.followShare, Double?(0.75)),
             ("onTargetWindow", p.onTargetWindow, SIMD2<Float>?.none),
+            ("voice.littleM", p.voice?.littleM, Double?(0.01)),
+            ("voice.againM", p.voice?.againM, Double?(0.005)),
+            ("voice.maxStepM", p.voice?.maxStepM, Double?(0.03)),
+            ("voice.arriveToleranceM", p.voice?.arriveToleranceM, Double?(0.002)),
+            ("voice.timeFactor", p.voice?.timeFactor, Double?(3.0)),
+            ("voice.unmeasuredWaitS", p.voice?.unmeasuredWaitS, Double?(0.5)),
+            ("voice.nearTargetM", p.voice?.nearTargetM, Double?(0.1)),
+            ("voice.closeLimitS", p.voice?.closeLimitS, Double?(6.0)),
+            ("voice.openLimitS", p.voice?.openLimitS, Double?(4.0)),
+            ("voice.jawStill", p.voice?.jawStill, Double?(0.5)),
+            ("voice.jawStillS", p.voice?.jawStillS, Double?(0.6)),
         ]
     }
 
@@ -135,7 +146,7 @@ final class ProfileFileTests: XCTestCase {
                 || value is Frames
                 || value is WorldTurn || value is AssistProfile
                 || value is LockLimits || value is GoToLimits || value is GuideAids || value is ExplainAids
-                || value is ViewAim || value is GraspHintRules
+                || value is ViewAim || value is GraspHintRules || value is VoiceProfile
         }
         func fields(of value: Any, under prefix: String) -> [String] {
             Mirror(reflecting: value).children.flatMap { child -> [String] in

@@ -47,7 +47,8 @@ through `TestProfiles` in `Tests/TeleopTests`.
   "server":   { "link_signs": [ ... ], "stop_distance_m": ..., "resync": { ... }, ... },
   "scene":    { ..., "base_axes_in_world": { ... }, "tool_offset": { ..., "error_bound": { ... } } },
   "response": { "directional_blocked_feedback": ..., "blocked": { ... }, "lowest": { ... } },
-  "assist":   { "lock": ..., "go_to": { ..., "pacing": { ... } }, "guide": ..., "explain": ..., "views": ..., "grasp": ... }
+  "assist":   { "lock": ..., "go_to": { ..., "pacing": { ... } }, "guide": ..., "explain": ..., "views": ..., "grasp": ... },
+  "voice":    { "little_m": ..., "again_m": ..., "max_step_m": ..., ... }
 }
 ```
 
@@ -125,7 +126,9 @@ reports all of them at once. A profile is refused when:
   zero, or is given without `assist.go_to`;
 - `assist.explain` is given without `assist.guide`;
 - `assist.grasp.near_m` or `assist.grasp.lift_rise_m` is not above zero, or `assist.grasp.follow_share` is not above 0
-  and at most 1.
+  and at most 1;
+- `voice`, when given, has a number that is not above zero, `little_m` or `again_m` above `max_step_m`, or
+  `arrive_tolerance_m` not below the smallest distance a phrase asks for (`little_m`, `again_m` and 1 cm).
 
 ## Before the first move on a new arm
 
@@ -593,6 +596,36 @@ that were fine.
 
 `ARCHITECTURE.md` ("The hands-free aids" and "The guide's additions") says how each aid uses these numbers.
 
+### `voice`
+
+The numbers of spoken moves: a phrase such as 「前進一點」 moves the arm a short distance along one direction, and
+「夾緊」 and 「張開」 close and open the jaws. `voice` is an object or `null`; `null` means the arm takes no spoken
+moves, and a spoken command is refused as not available. Nothing here depends on `assist`: spoken moves are not one of
+the hands-free aids. A spoken move goes the pad's way at `robot.motion.fine_mps`, whatever the speed switch says.
+
+| Key | Unit | What it does | SO-101 |
+|---|---|---|---|
+| `little_m` | m | how far 「一點」 ("a little") moves | 0.01. On this arm 「一點」 and 「一公分」 are the same distance on purpose, so mishearing one as the other is harmless. An arm whose "a little" is not 1 cm makes that mix-up a move of the wrong length; the sentence said back before a move always says the number |
+| `again_m` | m | how far 「再一點」 ("a little more") moves, the same way as the last spoken move | 0.005 |
+| `max_step_m` | m | no spoken move is longer; a phrase that asks for more is refused. At least `little_m` and `again_m` | 0.03: the longest phrase of the table, 「三公分」 |
+| `arrive_tolerance_m` | m | a fresh measured position this far short of the distance, or nearer, has arrived. Below the smallest distance a phrase asks for | 0.002: the arm moves about 2 mm between two positions at the fine speed |
+| `time_factor` | factor | a spoken move ends after its distance over the fine speed, times this | 3: 3 s for 1 cm |
+| `unmeasured_wait_s` | s | with no measured position counted, how long the command waits at its end before the move ends | 0.5: positions come every 0.2 s on a healthy link |
+| `near_target_m` | m | a move phrase needs the pinch point this close to the reported target, across the table; with no reported target there is no such check | 0.1: as `assist.grasp.near_m` |
+| `close_limit_s` | s | a spoken close ends by then | 6 |
+| `open_limit_s` | s | a spoken open ends by then | 4 |
+| `jaw_still`, `jaw_still_s` | jaw unit, s | jaw readings within `jaw_still` of one another for `jaw_still_s`, after the jaws have moved: a spoken close has stopped closing | 0.5 and 0.6 |
+
+How to measure on a new arm: `little_m`, `again_m` and `max_step_m` are choices; keep `little_m` at 1 cm unless the
+operator is told. `arrive_tolerance_m`: the fine speed times the time between two positions on the server's listening
+connection. `time_factor`: hold a fine-panel direction button for 1 s a few times and read how far the arm went; the
+factor must leave room for the slowest. `jaw_still`: close the jaws on the target and read how much the reading still
+changes once they have stopped.
+
+What goes wrong when a value is wrong: an arrival tolerance that is too large stops short; a time factor that is too
+small ends moves before they arrive; an unmeasured wait under the time between positions ends moves that are measured;
+a jaw stillness that is too large ends a close before the jaws meet the target.
+
 ## Worked example: the SO-101's file, top to bottom
 
 `App/Resources/Profiles/so101-s4-sim.json`, read as one person would read it to write another arm's.
@@ -623,6 +656,8 @@ that were fine.
    400 ms apart); "Can't go lower." has its own numbers. They suit a server that sends about 12 to 17 states a second.
 9. `assist`: all five aids are on, with the numbers `assist` lists above: a latched follow runs for at most 30 s; a tap
    moves the pinch point at 0.04 m/s at 5 cm above the table.
+10. `voice`: 「一點」 is 1 cm and 「再一點」 0.5 cm, no spoken move is longer than 3 cm, a move has arrived 2 mm short,
+    and it ends after three times its distance over the fine speed.
 
 ## The whole file
 
@@ -783,6 +818,19 @@ this copy and the file differ.
       "lift_rise_m": 0.01,
       "follow_share": 0.75
     }
+  },
+  "voice": {
+    "little_m": 0.01,
+    "again_m": 0.005,
+    "max_step_m": 0.03,
+    "arrive_tolerance_m": 0.002,
+    "time_factor": 3,
+    "unmeasured_wait_s": 0.5,
+    "near_target_m": 0.1,
+    "close_limit_s": 6,
+    "open_limit_s": 4,
+    "jaw_still": 0.5,
+    "jaw_still_s": 0.6
   }
 }
 ```

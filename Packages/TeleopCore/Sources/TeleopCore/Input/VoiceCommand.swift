@@ -6,21 +6,10 @@ public enum VoiceDirection: String, CaseIterable, Equatable, Sendable {
 }
 
 /// What a move's amount word means. The distances behind `little` and `again` are not decided here: they belong to
-/// the robot's profile.
+/// the robot's profile (`VoiceProfile.metres(for:)`).
 public enum VoiceAmount: Equatable, Hashable, Sendable {
     case little
     case centimetres(Int)
-
-    /// "A little" in this build, in centimetres; the next step reads it from the robot's profile.
-    public static let littleCentimetres = 1.0
-
-    /// The distance the amount resolves to, in centimetres.
-    public var resolvedCentimetres: Double {
-        switch self {
-        case .little: return Self.littleCentimetres
-        case .centimetres(let n): return Double(n)
-        }
-    }
 }
 
 public enum VoiceJaws: String, Equatable, Sendable {
@@ -59,6 +48,13 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
     static let extraAmountWords: [(VoiceAmount, [String])] = [
         (.centimetres(1), ["一公分", "1公分"])
     ]
+
+    /// The fewest centimetres an amount word of the table names: the shortest move a phrase with a number asks for.
+    public static let fewestCentimetres: Int =
+        (amountWords + extraAmountWords).compactMap { amount, _ -> Int? in
+            if case .centimetres(let n) = amount { return n }
+            return nil
+        }.min()!
 
     static let againWords = ["再一點", "再一點點"]
     static let jawWords: [(VoiceJaws, [String])] = [
@@ -108,12 +104,15 @@ public enum VoiceCommand: Equatable, Hashable, Sendable {
         }
     }
 
-    /// Whether the two commands do the same: moves in the same direction whose amounts resolve to the same distance
-    /// (in this build "a little" and one centimetre are both 1 cm), or the same other command. The amount words stay
-    /// distinct: `self == other` still tells them apart.
-    public func sameMeaning(as other: VoiceCommand) -> Bool {
+    /// Whether the two commands do the same on the arm `voice` describes: moves in the same direction whose amounts
+    /// resolve to the same distance (on the SO-101 "a little" and one centimetre are both 1 cm), or the same other
+    /// command. With no `voice` section an amount has no distance, so only the same amount word does the same. The
+    /// amount words stay distinct: `self == other` still tells them apart.
+    public func sameMeaning(as other: VoiceCommand, voice: VoiceProfile?) -> Bool {
         if case .move(let direction, let amount) = self, case .move(let otherDirection, let otherAmount) = other {
-            return direction == otherDirection && amount.resolvedCentimetres == otherAmount.resolvedCentimetres
+            guard direction == otherDirection else { return false }
+            guard let voice else { return amount == otherAmount }
+            return voice.metres(for: amount) == voice.metres(for: otherAmount)
         }
         return self == other
     }

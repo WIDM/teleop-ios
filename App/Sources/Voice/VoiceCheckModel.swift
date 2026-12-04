@@ -25,7 +25,7 @@ final class VoiceCheckModel {
     private(set) var on: Bool
     /// Nil while the switch is off or a permission prompt is open.
     private(set) var readiness: VoiceCheckReadiness?
-    private(set) var check = VoiceCheck()
+    private(set) var check: VoiceCheck
     private(set) var listening = false
     /// The newest try, for the result line; nil before the first or after a redo or restart.
     private(set) var lastTry: VoiceCheck.Try?
@@ -63,8 +63,14 @@ final class VoiceCheckModel {
 
     /// - Parameter audio: told at once, with the switch stored on, to set the recording category at launch; made
     ///   before the players, whose first `activate` sets it.
-    init(on: Bool, recognizer: AxisSpeechRecognizing, access: VoiceCheckAccessing, audio: VoiceCheckAudioSession) {
+    /// - Parameter voice: the arm's spoken-move numbers (`RobotProfile.voice`): which amounts count as the same
+    ///   distance, and the distances the repeat-back says.
+    init(
+        on: Bool, voice: VoiceProfile?, recognizer: AxisSpeechRecognizing, access: VoiceCheckAccessing,
+        audio: VoiceCheckAudioSession
+    ) {
         self.on = on
+        check = VoiceCheck(voice: voice)
         openedOn = on
         self.recognizer = recognizer
         self.access = access
@@ -336,6 +342,6 @@ final class VoiceCheckModel {
                 ])
         }
         // Said at once, in the recording category set at launch, as the feature would say it.
-        if let parsed = one.parsed { speak(VoiceCheckWords.repeatBack(parsed)) }
+        if let parsed = one.parsed { speak(VoiceCheckWords.repeatBack(parsed, voice: check.voice)) }
     }
 }

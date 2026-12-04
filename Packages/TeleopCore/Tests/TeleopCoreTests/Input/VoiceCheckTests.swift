@@ -20,7 +20,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testPromptsRunThroughBothRoundsThenStop() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         XCTAssertEqual(
             check.prompt, VoiceCheck.Prompt(round: .read, index: 0, count: 63, meant: VoiceCheck.readOrder[0]))
         for _ in 0..<63 { check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300) }
@@ -34,7 +34,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testATryCountsAsRightWrongCommandOrNotUnderstood() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         let meant = check.prompt!.meant
         let other = VoiceCommand.canonical.first { $0 != meant }!
         XCTAssertEqual(check.record(heard: meant.canonicalPhrase, latencyMs: 250)?.outcome, .right)
@@ -49,7 +49,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testAListenWithNoTextCountsAsNothingHeardAndMovesOn() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         let first = check.prompt!
         let none = check.record(heard: "", latencyMs: nil)
         XCTAssertEqual(none?.outcome, .nothingHeard)
@@ -66,7 +66,7 @@ final class VoiceCheckTests: XCTestCase {
     /// Right means the same direction and distance: 一公分 answers 一點, since both resolve to 1 cm in this build; the
     /// amount word said stays in the try.
     func testATryIsScoredByWhatItWouldDoNotByItsAmountWord() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         while check.prompt?.meant != .move(.forward, .little) {
             check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 300)
         }
@@ -83,18 +83,22 @@ final class VoiceCheckTests: XCTestCase {
             XCTAssertEqual(check.prompt?.index, index)
             XCTAssertEqual(check.record(heard: heard, latencyMs: 300)?.outcome, outcome, heard)
         }
-        XCTAssertTrue(VoiceCommand.move(.left, .little).sameMeaning(as: .move(.left, .centimetres(1))))
-        XCTAssertFalse(VoiceCommand.move(.left, .little).sameMeaning(as: .move(.right, .centimetres(1))))
-        XCTAssertFalse(VoiceCommand.move(.up, .centimetres(2)).sameMeaning(as: .move(.up, .centimetres(3))))
-        XCTAssertTrue(VoiceCommand.again.sameMeaning(as: .again), "again matches only again")
-        XCTAssertFalse(VoiceCommand.again.sameMeaning(as: .move(.forward, .little)))
-        XCTAssertFalse(VoiceCommand.move(.forward, .little).sameMeaning(as: .again))
-        XCTAssertFalse(VoiceCommand.gripper(.close).sameMeaning(as: .gripper(.open)))
+        XCTAssertTrue(
+            VoiceCommand.move(.left, .little).sameMeaning(as: .move(.left, .centimetres(1)), voice: TestVoice.so101))
+        XCTAssertFalse(
+            VoiceCommand.move(.left, .little).sameMeaning(as: .move(.right, .centimetres(1)), voice: TestVoice.so101))
+        XCTAssertFalse(
+            VoiceCommand.move(.up, .centimetres(2)).sameMeaning(as: .move(.up, .centimetres(3)), voice: TestVoice.so101)
+        )
+        XCTAssertTrue(VoiceCommand.again.sameMeaning(as: .again, voice: TestVoice.so101), "again matches only again")
+        XCTAssertFalse(VoiceCommand.again.sameMeaning(as: .move(.forward, .little), voice: TestVoice.so101))
+        XCTAssertFalse(VoiceCommand.move(.forward, .little).sameMeaning(as: .again, voice: TestVoice.so101))
+        XCTAssertFalse(VoiceCommand.gripper(.close).sameMeaning(as: .gripper(.open), voice: TestVoice.so101))
         XCTAssertNotEqual(VoiceCommand.move(.left, .little), .move(.left, .centimetres(1)), "still distinct")
     }
 
     func testAFailedListenCountsAsListeningFailedAndIsARoundOneMiss() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         let failed = check.record(heard: "前進", latencyMs: 300, failure: "unavailable")
         XCTAssertEqual(failed?.outcome, .listeningFailed)
         XCTAssertEqual(failed?.failure, "unavailable")
@@ -109,7 +113,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testAListenThatNeverStartedIsNotATryAndIsCountedOnItsOwn() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         let first = check.prompt
         check.listenDidNotStart()
         check.listenDidNotStart()
@@ -129,7 +133,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testARedoneTryIsKeptAndARedoneWrongCommandShowsInTheSummary() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         let meant = check.prompt!.meant
         let other = VoiceCommand.canonical.first { $0 != meant }!
         check.record(heard: other.canonicalPhrase, latencyMs: 300)
@@ -149,7 +153,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testRedoAsksTheSamePromptAgainAndRestartBeginsAtTheTop() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         check.record(heard: "x", latencyMs: nil)
         check.record(heard: "y", latencyMs: nil)
         XCTAssertEqual(check.prompt?.index, 2)
@@ -164,7 +168,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testTheSummaryCountsPerRoundWithMedianAndWorstLatency() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         let latencies = [400, 100, 300, 200]
         for latency in latencies { check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: latency) }
         check.record(heard: "聽不懂", latencyMs: nil)
@@ -178,7 +182,7 @@ final class VoiceCheckTests: XCTestCase {
     }
 
     func testLatencyIsTakenOverParsedTriesAndATryAtTheLimitIsCountedNotTimed() {
-        var check = VoiceCheck()
+        var check = VoiceCheck(voice: TestVoice.so101)
         check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 600)
         check.record(heard: check.prompt!.meant.canonicalPhrase, latencyMs: 700)
         check.record(heard: "網上一點", latencyMs: 5400)
@@ -198,7 +202,7 @@ final class VoiceCheckTests: XCTestCase {
         func run(
             wrongAt: Set<Int> = [], missedAt: Set<Int> = [], silentAt: Set<Int> = [], failedAt: Set<Int> = []
         ) -> VoiceCheck.Summary {
-            var check = VoiceCheck()
+            var check = VoiceCheck(voice: TestVoice.so101)
             var index = 0
             while let prompt = check.prompt {
                 let heard: String
@@ -233,6 +237,6 @@ final class VoiceCheckTests: XCTestCase {
         let split = run(wrongAt: [70], missedAt: [1, 2])
         XCTAssertEqual(split.read.notUnderstood, 2)
         XCTAssertEqual(split.ownWords.wrongCommand, 1)
-        XCTAssertFalse(VoiceCheck().summary.gatePassed, "no try passes nothing")
+        XCTAssertFalse(VoiceCheck(voice: TestVoice.so101).summary.gatePassed, "no try passes nothing")
     }
 }

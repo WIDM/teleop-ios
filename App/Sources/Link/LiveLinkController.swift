@@ -63,6 +63,14 @@ final class LiveLinkController {
     private var wristFromPad = false
     /// The simulator's level changed, from the first to the second, as `SimStallDetector` decides.
     var onSimulatorLevel: ((SimStallDetector.Level, SimStallDetector.Level) -> Void)?
+    /// A translation hold's first start has just gone on the wire (not a resync's restart): when, on this link's
+    /// clock, where the point the hold steers stood in the newest state then (`steeredPoint`; nil when that state did
+    /// not report it), and whether the hold is on the coordinated-height path. The same with the aids on or off.
+    var onTranslationStartSent: ((_ atMs: Int, _ steered: SIMD3<Double>?, _ coordinatedHeight: Bool) -> Void)?
+    /// The feedback monitor's events for a state, as it gave them: before a clamp the work-area rule foresaw is turned
+    /// into `commandOutside` and before a clamp whose side was told, or whose face is not watched, is dropped. A spoken
+    /// move ends on the measured arm held at an edge or no longer following, which the cues alone no longer show.
+    var onMonitorEvents: (([FeedbackEvent]) -> Void)?
 
     /// How the control connection names itself in the server's log; the listening one adds " observer".
     let clientName: String
@@ -141,10 +149,17 @@ final class LiveLinkController {
     /// The work-area rule has spoken in the operator's current hold: the server's own clamp END for it would tell the
     /// same crossing twice.
     private var workAreaToldThisHold = false
-    /// The running translation hold is one nobody holds, such as a follow the input rules latched. Set by AppModel;
-    /// cleared when the hold ends here and when the link closes. While it is set, the endings this link causes are told
-    /// as the move's own endings, which are queued and never dropped.
+    /// The running hold is one nobody holds: a follow the input rules latched, a move to a tapped point, a spoken move
+    /// or a spoken jaw hold. Set by AppModel; cleared when the hold ends here (a jaw hold's in `stopGripper`) and when
+    /// the link closes. While it is set, the endings this link causes are told as the move's own endings, queued and
+    /// never dropped, and, for a translation hold, one the server's reason has another cue for is not told again
+    /// (`toldOnce`).
     var holdIsLoose = false
+    /// The running jaw hold is a spoken one. Set by AppModel where the spoken jaw hold's start goes out; cleared when
+    /// the jaws stop (`stopGripper`), when the server ends the jaw hold and when the link closes. Only then is a jaw
+    /// hold the server ends for a reason another cue tells told by that cue alone (`toldOnce`); a pressed jaw hold is
+    /// told as it always was, whatever else `holdIsLoose` marks.
+    var jawHoldIsSpoken = false
     /// The running translation hold is a move to a point the operator tapped, which he does not steer. Set by AppModel
     /// with `holdIsLoose`; cleared with it. A limit such a move meets is told once, by the move's own ending: neither
     /// the work-area rule, the server's clamp END, "Blocked." nor "Can't go lower." plays during it, and the guide
@@ -164,6 +179,9 @@ final class LiveLinkController {
     private(set) var newestArmState: ServerState?
     /// When `newestArmState` arrived.
     private var newestArmAtMs: Int?
+    /// The newest `state` from either connection that carried `tool_pos` or `ee_pos`, and when it arrived.
+    private var newestPositionedState: ServerState?
+    private var newestPositionedAtMs: Int?
     /// The newest round trips, as many as the feedback monitor's acceptance time is the median of: half the median is
     /// how long a state took to get here after the server measured it.
     private var roundTrips: [Int] = []
@@ -374,6 +392,40 @@ final class LiveLinkController {
     /// answer never leaves taps waiting; and when the link closes. Before that wait a state from the listening
     /// connection never counts: it may have been measured before the stop and still arrive after the answer.
     var armHeardAfterLastStop: Bool { stopUnanswered == nil }
+    /// The server has given its final answer to the last control this phone stopped.
+    var lastStopAnswered: Bool { link?.unfinishedStop == nil }
+    /// This connection has reported an arm position since it opened.
+    var positionsReported: Bool { newestArmState != nil }
+
+    /// The point the running translation hold steers, in `state`: the tool point on the tool-point path, the gripper
+    /// link otherwise. Nil when the state does not report it.
+    func steeredPoint(in state: ServerState?) -> SIMD3<Double>? {
+        holdParams.toolCalibrationID != nil ? state?.toolPoint : state?.endEffector
+    }
+
+    /// The newest arm state's steered point with when that state arrived, for a spoken move; nil before the first.
+    var steeredReading: (arrivedAtMs: Int, point: SIMD3<Double>?)? {
+        newestArmAtMs.map { ($0, steeredPoint(in: newestArmState)) }
+    }
+
+    /// The newest jaw reading, in `robot.gripper.unit`, with when its state arrived; nil before one.
+    var newestJawReading: (arrivedAtMs: Int, value: Double)? {
+        guard let at = newestStateAtMs, let value = newestState?.gripperDeg else { return nil }
+        return (at, value)
+    }
+
+    /// The newest state from either connection that reports `tool_pos` or `ee_pos`, and when it arrived; nil before
+    /// the first. A state with neither never makes it newer.
+    var newestPositioned: (state: ServerState, arrivedAtMs: Int)? {
+        guard let state = newestPositionedState, let at = newestPositionedAtMs else { return nil }
+        return (state, at)
+    }
+
+    /// The newest arm state and when it arrived, on this link's clock; nil before the first.
+    var newestArm: (state: ServerState, arrivedAtMs: Int)? {
+        guard let state = newestArmState, let at = newestArmAtMs else { return nil }
+        return (state, at)
+    }
 
     /// The guide's aids this link runs; nil is version 1.0.1. `gripperBox`: the work box in gripper-link space, robot
     /// base frame, which the server keeps the gripper link inside. `sides`: the faces of that box the work-area rule
@@ -498,9 +550,12 @@ final class LiveLinkController {
         lastTickAtMs = nil
         holdIsLoose = false
         holdIsGoing = false
+        jawHoldIsSpoken = false
         looseEnding = nil
         newestArmState = nil
         newestArmAtMs = nil
+        newestPositionedState = nil
+        newestPositionedAtMs = nil
         leadCapped = false
         stopUnanswered = nil
         lastNotedStop = nil
@@ -792,6 +847,9 @@ final class LiveLinkController {
         link?.gripperJogStop()
         noteStopSent()
         monitor.released(.gripper(.open))
+        // A spoken jaw hold is one nobody holds too; its marks go with it.
+        if !translating { holdIsLoose = false }
+        jawHoldIsSpoken = false
     }
 
     /// A wrist hold whose angle comes from `setWristTarget`. False when the move could not start.
@@ -1187,7 +1245,9 @@ final class LiveLinkController {
             onLog?("link: gripper hold ended by server: \(reason)")
             if link.lastStart?.kind == .gripper(.open) { objectHold.apply(.openRefused) }
             observeStall(.refused(request: "gripper_jog_start", reason: reason))
-            emit(monitor.startRefused(reason: reason, at: nowMs()))
+            let spoken = jawHoldIsSpoken
+            jawHoldIsSpoken = false
+            emit(toldOnce(monitor.startRefused(reason: reason, at: nowMs()), serverReason: reason, loose: spoken))
             onAction?(.gripperEnd)
         case .turnRefused(let reason):
             onLog?("link: wrist hold ended by server: \(reason)")
@@ -1255,12 +1315,17 @@ final class LiveLinkController {
         newestState = state
         if state.activity != coordinatedLeftOverLabel { coordinatedLeftOverLabel = nil }
         newestStateAtMs = nowMs()
+        if state.endEffector != nil || state.toolPoint != nil {
+            newestPositionedState = state
+            newestPositionedAtMs = nowMs()
+        }
         if state.endEffector != nil {
             newestArmState = state
             newestArmAtMs = nowMs()
             if !toolResync { armHeard(onControl: onControl) }
         }
         var events = monitor.observe(state, at: nowMs())
+        if !events.isEmpty { onMonitorEvents?(events) }
         objectHold.stateArrived(state)
         jawsReminder.stateArrived(state)
         if events.contains(.contact) { objectHold.apply(.contactReported) }
@@ -1348,6 +1413,10 @@ final class LiveLinkController {
                 : measuredControlPoint
         }
         let operatorStart = !restarting
+        if start.kind == .pose, operatorStart {
+            onTranslationStartSent?(
+                start.atMs, steeredPoint(in: newestArmState), holdParams.toolMotion == .coordinatedHeight)
+        }
         feedbackStartSent(start.kind, restart: restarting, at: start.atMs)
         restarting = false
         noteGripping()
@@ -1458,8 +1527,16 @@ final class LiveLinkController {
         guard holdIsLoose else { return emit(events) }
         let converted = events.contains(where: Self.endsTheHold)
         let toldElsewhere = serverReason.map(FeedbackMonitor.isToldElsewhere) ?? false
-        emit(toldElsewhere ? events.filter { !Self.endsTheHold($0) } : events)
+        emit(toldOnce(events, serverReason: serverReason, loose: holdIsLoose))
         looseEnding = converted || toldElsewhere ? .announced : .unnamed
+    }
+
+    /// For a hold nobody holds (`loose`: a loose translation hold, or a spoken jaw hold) the server ended for a reason
+    /// another cue tells, the events without the let-go or refusal: that one cue is the only one, never "Stopped here."
+    /// with refusal words beside the alarm. Anything else unchanged.
+    private func toldOnce(_ events: [FeedbackEvent], serverReason: String?, loose: Bool) -> [FeedbackEvent] {
+        guard loose, let serverReason, FeedbackMonitor.isToldElsewhere(serverReason) else { return events }
+        return events.filter { !Self.endsTheHold($0) }
     }
 
     /// A let-go or a refusal: what the link says when a hold it ran has ended.

@@ -55,11 +55,13 @@ public struct VoiceCheck: Equatable, Sendable {
         public let latencyMs: Int?
         /// The recogniser ended the listen at its limit (`VoiceAxisEndpoint.listenLimit`): counted, not timed.
         public let reachedLimit: Bool
+        /// The arm's spoken-move numbers the try was counted with: they say which amounts go the same distance.
+        public let voice: VoiceProfile?
         public var outcome: Outcome {
             if failure != nil { return .listeningFailed }
             if heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nothingHeard }
             guard let parsed else { return .notUnderstood }
-            return parsed.sameMeaning(as: meant) ? .right : .wrongCommand
+            return parsed.sameMeaning(as: meant, voice: voice) ? .right : .wrongCommand
         }
     }
 
@@ -105,8 +107,13 @@ public struct VoiceCheck: Equatable, Sendable {
     public private(set) var redone: [Try] = []
     /// Listens that failed before any audio was taken. Not tries: the prompt stays and nothing else counts them.
     public private(set) var notStarted = 0
+    /// The arm's spoken-move numbers, from its profile: "a little" counts as right for a number of centimetres when
+    /// the two go the same distance there.
+    public let voice: VoiceProfile?
 
-    public init() {}
+    public init(voice: VoiceProfile?) {
+        self.voice = voice
+    }
 
     public static func order(_ round: Round) -> [VoiceCommand] {
         round == .read ? readOrder : ownWordsOrder
@@ -135,7 +142,7 @@ public struct VoiceCheck: Equatable, Sendable {
         let one = Try(
             round: prompt.round, index: prompt.index, meant: prompt.meant, heard: heard,
             parsed: failure == nil ? VoiceCommand.parse(heard) : nil, failure: failure,
-            latencyMs: reachedLimit || failure != nil ? nil : latencyMs, reachedLimit: reachedLimit)
+            latencyMs: reachedLimit || failure != nil ? nil : latencyMs, reachedLimit: reachedLimit, voice: voice)
         tries.append(one)
         return one
     }
