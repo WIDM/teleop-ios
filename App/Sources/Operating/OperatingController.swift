@@ -756,7 +756,8 @@ final class OperatingController {
         let now = model.clockMs()
         let start = model.session.state.liveLink ? model.link.newestJawReading?.value : nil
         spokenJaw = SpokenJawRun(
-            command: command, target: target, jaw: SpokenJaw(jaws: jaws, startMs: now, voice: voice, startReading: start)
+            command: command, target: target,
+            jaw: SpokenJaw(jaws: jaws, startMs: now, voice: voice, startReading: start)
         )
         spokenStarting = true
         model.spokenJawStart(target)
@@ -791,7 +792,9 @@ final class OperatingController {
 
     /// The running spoken move goes along up or down: the link takes the coordinated-height path for it where the
     /// server has one.
-    var spokenMoveIsVertical: Bool { spokenMove.map { $0.step.direction == .up || $0.step.direction == .down } ?? false }
+    var spokenMoveIsVertical: Bool {
+        spokenMove.map { $0.step.direction == .up || $0.step.direction == .down } ?? false
+    }
 
     /// The spoken move's first start went on the wire at `atMs`, with the steered point where `steered` says.
     func spokenStartSent(atMs: Int, steered: SIMD3<Double>?, coordinatedHeight: Bool) {

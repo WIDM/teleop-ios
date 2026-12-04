@@ -504,7 +504,8 @@ final class SpokenMoveTests: XCTestCase {
             run(ms: 5_000, until: { !self.model.controller.spokenHoldLive })
             XCTAssertEqual(ended()?["verdict"] as? String, "blocked", "aids \(aids)")
             XCTAssertTrue(
-                model.cueLog.contains { $0.event == .limit(.blocked) }, "aids \(aids): the hint is said as for a finger")
+                model.cueLog.contains { $0.event == .limit(.blocked) },
+                "aids \(aids): the hint is said as for a finger")
             XCTAssertEqual(wire.count("pose_stop"), 1, "aids \(aids)")
         }
     }
@@ -531,7 +532,8 @@ final class SpokenMoveTests: XCTestCase {
         tick()
         XCTAssertEqual(ended()?["verdict"] as? String, "blocked")
         XCTAssertFalse(
-            model.cueLog.dropFirst(mark).contains { $0.event == .limit(.workspace) }, "the clamp's own cue was replaced")
+            model.cueLog.dropFirst(mark).contains { $0.event == .limit(.workspace) },
+            "the clamp's own cue was replaced")
     }
 
     /// `commandOutside` alone, the prediction that the command lies outside the area, does not end a move; the lowest
@@ -607,7 +609,11 @@ final class SpokenMoveTests: XCTestCase {
             XCTAssertFalse(model.controller.spokenHoldLive, verdict)
             XCTAssertFalse(model.session.state.armMoving, verdict)
             XCTAssertLessThanOrEqual(wire.count("pose_stop"), 1, verdict)
-            if verdict == "stop" { XCTAssertEqual(wire.count("estop"), 1) } else { XCTAssertEqual(wire.count("pose_stop"), 1, verdict) }
+            if verdict == "stop" {
+                XCTAssertEqual(wire.count("estop"), 1)
+            } else {
+                XCTAssertEqual(wire.count("pose_stop"), 1, verdict)
+            }
         }
     }
 
@@ -773,7 +779,10 @@ final class SpokenMoveTests: XCTestCase {
                 "control surface", { $0.touch(1, .began, at: $0.centre(surface($0.model).controlSurface)) },
                 { $0.touch(1, .ended, at: $0.centre(surface($0.model).controlSurface)) }
             ),
-            ("gear", { $0.touch(2, .began, at: $0.centre(surface($0.model).gear)) }, { $0.touch(2, .ended, at: $0.centre(surface($0.model).gear)) }),
+            (
+                "gear", { $0.touch(2, .began, at: $0.centre(surface($0.model).gear)) },
+                { $0.touch(2, .ended, at: $0.centre(surface($0.model).gear)) }
+            ),
             (
                 "top band", { $0.touch(3, .began, at: $0.centre(surface($0.model).topBand)) },
                 { $0.touch(3, .ended, at: $0.centre(surface($0.model).topBand)) }
