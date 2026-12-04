@@ -1206,6 +1206,26 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(ended()?["verdict"] as? String, "left_screen")
     }
 
+    /// A finger resting on the gear and one on the top band when the operating screen goes away, with no touch end:
+    /// the new screen's touch ids start again at 1, so the door must not keep the old ones. Back on the screen, a
+    /// spoken command is accepted.
+    func testFingersLeftOnTheBandAndGearWhenTheScreenGoesDoNotBlockTheDoor() {
+        bringUp()
+        let layout = model.operating.layout!
+        touch(1, .began, at: centre(layout.gear))
+        touch(2, .began, at: centre(layout.topBand))
+        clock += 150
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "the fingers rest")
+        model.send(.openSettings)
+        model.operatingScreenLeft()
+        model.send(.settingsDone)
+        clock += 150
+        say(little(.left))
+        XCTAssertNotNil(accepted(), "back on the screen: \(refused() ?? "no refusal")")
+        XCTAssertEqual(wire.count("pose_start"), 1)
+    }
+
     /// A server that reports the tool point without the gripper link: the near-target gate works from `tool_pos`.
     func testTheNearTargetGateFromTheToolPointAlone() {
         bringUp()

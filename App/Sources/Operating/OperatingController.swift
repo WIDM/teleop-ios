@@ -684,8 +684,14 @@ final class OperatingController {
     /// An ending closes the panel: not the operator's press, so a spoken hold ends for that ending's own reason.
     private func closePanel() { enqueue(.precision(false, byOperator: false)) }
 
-    /// The operating screen went away: its panel closes, which no finger pressed.
-    func screenLeft() { closePanel() }
+    /// The operating screen went away: its panel closes, which no finger pressed, and the fingers it last saw on the
+    /// top band and the gear are forgotten. Its touch surface goes with it and the next one numbers its touches from 1
+    /// again, so an old id would never see its end and would hold the door and the panel shut.
+    func screenLeft() {
+        closePanel()
+        topBandTouchEpochs = [:]
+        gearTouches = []
+    }
 
     /// The door. Each check refuses in this order, the first that fails wins: the arm takes spoken commands, the app
     /// is in a phone mode, active and on an operating route; nothing is engaged or held (a finger resting on the top
