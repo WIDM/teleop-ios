@@ -149,9 +149,10 @@ final class LiveLinkController {
     /// The work-area rule has spoken in the operator's current hold: the server's own clamp END for it would tell the
     /// same crossing twice.
     private var workAreaToldThisHold = false
-    /// The running translation hold is one nobody holds, such as a follow the input rules latched or a spoken move, or
-    /// the running jaw hold is a spoken one. Set by AppModel; cleared when the hold ends here and when the link closes. While it is set, the endings this link causes are told
-    /// as the move's own endings, which are queued and never dropped.
+    /// The running hold is one nobody holds: a follow the input rules latched, a move to a tapped point, a spoken move
+    /// or a spoken jaw hold. Set by AppModel; cleared when the hold ends here (a jaw hold's in `stopGripper`) and when
+    /// the link closes. While it is set, the endings this link causes are told as the move's own endings, queued and
+    /// never dropped, and one the server's reason has another cue for is not told again (`toldOnce`).
     var holdIsLoose = false
     /// The running translation hold is a move to a point the operator tapped, which he does not steer. Set by AppModel
     /// with `holdIsLoose`; cleared with it. A limit such a move meets is told once, by the move's own ending: neither
@@ -1224,7 +1225,7 @@ final class LiveLinkController {
             onLog?("link: gripper hold ended by server: \(reason)")
             if link.lastStart?.kind == .gripper(.open) { objectHold.apply(.openRefused) }
             observeStall(.refused(request: "gripper_jog_start", reason: reason))
-            emit(monitor.startRefused(reason: reason, at: nowMs()))
+            emit(toldOnce(monitor.startRefused(reason: reason, at: nowMs()), serverReason: reason))
             onAction?(.gripperEnd)
         case .turnRefused(let reason):
             onLog?("link: wrist hold ended by server: \(reason)")
@@ -1500,8 +1501,16 @@ final class LiveLinkController {
         guard holdIsLoose else { return emit(events) }
         let converted = events.contains(where: Self.endsTheHold)
         let toldElsewhere = serverReason.map(FeedbackMonitor.isToldElsewhere) ?? false
-        emit(toldElsewhere ? events.filter { !Self.endsTheHold($0) } : events)
+        emit(toldOnce(events, serverReason: serverReason))
         looseEnding = converted || toldElsewhere ? .announced : .unnamed
+    }
+
+    /// For a hold nobody holds (a spoken jaw hold among them) the server ended for a reason another cue tells, the
+    /// events without the let-go or refusal: that one cue is the only one, never "Stopped here." with refusal words
+    /// beside the alarm. Anything else unchanged.
+    private func toldOnce(_ events: [FeedbackEvent], serverReason: String?) -> [FeedbackEvent] {
+        guard holdIsLoose, let serverReason, FeedbackMonitor.isToldElsewhere(serverReason) else { return events }
+        return events.filter { !Self.endsTheHold($0) }
     }
 
     /// A let-go or a refusal: what the link says when a hold it ran has ended.

@@ -1116,4 +1116,35 @@ final class SpokenMoveTests: XCTestCase {
                 "\(name): a pressed close follows the arm's rule")
         }
     }
+
+    /// The server refuses a spoken jaw hold after it was taken as accepted, for a stopped robot: the alarm alone tells
+    /// it, never "Stopped here." with the refusal words. A watchdog's ending of one is told as the hold's own ending.
+    func testAJawHoldTheServerEndsIsToldOnce() {
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            say(.gripper(.close))
+            run(ms: 400)
+            XCTAssertTrue(model.cueLog.contains { $0.event == .holdLive }, "aids \(aids): accepted")
+            var mark = model.cueLog.count
+            var start = wire.messages("gripper_jog_start").last!["seq"] as! Int
+            wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": "estop_active"])
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", "aids \(aids)")
+            XCTAssertFalse(model.controller.spokenHoldLive)
+            wire.server("state", ["estop": true, "gripper": "closed"])
+            XCTAssertEqual(
+                model.cueLog.dropFirst(mark).map(\.event), [.emergencyStop(.other, takeDiscarded: false)],
+                "aids \(aids): the alarm and nothing else")
+
+            bringUp(aids: aids)
+            say(.gripper(.open))
+            run(ms: 400)
+            mark = model.cueLog.count
+            start = wire.messages("gripper_jog_start").last!["seq"] as! Int
+            wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": "gripper_watchdog_timeout"])
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", "aids \(aids)")
+            let told = model.cueLog.dropFirst(mark).map(\.event)
+            XCTAssertEqual(told, [.drive(.ended(.linkHiccup))], "aids \(aids): the hold's own ending, once")
+            XCTAssertEqual(wire.count("gripper_jog_stop"), 0, "aids \(aids): the server ended it")
+        }
+    }
 }
