@@ -405,6 +405,12 @@ final class LiveLinkController {
         return (at, value)
     }
 
+    /// The newest state from either connection, whatever it reports, and when it arrived; nil before the first.
+    var newestReport: (state: ServerState, arrivedAtMs: Int)? {
+        guard let state = newestState, let at = newestStateAtMs else { return nil }
+        return (state, at)
+    }
+
     /// The newest arm state and when it arrived, on this link's clock; nil before the first.
     var newestArm: (state: ServerState, arrivedAtMs: Int)? {
         guard let state = newestArmState, let at = newestArmAtMs else { return nil }

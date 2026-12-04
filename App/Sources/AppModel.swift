@@ -812,19 +812,28 @@ final class AppModel {
         return SpokenJaw.Reading(arrivedAtMs: reading.arrivedAtMs, value: reading.value)
     }
 
-    /// A move phrase is near enough the target: the pinch point of the newest arm state and the target it reports,
-    /// both in the base frame, are at most `voice.near_target_m` apart across the table (the two axes that are not
-    /// up). True with no reported target, no fresh state (the blocked rule's freshness) or in practice: no gate then.
+    /// A move phrase is near enough the target: the pinch point of the newest state and the target it reports, both
+    /// in the base frame, are at most `voice.near_target_m` apart across the table (the two axes that are not up). The
+    /// pinch point is the reported `tool_pos`, or, without it, estimated from `ee_pos` as the guide does. True when the
+    /// newest state reports no target or no pinch point, is not fresh (the blocked rule's freshness), or in practice:
+    /// no gate then.
     func spokenMoveNearTarget(_ voice: VoiceProfile) -> Bool {
-        guard session.state.liveLink, let newest = link.newestArm,
-            nowMs() - newest.arrivedAtMs <= profile.blocked.freshMs, let gripper = newest.state.endEffector,
-            let object = newest.state.object
+        guard session.state.liveLink, let newest = link.newestReport,
+            nowMs() - newest.arrivedAtMs <= profile.blocked.freshMs, let object = newest.state.object
         else { return true }
         let state = newest.state
-        let pinch = profile.pinchPoint(
-            gripper: SIMD3<Float>(gripper), tool: state.toolPoint.map { SIMD3<Float>($0) },
-            flexDeg: state.wristFlexDeg, rollDeg: state.wristRollDeg)
-        var across = SIMD3<Double>(pinch.point) - SIMD3<Double>(profile.inBase(world: SIMD3<Float>(object)))
+        let pinch: SIMD3<Float>
+        if let tool = state.toolPoint {
+            pinch = SIMD3<Float>(tool)
+        } else if let gripper = state.endEffector {
+            pinch =
+                profile.pinchPoint(
+                    gripper: SIMD3<Float>(gripper), tool: nil, flexDeg: state.wristFlexDeg, rollDeg: state.wristRollDeg
+                ).point
+        } else {
+            return true
+        }
+        var across = SIMD3<Double>(pinch) - SIMD3<Double>(profile.inBase(world: SIMD3<Float>(object)))
         across[profile.frames.up.axis.index] = 0
         return simd_length(across) <= voice.nearTargetM
     }

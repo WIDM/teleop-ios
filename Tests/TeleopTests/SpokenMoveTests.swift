@@ -119,11 +119,14 @@ final class SpokenMoveTests: XCTestCase {
                 .point)
     }
 
-    private func statePayload(ik: String = "ok", jaw: Double? = nil, extra: [String: Any] = [:]) -> [String: Any] {
+    /// `ee`: false leaves out the gripper link, so the state reports only the tool point.
+    private func statePayload(
+        ik: String = "ok", jaw: Double? = nil, extra: [String: Any] = [:], ee: Bool = true
+    ) -> [String: Any] {
         var payload: [String: Any] = [
-            "estop": false, "ik": ik, "gripper": "open", "ee_pos": [arm.x, arm.y, arm.z],
-            "tool_pos": [tool.x, tool.y, tool.z],
+            "estop": false, "ik": ik, "gripper": "open", "tool_pos": [tool.x, tool.y, tool.z],
         ]
+        if ee { payload["ee_pos"] = [arm.x, arm.y, arm.z] }
         if let object { payload["object_pos"] = [object.x, object.y, object.z] }
         if let jaw { payload["gripper_deg"] = jaw }
         for (key, value) in extra { payload[key] = value }
@@ -131,8 +134,8 @@ final class SpokenMoveTests: XCTestCase {
     }
 
     /// One state on the listening connection, as the server sends every 200 ms during a hold.
-    private func report(ik: String = "ok", jaw: Double? = nil, extra: [String: Any] = [:]) {
-        observer?.server("state", statePayload(ik: ik, jaw: jaw, extra: extra))
+    private func report(ik: String = "ok", jaw: Double? = nil, extra: [String: Any] = [:], ee: Bool = true) {
+        observer?.server("state", statePayload(ik: ik, jaw: jaw, extra: extra, ee: ee))
     }
 
     /// One 33 ms tick of both timers, with the probes answered.
@@ -1188,5 +1191,18 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertNil(ended())
         model.send(.openSettings)
         XCTAssertEqual(ended()?["verdict"] as? String, "left_screen")
+    }
+
+    /// A server that reports the tool point without the gripper link: the near-target gate works from `tool_pos`.
+    func testTheNearTargetGateFromTheToolPointAlone() {
+        bringUp()
+        object = model.profile.frames.world(fromBase: tool + SIMD3(0.08, 0.08, 0))
+        report(ee: false)
+        say(little(.left))
+        XCTAssertEqual(refused(), "too_far_from_target", "11.3 cm across from the tool point")
+        object = model.profile.frames.world(fromBase: tool + SIMD3(0.05, 0, 0.2))
+        report(ee: false)
+        say(little(.left))
+        XCTAssertNotNil(accepted(), "5 cm across")
     }
 }
