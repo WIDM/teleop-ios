@@ -48,6 +48,12 @@ loader, the profile files, the tests, the build settings and the test plans this
      differently for one arm has a field in the profile for it; it never asks which arm it is.
  12. the wrist lead bound's `freshStateMs` given a number as a default inside `WristLeadBound` or `WristLeadLimits`
      (`var freshStateMs = 400`, `freshStateMs: Int = 400`), which is `robot.wrist.lead.fresh_state_ms` of the profile.
+ 13. a spoken-move number that the profile replaced: `VoiceAmount.littleCentimetres` and
+     `VoiceCheckWords.againCentimetres` (any `littleCentimetres` or `againCentimetres`), any of the voice section's
+     fields given a number as a default or a constant (`var littleM = 0.01`), and, inside `VoiceProfile`,
+     `SpokenStep` or `SpokenJaw`, `arriveToleranceM` or `timeFactor` given one (other types have fields of those
+     names); and a `VoiceProfile` built, or held in a `static let` or `static var`, outside the core's Profile folder
+     and the tests. They are `voice` of the profile file, read through `VoiceProfile`.
 Naming a profile is not building one. Everywhere but the core's Profile folder and the tests, the loader included, it
 refuses a RobotProfile built in code: `RobotProfile(...)`, `RobotProfile.init(...)`, `.init(...)` whose type is
 RobotProfile (inside the type, also `Self`): written beside it (`let p: RobotProfile = .init(...)`) or as the type of
@@ -213,6 +219,25 @@ REMOVED_MOTION_RESPONSE = (
         "server, response and assist.go_to.pacing of the profile",
     ),
 )
+# The spoken-move numbers belong to one arm's profile file (its `voice` section). These are the statics and names that
+# held them in code; each is refused in code of every Swift file outside ALLOWED. (`arriveToleranceM` and `timeFactor`
+# are fields of the going move's limits too: they are refused inside the voice types only, through TYPE_DEFAULTS.)
+VOICE_FIELDS = "littleM|againM|maxStepM|unmeasuredWaitS|nearTargetM|closeLimitS|openLimitS|jawStill|jawStillS"
+REMOVED_VOICE = (
+    (
+        re.compile(r"\b(?:littleCentimetres|againCentimetres)\b"),
+        "the spoken amounts in code (VoiceAmount.littleCentimetres, VoiceCheckWords.againCentimetres), replaced by "
+        "voice.little_m and voice.again_m of the profile",
+    ),
+    (
+        re.compile(r"\b(?:" + VOICE_FIELDS + r")\b\s*(?::\s*[\w<>?\[\]]+\s*)?=\s*[-+]?\d"),
+        "a spoken-move number written as a default or a constant in code, replaced by voice of the profile",
+    ),
+)
+VOICE_TYPE_DEFAULTS_WHAT = (
+    "a spoken-move number written as a default in code, replaced by voice.arrive_tolerance_m and voice.time_factor of "
+    "the profile"
+)
 # Names that are a profile field only because of the type they were in: `freshStateMs` is the wrist's field too, `freshS`
 # and `settleMoveM` mean nothing outside the going move. Inside the type, and in any extension of it, the static that
 # held the number may not be declared again, and `Self.` may not read it, though the name alone is not refused.
@@ -235,14 +260,17 @@ TYPE_STATICS_WHAT = {
 }
 # Types whose field of this name may not be given a number again, whatever the field is called elsewhere: the wrist lead
 # bound's `freshStateMs` is `robot.wrist.lead.fresh_state_ms` of the profile.
-TYPE_DEFAULTS = {
-    "WristLeadBound": "freshStateMs",
-    "WristLeadLimits": "freshStateMs",
-}
-TYPE_DEFAULTS_WHAT = (
+WRIST_LEAD_DEFAULTS_WHAT = (
     "the wrist lead bound's freshStateMs written as a default in code, replaced by robot.wrist.lead.fresh_state_ms of "
     "the profile"
 )
+TYPE_DEFAULTS = {
+    "WristLeadBound": ("freshStateMs", WRIST_LEAD_DEFAULTS_WHAT),
+    "WristLeadLimits": ("freshStateMs", WRIST_LEAD_DEFAULTS_WHAT),
+    "VoiceProfile": ("arriveToleranceM|timeFactor", VOICE_TYPE_DEFAULTS_WHAT),
+    "SpokenStep": ("arriveToleranceM|timeFactor", VOICE_TYPE_DEFAULTS_WHAT),
+    "SpokenJaw": ("arriveToleranceM|timeFactor", VOICE_TYPE_DEFAULTS_WHAT),
+}
 MOTION_TYPES = r"(?:MotionProfile|ServerProfile|ResyncTimes|BlockedRule|LowestRule|GoToPacing)"
 BUILDS_MOTION = re.compile(r"(?<![\w.])" + MOTION_TYPES + r"\s*(?:\.\s*init\s*)?\(")
 INFERRED_MOTION_VALUE = re.compile(
@@ -258,6 +286,9 @@ INFERRED_WRIST_JAW_VALUE = re.compile(
 )
 WRIST_JAW_TYPE = re.compile(r"\b" + WRIST_JAW_TYPES + r"\b(?!\s*\.\s*\w)")
 FRAMES_TYPE = re.compile(r"\bFrames\b(?!\s*\.\s*\w)")
+BUILDS_VOICE = re.compile(r"(?<![\w.])VoiceProfile\s*(?:\.\s*init\s*)?\(")
+INFERRED_VOICE_VALUE = re.compile(r"(?:\w+\s*\.\s*)*VoiceProfile\s*(?:\.\s*(?!self\b|Type\b)\w+|\()")
+VOICE_TYPE = re.compile(r"\bVoiceProfile\b(?!\s*\.\s*\w)")
 BUILDS_FRAMES = re.compile(r"(?<!\w)Frames\s*\(")
 # A static's value that is a Frames though no type says so: built, a static member of Frames (`Frames.init(`,
 # `Frames.so101`; not `Frames.self` or `.Type`), or read from a profile (`profile.frames`, `frames`).
@@ -701,7 +732,7 @@ def names_or_holds(text, code, literals, bodies, swift, report):
 
     if swift:
         for pattern, what in (
-            REMOVED_DIRECTIONS + REMOVED_WRIST_JAW + REMOVED_MOTION_RESPONSE + CHOSEN_BY
+            REMOVED_DIRECTIONS + REMOVED_WRIST_JAW + REMOVED_MOTION_RESPONSE + REMOVED_VOICE + CHOSEN_BY
         ):
             for m in pattern.finditer(code):
                 report(m.start(), what)
@@ -721,11 +752,11 @@ def names_or_holds(text, code, literals, bodies, swift, report):
         opening = head.end() - 1
         closing = closing_brace(code, opening)
         if owner in TYPE_DEFAULTS:
-            fields = TYPE_DEFAULTS[owner]
+            fields, what = TYPE_DEFAULTS[owner]
             number = r"\s*(?::\s*[\w<>?\[\]]+\s*)?=\s*[-+]?\d"
             given = re.compile(r"\b(?:let|var)\s+`?(?:" + fields + r")`?\b" + number + r"|\b(?:" + fields + r")\b" + number)
             for m in given.finditer(code, opening, closing):
-                report(m.start(), TYPE_DEFAULTS_WHAT)
+                report(m.start(), what)
         if owner in TYPE_STATIC_FUNCS:
             funcs = TYPE_STATIC_FUNCS[owner]
             declared = re.compile(r"\bstatic\s+" + MODIFIERS + r"func\s+`?(?:" + funcs + r")`?\b")
@@ -756,6 +787,8 @@ def names_or_holds(text, code, literals, bodies, swift, report):
             report(offset, "a robot's wrist or jaw held in a static")
         if MOTION_TYPE.search(kind) or INFERRED_MOTION_VALUE.match(value):
             report(offset, "a robot's motion, server or response numbers held in a static")
+        if VOICE_TYPE.search(kind) or INFERRED_VOICE_VALUE.match(value):
+            report(offset, "a robot's spoken-move numbers held in a static")
     for opening, closing, body in bodies:
         for offset, kind, value in static_bindings(body, opening, closing):
             implicit = IMPLICIT_INIT.match(value) and (
@@ -787,6 +820,8 @@ def builds(code, bodies, report):
         report(m.start(), "a robot's wrist or jaw built in code")
     for m in BUILDS_MOTION.finditer(code):
         report(m.start(), "a robot's motion, server or response numbers built in code")
+    for m in BUILDS_VOICE.finditer(code):
+        report(m.start(), "a robot's spoken-move numbers built in code")
     for m in INIT_LABEL.finditer(code):
         if not (DECLARES.search(code, max(0, m.start() - 40), m.start()) or declared_field(code, m.start())):
             report(m.start(), "a robot profile built in code")
