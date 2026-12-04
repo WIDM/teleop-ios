@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.6.0"
-    CURRENT_PROJECT_VERSION: "39"
+    MARKETING_VERSION: "1.7.0"
+    CURRENT_PROJECT_VERSION: "40"
 packages:
   TeleopCore:
     path: Packages/TeleopCore
@@ -32,8 +32,8 @@ targets:
         UIRequiredDeviceCapabilities:
           - arm64
         NSCameraUsageDescription: The camera tracks the phone pose and detects volume-key hold and release.
-        NSMicrophoneUsageDescription: The microphone recognizes your chosen movement axis on this device. Audio is not saved.
-        NSSpeechRecognitionUsageDescription: Speech recognition selects height, forward/back, or left/right. Movement still requires holding volume up.
+        NSMicrophoneUsageDescription: The microphone hears spoken commands on this device, for choosing an axis and for the voice fine-control test. Audio is not saved.
+        NSSpeechRecognitionUsageDescription: Speech recognition turns spoken commands into text on this device, never over the network, for choosing an axis and for the voice fine-control test, which moves nothing.
         NSLocalNetworkUsageDescription: The app connects to the teleop server on your network.
         # The server speaks plain ws:// on a LAN or Tailscale address, which ATS blocks by default.
         NSAppTransportSecurity:

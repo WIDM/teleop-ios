@@ -8,11 +8,54 @@ enum AxisSpeechFailure: String, Error {
     case permission, unavailable, audio, interrupted, unsupportedTool
 }
 
+/// How a listen ended, as the recogniser knows it.
+enum AxisSpeechEnd: String {
+    /// The recogniser gave its final result on its own.
+    case finalResult = "final_result"
+    /// The audio was ended after a partial text that is one of the vocabulary's phrases (`phraseEndWait`).
+    case phraseEnd = "phrase_end"
+    /// The audio was ended at the limit, `VoiceAxisEndpoint.listenLimit` after the start.
+    case limit
+    /// The recogniser reported that it heard no speech.
+    case noSpeech = "no_speech"
+    /// The system cancelled the recognition (the app's own stops are never reported).
+    case cancelled
+}
+
 enum AxisSpeechEvent {
     case listening
+    /// The voice check's vocabulary only: the audio ran to the limit and was ended there. How the recognition ended
+    /// follows (`ended` or `failed`); the listen counts as having reached the limit whatever that is.
+    case reachedLimit
     case transcript(String, final: Bool, capturedAt: TimeInterval)
-    case ended
+    /// After the final result, if one came, and once a listen is over for any reason but a failure.
+    case ended(AxisSpeechEnd)
     case failed(AxisSpeechFailure)
+}
+
+/// What a listen asks of the system: the on-device recogniser, the two permissions, and taking and recognising the
+/// audio. The device's (`device`), or a test's stand-in.
+struct AxisSpeechSystem {
+    /// The recogniser for a language when it is available and runs on the device; nil otherwise.
+    var recognizer: (String) -> SFSpeechRecognizer?
+    /// Asks for speech recognition; true when authorised. Its answer may come on any queue.
+    var authorize: (@escaping (Bool) -> Void) -> Void
+    /// Asks for the microphone; true when allowed. Its answer may come on any queue.
+    var recordPermission: (@escaping (Bool) -> Void) -> Void
+    /// Tests: takes the audio in place of the device's microphone and recogniser, sending the listen's events on the
+    /// main queue (`listening`, then texts, then how it ended). Nil: the device's.
+    var takeAudio: ((_ send: @escaping (AxisSpeechEvent) -> Void) -> Void)?
+
+    static let device = AxisSpeechSystem(
+        recognizer: { language in
+            guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
+                recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
+            else { return nil }
+            return recognizer
+        },
+        authorize: { done in SFSpeechRecognizer.requestAuthorization { done($0 == .authorized) } },
+        recordPermission: { done in AVAudioSession.sharedInstance().requestRecordPermission(done) },
+        takeAudio: nil)
 }
 
 protocol AxisSpeechRecognizing: AnyObject {
@@ -21,8 +64,16 @@ protocol AxisSpeechRecognizing: AnyObject {
     func stop()
 }
 
+/// The on-device recogniser behind the hidden axis control and the voice check. Each instance listens for one
+/// vocabulary: its phrases are the recogniser's hints and end listening early.
 final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
+    private let vocabulary: VoiceAxisEndpoint.Vocabulary
+    /// Whether each listen sets the audio session to recording first (the hidden axis control). The voice check's
+    /// listens change no category: the launch set recording when its switch was stored on, and the session is held so
+    /// for the rest of the run, whatever the switch does after.
+    private let preparesAudio: Bool
+    private let system: AxisSpeechSystem
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -31,9 +82,17 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     private var endpoint: VoiceAxisEndpoint?
     private var ending: DispatchWorkItem?
     private var timeout: DispatchWorkItem?
+    /// What ended the audio of this listen, once a deadline did.
+    private var audioEndedBy: AxisSpeechEnd?
     private var interruption: NSObjectProtocol?
 
-    init() {
+    init(
+        vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection, preparesAudio: Bool = true,
+        system: AxisSpeechSystem = .device
+    ) {
+        self.vocabulary = vocabulary
+        self.preparesAudio = preparesAudio
+        self.system = system
         interruption = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -57,24 +116,26 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     func start(epoch: Int, language: String) {
         stop()
         self.epoch = epoch
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
-            recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
-        else {
+        guard let recognizer = system.recognizer(language) else {
             finish(epoch, event: .failed(.unavailable))
             return
         }
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+        system.authorize { [weak self] authorized in
             DispatchQueue.main.async {
                 guard let self, self.epoch == epoch else { return }
-                guard status == .authorized else { self.finish(epoch, event: .failed(.permission)); return }
-                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] allowed in
+                guard authorized else { self.finish(epoch, event: .failed(.permission)); return }
+                self.system.recordPermission { [weak self] allowed in
                     DispatchQueue.main.async {
                         guard let self, self.epoch == epoch else { return }
                         guard allowed else { self.finish(epoch, event: .failed(.permission)); return }
+                        guard self.preparesAudio else {
+                            self.begin(epoch: epoch, recognizer: recognizer)
+                            return
+                        }
                         CueAudioSession.prepareRecording { [weak self] ready in
                             guard let self, self.epoch == epoch else { return }
                             guard ready else { self.finish(epoch, event: .failed(.audio)); return }
-                            self.capture(epoch: epoch, recognizer: recognizer)
+                            self.begin(epoch: epoch, recognizer: recognizer)
                         }
                     }
                 }
@@ -82,31 +143,61 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         }
     }
 
-    static func makeRequest(language: String) -> SFSpeechAudioBufferRecognitionRequest {
+    static func makeRequest(
+        language: String, vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection
+    ) -> SFSpeechAudioBufferRecognitionRequest {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = true
         request.taskHint = .confirmation
-        request.contextualStrings =
-            TranslationAxis.speechContext(for: language) + VoiceAction.speechContext(for: language)
+        switch vocabulary {
+        case .axisSelection:
+            request.contextualStrings =
+                TranslationAxis.speechContext(for: language) + VoiceAction.speechContext(for: language)
+        case .voiceCommands:
+            request.contextualStrings = VoiceCommand.contextualStrings
+        }
         return request
     }
 
-    static func completion(for error: Error) -> AxisSpeechEvent {
+    /// The errors of a recognition the system cancelled.
+    static let cancelErrors: Set<String> = ["kLSRErrorDomain/301", "kAFAssistantErrorDomain/216"]
+
+    static func completion(
+        for error: Error, vocabulary: VoiceAxisEndpoint.Vocabulary = .axisSelection
+    ) -> AxisSpeechEvent {
         let error = error as NSError
-        // See the error codes documented on SFSpeechRecognitionTask.error.
+        // See the error codes documented on SFSpeechRecognitionTask.error. Only 1110 ("No speech detected") means
+        // nothing was heard; 203 is a failed recognition, like any other error.
         switch (error.domain, error.code) {
-        case ("kAFAssistantErrorDomain", 1110): return .ended
+        case ("kAFAssistantErrorDomain", 1110): return .ended(.noSpeech)
         case ("kAFAssistantErrorDomain", 1700): return .failed(.permission)
-        default: return .failed(.unavailable)
+        default: break
+        }
+        // The hidden axis control keeps its own rule: anything else is a failure.
+        guard vocabulary == .voiceCommands else { return .failed(.unavailable) }
+        if cancelErrors.contains("\(error.domain)/\(error.code)") { return .ended(.cancelled) }
+        return .failed(.unavailable)
+    }
+
+    /// Takes the audio: the device's microphone and recogniser, or the test's `takeAudio`, whose events of another
+    /// listen are dropped and whose end finishes this one as the device's would.
+    private func begin(epoch: Int, recognizer: SFSpeechRecognizer) {
+        guard let takeAudio = system.takeAudio else { return capture(epoch: epoch, recognizer: recognizer) }
+        takeAudio { [weak self] event in
+            guard let self, self.epoch == epoch else { return }
+            switch event {
+            case .ended, .failed: self.finish(epoch, event: event)
+            case .listening, .reachedLimit, .transcript: self.onEvent?(epoch, event)
+            }
         }
     }
 
     private func capture(epoch: Int, recognizer: SFSpeechRecognizer) {
-        let request = Self.makeRequest(language: recognizer.locale.identifier)
+        let request = Self.makeRequest(language: recognizer.locale.identifier, vocabulary: vocabulary)
         self.request = request
         let started = ProcessInfo.processInfo.systemUptime
-        endpoint = VoiceAxisEndpoint(startedAt: started)
+        endpoint = VoiceAxisEndpoint(startedAt: started, vocabulary: vocabulary)
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async {
                 guard let self, self.epoch == epoch else { return }
@@ -120,7 +211,7 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
                             final: result.isFinal, capturedAt: captured))
                     guard self.epoch == epoch else { return }
                     if result.isFinal {
-                        self.finish(epoch, event: .ended)
+                        self.finish(epoch, event: .ended(self.audioEndedBy ?? .finalResult))
                         return
                     }
                     if let deadlines = self.endpoint?.deadlines(
@@ -130,7 +221,9 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
                         self.schedule(deadlines, epoch: epoch)
                     }
                 }
-                if let error { self.finish(epoch, event: Self.completion(for: error)) }
+                if let error {
+                    self.finish(epoch, event: Self.completion(for: error, vocabulary: self.vocabulary))
+                }
             }
         }
         let input = engine.inputNode
@@ -148,17 +241,23 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         ending?.cancel()
         timeout?.cancel()
         let now = ProcessInfo.processInfo.systemUptime
+        // Earlier than the hard deadline only after a phrase of the vocabulary.
+        let reason: AxisSpeechEnd =
+            endpoint.map { deadlines.endAudioAt < $0.hardDeadlines.endAudioAt } == true ? .phraseEnd : .limit
         if tapInstalled {
             let ending = DispatchWorkItem { [weak self] in
                 guard let self, self.epoch == epoch else { return }
+                self.audioEndedBy = reason
                 self.endCapture()
                 self.request?.endAudio()
+                if reason == .limit, self.vocabulary == .voiceCommands { self.onEvent?(epoch, .reachedLimit) }
             }
             self.ending = ending
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadlines.endAudioAt - now), execute: ending)
         }
         let timeout = DispatchWorkItem { [weak self] in
-            self?.finish(epoch, event: .ended)
+            guard let self else { return }
+            self.finish(epoch, event: .ended(self.audioEndedBy ?? .limit))
         }
         self.timeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadlines.finishAt - now), execute: timeout)
@@ -181,6 +280,7 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     func stop() {
         epoch = nil
         endpoint = nil
+        audioEndedBy = nil
         ending?.cancel()
         timeout?.cancel()
         ending = nil

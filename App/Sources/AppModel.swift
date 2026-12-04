@@ -39,6 +39,8 @@ final class AppModel {
     @ObservationIgnored let voiceEntryShown: Bool =
         UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["voiceEntry"] as? String == "YES"
     @ObservationIgnored var onVoiceEvent: ((String, [String: Any]) -> Void)?
+    /// The voice check behind Settings' test switch: listens and moves nothing. Observed on its own.
+    @ObservationIgnored let voiceCheck: VoiceCheckModel
     @ObservationIgnored private var readyAfterWelcome = false
     @ObservationIgnored private var holdStartPose: simd_float4x4?
     @ObservationIgnored private var pendingServerCause: StopCause?
@@ -312,16 +314,26 @@ final class AppModel {
     /// - Parameters:
     ///   - haptics, sounds, speech: nil plays them on the device, except in the unit-test host and under the UI tests'
     ///     `-quietCues YES`, which stay silent.
+    ///   - repeatBackSpeech: makes the voice check's own speech player for its repeat-backs, on first use; nil as
+    ///     `speech`, a second player of the same kind.
+    ///   - playsCues: whether the players left nil are the device's; nil decides as the app does (`playsCuesOnTheDevice`).
     ///   - makeObserverTransport: the listening connection's socket; `makeTransport` when nil.
     ///   - clientName: how the app names itself to the server; the bundle's version and build unless a test passes one.
     ///   - profile: the robot; everything that needs one, the link included, uses this one.
     ///   - assistOn, lockChoice: the aids' settings for this model in place of the saved ones, and giving them saves
     ///     nothing; nil reads the saved settings.
+    ///   - voiceCheckRecognizer, voiceCheckAccess, voiceCheckAudio, voiceCheckOn: the voice check's recogniser,
+    ///     permissions, launch-time audio category and switch; nil uses the device's (`QuietCueAudio` while cues are
+    ///     quiet, where no player is made and the recording answer is taken as set) and the saved switch, or under
+    ///     the UI tests' `-voiceCheckReadiness` and `-voiceCheckHears` stand-ins; `-voiceCheckFinished YES` starts
+    ///     with the check done.
     init(
         start: Route = .s2,
         haptics: HapticsPlaying? = nil,
         sounds: SoundPlaying? = nil,
         speech: SpeechPlaying? = nil,
+        repeatBackSpeech: (() -> SpeechPlaying)? = nil,
+        playsCues: Bool? = nil,
         axisRecognizer: AxisSpeechRecognizing? = nil,
         pose: @escaping () -> simd_float4x4? = { PoseTracker.shared.current },
         liveLink: Bool = AppModel.launchesOnTheRealServer(),
@@ -333,6 +345,10 @@ final class AppModel {
         profile: RobotProfile = ProfileLoader.current,
         assistOn: Bool? = nil,
         lockChoice: LockChoice? = nil,
+        voiceCheckRecognizer: AxisSpeechRecognizing? = nil,
+        voiceCheckAccess: VoiceCheckAccessing? = nil,
+        voiceCheckAudio: VoiceCheckAudioSession? = nil,
+        voiceCheckOn: Bool? = nil,
         sessionRecord: SessionRecord = .shared,
         experimentTiming: ExperimentTiming? = nil
     ) {
@@ -340,6 +356,14 @@ final class AppModel {
         self.sessionRecord = sessionRecord
         self.experimentTiming = experimentTiming ?? ExperimentTiming()
         self.axisRecognizer = axisRecognizer ?? AxisSpeechRecognizer()
+        let audible = playsCues ?? Self.playsCuesOnTheDevice()
+        // Made before the players: with the switch stored on, their first `activate` sets the recording category.
+        voiceCheck = VoiceCheckModel(
+            on: voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false),
+            recognizer: voiceCheckRecognizer ?? Self.voiceCheckRecognizer(),
+            access: voiceCheckAccess ?? Self.voiceCheckAccess(),
+            audio: voiceCheckAudio ?? (audible ? CueAudioCategory() : QuietCueAudio()))
+        if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
         state.liveLink = liveLink
         // Loaded in practice too, so leaving practice connects to it.
@@ -373,11 +397,11 @@ final class AppModel {
                 stopExits: StopExits.offered(recorder: nil, practice: !liveLink), linkUp: false, latencyMs: nil,
                 address: state.serverAddress, arm: nil, practice: !liveLink, taskAid: taskAid
             )
-        let audible = Self.playsCuesOnTheDevice()
         cues = CuePlayer(
             haptics: haptics ?? (audible ? HapticsController() : NoHaptics()),
             sounds: sounds ?? (audible ? SoundPlayer() : NoSounds()),
-            speech: speech ?? (audible ? SpeechPlayer() : NoSpeech()), nowMs: nowMs
+            speech: speech ?? (audible ? SpeechPlayer() : NoSpeech()), nowMs: nowMs,
+            makeRepeatBackSpeech: repeatBackSpeech ?? (audible ? { SpeechPlayer() } : { NoSpeech() })
         )
         self.pose = pose
         self.nowMs = nowMs
@@ -404,9 +428,16 @@ final class AppModel {
         sessionRecord.launched()
         recordSettings()
         cues.onSpeechLog = { [weak sessionRecord] in sessionRecord?.note($0) }
-        cues.onAudioWillPlay = { [weak self] in self?.suspendVoiceListening() }
+        cues.onAudioWillPlay = { [weak self] in
+            self?.suspendVoiceListening()
+            self?.voiceCheck.cueStarting()
+        }
         cues.onAudioSettled = { [weak self] in self?.resumeVoiceListening() }
         self.axisRecognizer.onEvent = { [weak self] epoch, event in self?.voiceRecognition(epoch: epoch, event: event) }
+        voiceCheck.mayListen = { [weak self] in self?.voiceCheckMayListen == true }
+        voiceCheck.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
+        voiceCheck.stopRepeatBack = { [weak self] in self?.cues.cancelVoiceCheckSpeech(reason: $0) }
+        voiceCheck.record = { [weak self] in self?.voiceCheckRecord($0, $1) }
         cues.currentHold = { [weak self] in self?.currentHold }
         cues.isReady = { [weak self] in self?.readyToAnnounce == true }
         cues.onLog = { [weak self] in self?.log("~ \($0)") }
@@ -660,6 +691,9 @@ final class AppModel {
         switch event {
         case .listening:
             voiceRecord("capture_started", ["epoch": epoch])
+        case .reachedLimit:
+            // Sent for the voice check's vocabulary only.
+            break
         case .transcript(let text, let final, let captured):
             let now = controller.now()
             let inputIdle = voiceInputIdle
@@ -695,6 +729,64 @@ final class AppModel {
         }
     }
 
+    // MARK: Voice check
+
+    /// Settings → Aids → Voice fine control (test), kept across launches. Off by default.
+    var voiceCheckOn: Bool {
+        get { voiceCheck.on }
+        set {
+            voiceCheck.setOn(newValue)
+            recordSettings()
+        }
+    }
+
+    /// The voice check listens only while input is idle, as the hidden axis control does, on the operating screen,
+    /// with the app in front and none of its own cues playing.
+    private var voiceCheckMayListen: Bool {
+        speechActive && voiceInputIdle && !cues.hasAudio && OperatingController.operatingRoutes.contains(session.route)
+    }
+
+    /// The operating screen went away: a listen in progress ends uncounted.
+    func operatingScreenLeft() {
+        voiceCheck.leave(reason: "left_screen")
+    }
+
+    /// The voice check events that also go out as telemetry, when the link's telemetry is on: each try, each listen
+    /// that could not start, each redo, each restart and the summary, so a reader of the server's log can rebuild the
+    /// check.
+    static let voiceCheckTelemetry: Set<String> = ["try", "not_started", "redo", "restart", "summary"]
+
+    /// Each voice check event goes to the phone's diagnostic record; tries, listens that could not start, redos,
+    /// restarts and the summary also go out as telemetry, as kind `voice_check_<event>`.
+    private func voiceCheckRecord(_ kind: String, _ details: [String: Any]) {
+        sessionRecord.note(
+            "voice_check " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
+        if Self.voiceCheckTelemetry.contains(kind) {
+            experimentTiming.event(kind: "voice_check_" + kind, details: details)
+        }
+        onVoiceCheckEvent?(kind, details)
+    }
+
+    /// Tests: every voice check event, as recorded.
+    @ObservationIgnored var onVoiceCheckEvent: ((String, [String: Any]) -> Void)?
+
+    /// The device's recogniser for the table's phrases, or under `-voiceCheckHears <text>` a stand-in that hears it.
+    /// It prepares no audio: the launch set the category. `system`: tests stand in for the system's steps of a listen.
+    static func voiceCheckRecognizer(system: AxisSpeechSystem = .device) -> AxisSpeechRecognizing {
+        if let text = UserDefaults.standard.string(forKey: "voiceCheckHears") {
+            return ScriptedVoiceRecognizer(hears: text)
+        }
+        return AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false, system: system)
+    }
+
+    /// The device's permissions, or under `-voiceCheckReadiness ready|refused|unsupported` a fixed answer.
+    private static func voiceCheckAccess() -> VoiceCheckAccessing {
+        if let fixed = UserDefaults.standard.string(forKey: "voiceCheckReadiness").flatMap(VoiceCheckReadiness.init) {
+            return FixedVoiceCheckAccess(fixed)
+        }
+        return SystemVoiceCheckAccess()
+    }
+
     private func voiceRecord(_ kind: String, _ details: [String: Any] = [:]) {
         sessionRecord.note(
             "voice " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
@@ -707,7 +799,10 @@ final class AppModel {
     /// A volume key's capture event: `down` for began, false for ended or cancelled.
     func keyEvent(_ key: InputKey, down: Bool) {
         experimentTiming.event(kind: "key_edge", details: ["key": String(describing: key), "down": down])
-        if down { suspendVoiceListening() }
+        if down {
+            suspendVoiceListening()
+            voiceCheck.cancel(reason: "volume_key")
+        }
         controller.key(key, down: down)
         if !down { resumeVoiceListening() }
     }
@@ -725,6 +820,7 @@ final class AppModel {
     /// its stop, on leaving; inputs held across it stay dead; the link's old latency probes are dropped.
     func activeChanged(_ active: Bool) {
         speechActive = active
+        if active { voiceCheck.appBecameActive() } else { voiceCheck.leave(reason: "app_inactive") }
         cues.refreshReadiness()
         if !active { recordedTouches.removeAll() }
         controller.activeChanged(active)
@@ -832,6 +928,7 @@ final class AppModel {
     func inputsChanged() {
         refreshOperating()
         resumeVoiceListening()
+        if voiceCheck.listening, !voiceInputIdle { voiceCheck.cancel(reason: "input") }
     }
 
     /// Starts the session's arm hold with its motion from `source`. `send(.holdArmStart)` alone starts a phone hold,
@@ -1722,8 +1819,10 @@ final class AppModel {
         let assist = assistSetting
         let lock = lockChoiceSetting.rawValue
         let language = language.rawValue
+        let voiceCheck = voiceCheck.on
         sessionRecord.noteLater {
             "settings mode=\(mode) hand=\(hand) taskAid=\(taskAid) assist=\(assist) lock=\(lock) language=\(language)"
+                + " voiceCheck=\(voiceCheck)"
         }
     }
 

@@ -55,13 +55,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The microphone recognizes your chosen movement axis on this device. Audio is not saved."
+            "value": "The microphone hears spoken commands on this device, for choosing an axis and for the voice fine-control test. Audio is not saved."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "麥克風用來在裝置上辨識你選擇的移動方向，不儲存錄音。"
+            "value": "麥克風在手機上聽你說的指令：選擇移動軸，以及語音微調測試。不會儲存錄音。"
           }
         }
       }
@@ -72,13 +72,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech recognition selects height, forward/back, or left/right. Movement still requires holding volume up."
+            "value": "Speech recognition turns spoken commands into text on this device, never over the network, for choosing an axis and for the voice fine-control test, which moves nothing."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "語音辨識用來選擇高度、前後或左右，移動仍須按住上音量鍵。"
+            "value": "語音辨識在手機上把你說的指令轉成文字，不經過網路：選擇移動軸，以及只聽不動的語音微調測試。"
           }
         }
       }

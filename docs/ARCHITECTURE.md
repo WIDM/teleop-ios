@@ -100,7 +100,7 @@ where a press the session accepts goes live at once and no message is sent.
 | `Input/` | `TouchSurfaceView`, a UIKit view that reports every raw touch with its radius and time. |
 | `Pose/` | `PoseTracker`: the phone's position and attitude from ARKit world tracking. |
 | `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
-| `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition for choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`. |
+| `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). |
 | `Haptics/`, `Audio/` | `CuePlayer`, and the players it drives: Core Haptics patterns, three synthesised sounds, and speech. The players play what they are told and decide nothing. |
 | `Localization/`, `Permissions/`, `Theme/` | The in-app language choice, the camera permission request, colours and sizes. |
 | `App/Resources/` | The string catalogs (`Localizable`, `Speech`, `Buttons`, `InfoPlist`), each in English and Traditional Chinese. |
@@ -476,7 +476,111 @@ the same header and above the same STOP band; the way back is in the title's pla
 either. The page holds the master switch, with what Off turns off under it, and, when the robot allows lock, a
 section headed Lock with one row per choice, disabled while the switch is off, with where lock works under it. The
 Settings form itself has nothing of the aids, and a later aid's settings go on the
-page too. Settings opens on its form every time, also after STOP was pressed on the aids' page.
+page too. Settings opens on its form every time, also after STOP was pressed on the aids' page. Last on the page, outside
+the master switch, is the voice check's test switch (next section).
+
+### The voice check (a test that listens only)
+
+Settings → Aids → "Voice fine control (test)" (`AppModel.voiceCheckOn`, kept as `voiceCheck`, off by default) turns on
+a check of on-device recognition of Taiwan Mandarin. It moves nothing. On, `VoiceCheckModel` asks
+`VoiceCheckAccessing` for the microphone and speech permissions not yet answered and for whether the phone recognises
+`zh-TW` on the device; the row under the switch says ready, refused (and where to allow it) or unsupported, and only
+ready shows the mic. There is no network fallback: the request requires on-device recognition. The permissions are
+read again whenever the app is active again (`appBecameActive`), so allowing them in the iPhone's Settings shows the
+mic without turning the switch. Ready, the row also tells the person testing how: a phone mode, every listen counts
+(redo only for a false start), their own words in round 2, a smaller guide while the switch is on, that the switch
+takes effect the next time the app is opened, and what each summary line means. The section changes the aids' page with the switch off too, and the `settings` line of
+`session.log` always carries `voiceCheck=`. Once a check has finished in this run of the app, a section under the
+switch shows its summary (`VoiceCheckModel.lastSummary`, kept in memory only) and, in a section of its own, every
+round 2 heard text that was not understood, one per row; the page scrolls.
+
+On the operating screen, in the phone modes on the bottom row where the hidden axis control would be (not when
+`-voiceEntry YES` shows that control), `VoiceCheckControls` draws the mic, redo and restart beside Fine controls, and
+above them a card with the prompt and the last result; only the three buttons take touches. The control surface keeps
+room at its bottom for the row and the card as it is now (`VoiceCheckControls.footerHeight`, passed to `GuideLayout`
+as its footer and to the flowing layout as its bottom padding), so the guide, its read-outs and the hint lie above the
+card. There is no mic in buttons mode, so the check is done in a phone mode. A tap starts one listen
+with an `AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false)`, only when `AppModel.voiceCheckMayListen` holds: the app in
+front, an operating route, no cue audio, and input idle as the hidden control needs it (no hold, no pad button, the
+panel closed, nothing moving). A volume key, any input that is not idle, a cue, leaving the screen or the app, or a
+second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
+0.5 s after a partial that is one), at the recogniser's final result, or after `listenLimit`, 6 s. The recogniser
+reports which (`AxisSpeechEvent.ended(AxisSpeechEnd)`: `finalResult`, `phraseEnd`, `limit`, `noSpeech`, `cancelled`)
+right after the final result, if one came; the voice check counts the try then. For the voice check's vocabulary it
+also reports `reachedLimit` when the audio was ended at the limit, kept apart from how the recognition then ends: such
+a listen counts as having reached the limit even if it ends in no speech or a failure. For the voice check's vocabulary,
+`AxisSpeechRecognizer.completion(for:vocabulary:)` maps only "no speech detected" (kAFAssistantErrorDomain 1110) to
+`noSpeech`, a system cancel (kLSRErrorDomain 301, kAFAssistantErrorDomain 216) to `cancelled`, and every other error
+(203, a failed recognition, included) to a failure; the hidden axis control keeps its own mapping.
+
+The script is `VoiceCheck` in the core: round 1 asks the 21 canonical phrases of `VoiceCommand` three times each in a
+fixed shuffled order, round 2 asks each meaning once in the person's own words; each meaning, said as written in
+Chinese, is a wording the table accepts for it. Every listen that ends is a try: the final text (or the last partial
+when no final came) parsed by `VoiceCommand.parse`. It is right when the command resolves to the same direction and
+distance as the prompt's (`VoiceCommand.sameMeaning`; "a little" is `VoiceAmount.littleCentimetres`, 1 cm, so
+一公分 answers 一點, while the record keeps the amount word said), a wrong command when it resolves to another, not
+understood when it parses to nothing; a listen with no text, or that the recogniser says heard no speech, is nothing
+heard; any recogniser failure or system cancel is listening failed. A failure before the recogniser reported that it
+is listening (no audio taken: Siri and Dictation off, no recogniser, the audio engine would not start) is no try:
+the prompt stays, the gate counts nothing, the card says listening could not start, and `VoiceCheck.notStarted`
+counts it apart. Its latency runs from the last change of the
+partial text before the final result to the final result; the final never moves that start, and with no partial
+before it the latency is null. A listen whose audio ran to the 6 s limit is counted as reaching it and not timed,
+however the recognition then ended. Redo takes a try back and keeps it among `VoiceCheck.redone`.
+
+The audio session's category is chosen once, at launch, as in 1.6.0: `CueAudioSession.activate` runs once, when the
+players are made. `AppModel` makes `VoiceCheckModel` before the players; with the switch stored on, the model asks for
+recording (`VoiceCheckAudioSession.recordAtLaunch`, the device's `CueAudioSession.recordAtLaunch`). The first
+`activate` then sets `.playAndRecord` with the speaker as default output and makes the session active; if either call
+throws, it sets 1.6.0's `.playback` and active in the same block, and tells the main queue that recording is not
+available for this run (`VoiceCheckModel.recordingAtLaunch`), whatever the permissions say. That fallback tries
+playback, best effort as in 1.6.0: if playback's own calls throw too, they are ignored, as 1.6.0 ignores them. With the
+switch stored off the calls are 1.6.0's. While cues are quiet (the unit-test host, and any launch with `-quietCues
+YES`, the UI tests' argument) no player is made, nothing sets the session, and `QuietCueAudio` takes the recording
+answer as set, so the mic can show there. After that nothing in the voice check sets a category: a listen, the switch, a cue and the
+background change nothing, and the players call `activate` when they play, a no-op once it has run, as in 1.6.0. The
+voice check's recogniser is made with `preparesAudio: false`; the hidden axis control's still sets `.playAndRecord` for
+each of its listens, as before. So with the switch on at launch, the app's own cues and the repeat-back play in the
+recording category, which is what the owner's loudness and volume-key check measures. The mic shows, and a listen can
+start, only while the switch is on now, was on at launch (`openedOn`), recording was set and the phone is ready
+(`showsMic`). Otherwise `VoiceCheckModel.reopen` says why, and the row under the switch asks the person to close the
+app from the app switcher and open it again: the switch was turned on after the app was opened, or the microphone was
+not available at launch (for example during a call). Turning the switch off hides the mic at once, ends a listen
+uncounted and cuts a repeat-back; the session stays as it is until the app is next opened. A cue that starts during a listen
+(`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
+
+A known limit of the launch-time rule, read from Apple's documents and not yet measured on a device: with the switch
+on at launch the session stays in `.playAndRecord`, and a phone call taken after the launch interrupts it. Until the
+call ends the players' `activate` is a no-op and the session is made active again only when the interruption ends
+(`CueAudioSession.reactivate`), and Apple's documents read as if a recording category cannot be activated during a
+call while 1.6.0's `.playback` with `.mixWithOthers` can. So for the length of the call the app's sounds and
+speech, the STOP sentence and the link-lost tones included, may be silent where 1.6.0's would play. The commands
+still go out: STOP
+itself still stops the arm. The text under the switch says so and tells the person not to operate during a call; the
+build makes no change of category when an interruption begins. The hand check on a phone needs no server for its
+first part: switch on, the app closed from the app switcher and opened again, practice entered, a call from a second
+phone answered, back in the app, STOP pressed: is the STOP sentence heard; then the call ended, the stop reset and
+STOP pressed again: is it heard now; then all of it with the switch off. The link-lost tones need a connected
+server and are checked the same way when one is at hand.
+
+After a try `CuePlayer.sayVoiceCheck` says the repeat-back sentence at once (`VoiceCheckWords.repeatBack`, the
+distances of "a little" and "again" shown as 1 and 0.5 cm until the profile holds them), on a speech player of its own
+with its own synthesiser, made at the first repeat-back (never with the switch off). Any cue that plays cuts off a
+repeat-back, and one handed to the synthesiser and not started yet is cut (`CuePlayer.cancelVoiceCheckSpeech`) when the
+switch goes off, the screen or the app is left, or the check restarts. A cut stops only the repeat-backs' player:
+stopping a synthesiser also drops what was handed to it in the same main-queue turn, so the cues' synthesiser is never
+stopped for a repeat-back, and a cue sentence handed over at the moment of the cut is said whole.
+
+Each event is written to `session.log` as `voice_check <event> ...`; each try, listen that could not start, redo,
+restart and the summary are also telemetry, kinds `voice_check_try`, `voice_check_not_started`, `voice_check_redo`,
+`voice_check_restart` and `voice_check_summary`
+(`AppModel.voiceCheckTelemetry`), so the server's log alone can rebuild the check. The summary at the end gives the
+counts per round, nothing heard and listening failed on lines of their own (with the listens that could not start),
+the median and worst latency over tries
+that parsed to a command (included in each the 500 ms end-of-phrase wait when the listen ended at a phrase), the listens that ran to the limit, the gate (wrong
+command 0 over both rounds, round 1's not understood, nothing heard and listening failed at most a tenth of round 1;
+round 2 has no miss limit) with the redone wrong commands beside it, and how many of round 2's heard texts were not
+understood, with where the list is (the Aids page).
 
 ### One configuration, and off means no aid
 

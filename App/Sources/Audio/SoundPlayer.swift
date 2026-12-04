@@ -5,27 +5,89 @@ protocol SoundPlaying: AnyObject {
     func play(_ sound: Sound)
 }
 
+/// What `CueAudioSession` sets on the audio session: the device's own (`DeviceAudioSession`), or a test's.
+protocol CueSessionSetting: AnyObject {
+    func setCategory(
+        _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
+    ) throws
+    func setActive(_ active: Bool) throws
+}
+
+/// The device's shared audio session.
+final class DeviceAudioSession: CueSessionSetting {
+    func setCategory(
+        _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
+    ) throws {
+        try AVAudioSession.sharedInstance().setCategory(category, mode: mode, options: options)
+    }
+
+    func setActive(_ active: Bool) throws {
+        try AVAudioSession.sharedInstance().setActive(active)
+    }
+}
+
 /// The app's audio session: playback, so the ring switch on silent does not mute the cues, mixed with other audio.
-/// Voice selection temporarily adds microphone input after explicit permission.
-/// Activating it can block, so it happens off the main queue, once, when the players are made at launch.
+/// Voice selection temporarily adds microphone input after explicit permission. With the voice check's test switch
+/// stored on at launch, the recording category instead (`recordAtLaunch`), or playback when that cannot be set.
+/// Activating it can block, so it happens off the main queue, once, when the players are made at launch. With the cues
+/// quiet (the unit-test host, any launch with `-quietCues YES`, as the UI tests do) no player is made, so nothing here
+/// runs.
 enum CueAudioSession {
     private static var configured = false
     private static let queue = DispatchQueue(label: "CueAudioSession")
+    /// Set on the main queue, used on `queue`; every call of this type goes to it, `prepareRecording` and
+    /// `reactivate` included.
+    private static var session: CueSessionSetting = DeviceAudioSession()
+    /// Set at launch before the players are made, when the voice check's switch is stored on. Main queue only.
+    private static var recordingAnswer: ((Bool) -> Void)?
 
     static func activate() {
         guard !configured else { return }
         configured = true
+        let session = session
+        let answer = recordingAnswer
+        recordingAnswer = nil
         queue.async {
-            let session = AVAudioSession.sharedInstance()
+            if let answer {
+                do {
+                    try session.setCategory(
+                        .playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])
+                    try session.setActive(true)
+                    DispatchQueue.main.async { answer(true) }
+                    return
+                } catch {
+                    DispatchQueue.main.async { answer(false) }
+                }
+            }
             try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try? session.setActive(true)
         }
     }
 
+    /// The voice check's switch is stored on: the first `activate` sets the recording category (`.playAndRecord`,
+    /// speaker as default output, as `prepareRecording`), and if that fails playback, as without the switch.
+    /// `answer` runs on the main queue with whether recording was set. Call it at launch, before the players are made.
+    static func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+        recordingAnswer = answer
+    }
+
+    /// Tests: sets on `setting` from now on (nil: the device's session again), as before the first `activate`.
+    /// Call it with no change pending (`afterPendingChanges`).
+    static func useForTests(_ setting: CueSessionSetting?) {
+        session = setting ?? DeviceAudioSession()
+        configured = false
+        recordingAnswer = nil
+    }
+
+    /// Tests: `done` runs on the main queue once every call asked for so far has been made.
+    static func afterPendingChanges(_ done: @escaping () -> Void) {
+        queue.async { DispatchQueue.main.async(execute: done) }
+    }
+
     static func prepareRecording(_ completion: @escaping (Bool) -> Void) {
         configured = true
+        let session = session
         queue.async {
-            let session = AVAudioSession.sharedInstance()
             let ready: Bool
             do {
                 try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])
@@ -40,7 +102,31 @@ enum CueAudioSession {
     /// the next sound.
     static func reactivate() {
         guard configured else { return }
-        queue.async { try? AVAudioSession.sharedInstance().setActive(true) }
+        let session = session
+        queue.async { try? session.setActive(true) }
+    }
+}
+
+/// The voice check's one say in the audio session, behind a protocol so tests decide the answer.
+protocol VoiceCheckAudioSession: AnyObject {
+    /// Called once at launch, before the players are made, when the switch is stored on. `answer` runs on the main
+    /// queue with whether the recording category was set; false means recording was unavailable and playback was
+    /// attempted.
+    func recordAtLaunch(_ answer: @escaping (Bool) -> Void)
+}
+
+/// The device's session (`CueAudioSession`): the players' first `activate` sets the category.
+final class CueAudioCategory: VoiceCheckAudioSession {
+    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+        CueAudioSession.recordAtLaunch(answer)
+    }
+}
+
+/// With the cues quiet (the unit-test host, any launch with `-quietCues YES`, as the UI tests do) no player is made and
+/// nothing sets the session; the recording answer is taken as set, so the check can be used there.
+final class QuietCueAudio: VoiceCheckAudioSession {
+    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+        answer(true)
     }
 }
 

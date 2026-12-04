@@ -121,19 +121,41 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
         public let endAudioAt: TimeInterval
         public let finishAt: TimeInterval
     }
+    /// Which phrases end listening early: the hidden axis control's, or the voice check's table (`VoiceCommand`).
+    public enum Vocabulary: Equatable, Sendable {
+        case axisSelection, voiceCommands
+
+        func matches(_ text: String) -> Bool {
+            switch self {
+            case .axisSelection: return TranslationAxis.recognized(text) != nil || VoiceAction.recognized(text) != nil
+            case .voiceCommands: return VoiceCommand.parse(text) != nil
+            }
+        }
+    }
+    /// How long listening goes on after a partial text that is one of the vocabulary's phrases, in seconds: the
+    /// app's own end-of-phrase wait, part of any time measured from the end of a phrase to the final result.
+    public static let phraseEndWait: TimeInterval = 0.5
+    /// When the audio ends at the latest, in seconds after the start.
+    public static let listenLimit: TimeInterval = 6
+    /// When listening is given up at the latest, in seconds after the start.
+    public static let finishLimit: TimeInterval = 9
     public let startedAt: TimeInterval
+    public let vocabulary: Vocabulary
     private var lastText: String?
     private var lastCapturedAt: TimeInterval?
     private var scheduled: Deadlines?
-    public init(startedAt: TimeInterval) { self.startedAt = startedAt }
+    public init(startedAt: TimeInterval, vocabulary: Vocabulary = .axisSelection) {
+        self.startedAt = startedAt
+        self.vocabulary = vocabulary
+    }
     public var hardDeadlines: Deadlines {
-        Deadlines(endAudioAt: startedAt + 6, finishAt: startedAt + 9)
+        Deadlines(endAudioAt: startedAt + Self.listenLimit, finishAt: startedAt + Self.finishLimit)
     }
     public mutating func deadlines(for text: String, capturedAt: TimeInterval, now: TimeInterval) -> Deadlines {
         if lastText == text, lastCapturedAt == capturedAt, let scheduled { return scheduled }
         lastText = text
         lastCapturedAt = capturedAt
-        guard TranslationAxis.recognized(text) != nil || VoiceAction.recognized(text) != nil,
+        guard vocabulary.matches(text),
             startedAt.isFinite, capturedAt.isFinite, now.isFinite,
             capturedAt >= startedAt, now >= capturedAt
         else {
@@ -141,7 +163,8 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
             return hardDeadlines
         }
         let finish = min(hardDeadlines.finishAt, capturedAt + 3)
-        let deadlines = Deadlines(endAudioAt: min(hardDeadlines.endAudioAt, now + 0.5, finish), finishAt: finish)
+        let deadlines = Deadlines(
+            endAudioAt: min(hardDeadlines.endAudioAt, now + Self.phraseEndWait, finish), finishAt: finish)
         scheduled = deadlines
         return deadlines
     }
