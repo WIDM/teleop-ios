@@ -3,11 +3,6 @@ import TeleopCore
 
 /// The voice check's words in the app's language. The phrases to read stay as the table writes them, in Chinese.
 enum VoiceCheckWords {
-    /// The distances shown for "a little" and "again" in this build. The next step reads them from the robot's
-    /// profile; nothing moves by them here.
-    static let littleCentimetres = VoiceAmount.littleCentimetres
-    static let againCentimetres = 0.5
-
     /// The app's own end-of-phrase wait, which every timed try includes, in milliseconds.
     static var endWaitMs: Int { Int((VoiceAxisEndpoint.phraseEndWait * 1000).rounded()) }
     /// The recogniser's limit, in seconds.
@@ -17,8 +12,9 @@ enum VoiceCheckWords {
         String(format: "%g", value)
     }
 
-    static func centimetres(_ amount: VoiceAmount) -> Double {
-        amount.resolvedCentimetres
+    /// A distance in metres, written in centimetres.
+    static func centimetres(_ metres: Double) -> String {
+        number(metres * 100)
     }
 
     static func direction(_ direction: VoiceDirection) -> String {
@@ -39,9 +35,8 @@ enum VoiceCheckWords {
         switch command {
         case .move(let to, .little):
             return String(format: L10n.string("voice_check.meaning.little"), direction(to))
-        case .move(let to, let amount):
-            return String(
-                format: L10n.string("voice_check.meaning.move"), direction(to), number(centimetres(amount)))
+        case .move(let to, .centimetres(let n)):
+            return String(format: L10n.string("voice_check.meaning.move"), direction(to), number(Double(n)))
         case .again:
             return L10n.string("voice_check.meaning.again")
         case .gripper(.close): return L10n.string("voice_check.meaning.close")
@@ -49,13 +44,19 @@ enum VoiceCheckWords {
         }
     }
 
-    /// The sentence the feature will say back before it moves: 前進 1 公分。
-    static func repeatBack(_ command: VoiceCommand) -> String {
+    /// The sentence the feature will say back before it moves: 前進 1 公分。 The distances of "a little" and "a little
+    /// more" are the arm's (`voice`); with no `voice` section those two have no distance, and the sentence is the
+    /// phrase's own meaning.
+    static func repeatBack(_ command: VoiceCommand, voice: VoiceProfile?) -> String {
         switch command {
-        case .move(let to, let amount):
-            return String(format: sayMove(to), number(centimetres(amount)))
+        case .move(let to, .centimetres(let n)):
+            return String(format: sayMove(to), number(Double(n)))
+        case .move(let to, .little):
+            guard let voice else { return meaning(command) }
+            return String(format: sayMove(to), centimetres(voice.littleM))
         case .again:
-            return String(format: L10n.string("voice_check.say.again"), number(againCentimetres))
+            guard let voice else { return meaning(command) }
+            return String(format: L10n.string("voice_check.say.again"), centimetres(voice.againM))
         case .gripper(.close): return L10n.string("voice_check.say.close")
         case .gripper(.open): return L10n.string("voice_check.say.open")
         }

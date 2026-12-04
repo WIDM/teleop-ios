@@ -313,7 +313,7 @@ final class VoiceCheckControlTests: XCTestCase {
         send?(.ended(.finalResult))
         XCTAssertFalse(model.voiceCheck.listening)
         XCTAssertEqual(model.voiceCheck.check.tries.map(\.outcome), [.right])
-        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant, voice: TestProfiles.so101.voice)])
         settled()
         XCTAssertEqual(session.calls, ["record", "active"], "the listen made no call on the session")
 
@@ -526,8 +526,8 @@ final class VoiceCheckControlTests: XCTestCase {
     /// running to the limit is 聽滿, on the result line as on the summary.
     func testTheChineseWordsNameAWrongCommandAndTheLimitOneWay() {
         L10n.language = .zhHant
-        let summary = VoiceCheck().summary
-        var one = VoiceCheck()
+        let summary = VoiceCheck(voice: TestProfiles.so101.voice).summary
+        var one = VoiceCheck(voice: TestProfiles.so101.voice)
         let meant = one.prompt!.meant
         let limited = one.record(heard: meant.canonicalPhrase, latencyMs: nil, reachedLimit: true)!
         let lines =
@@ -622,22 +622,42 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(last?.latencyMs, 400)
         XCTAssertEqual(last?.round, .read)
         XCTAssertEqual(model.voiceCheck.check.prompt?.index, 1)
-        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant, voice: TestProfiles.so101.voice)])
         XCTAssertFalse(model.session.state.armMoving)
         XCTAssertNil(model.session.state.gripperMoving)
         XCTAssertFalse(model.session.state.wristMoving)
     }
 
-    func testTheRepeatBackSaysTheNumbers() {
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little)), "Forward 1 cm.")
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.left, .centimetres(2))), "Left 2 cm.")
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.again), "Again 0.5 cm.")
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.gripper(.close)), "Close.")
+    /// The distances of "a little" and "a little more" are the arm's: bench arm B's 1.5 cm and 1 cm; with no `voice`
+    /// section the sentence is the phrase's meaning, with no number.
+    func testTheRepeatBackSaysTheProfilesNumbers() {
+        let bench = TestProfiles.benchB.voice
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little), voice: bench), "Forward 1.5 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again, voice: bench), "Again 1 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.left, .centimetres(2)), voice: bench), "Left 2 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little), voice: nil), "forward, a little")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again, voice: nil), "a little more, the same way")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.left, .centimetres(2)), voice: nil), "Left 2 cm.")
         L10n.language = .zhHant
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little)), "前進 1 公分。")
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.down, .centimetres(3))), "往下 3 公分。")
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.again), "再 0.5 公分。")
-        XCTAssertEqual(VoiceCheckWords.repeatBack(.gripper(.open)), "張開。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little), voice: bench), "前進 1.5 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again, voice: bench), "再 1 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.move(.forward, .little), voice: nil), "往前，一點")
+    }
+
+    func testTheRepeatBackSaysTheNumbers() {
+        XCTAssertEqual(
+            VoiceCheckWords.repeatBack(.move(.forward, .little), voice: TestProfiles.so101.voice), "Forward 1 cm.")
+        XCTAssertEqual(
+            VoiceCheckWords.repeatBack(.move(.left, .centimetres(2)), voice: TestProfiles.so101.voice), "Left 2 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again, voice: TestProfiles.so101.voice), "Again 0.5 cm.")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.gripper(.close), voice: TestProfiles.so101.voice), "Close.")
+        L10n.language = .zhHant
+        XCTAssertEqual(
+            VoiceCheckWords.repeatBack(.move(.forward, .little), voice: TestProfiles.so101.voice), "前進 1 公分。")
+        XCTAssertEqual(
+            VoiceCheckWords.repeatBack(.move(.down, .centimetres(3)), voice: TestProfiles.so101.voice), "往下 3 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.again, voice: TestProfiles.so101.voice), "再 0.5 公分。")
+        XCTAssertEqual(VoiceCheckWords.repeatBack(.gripper(.open), voice: TestProfiles.so101.voice), "張開。")
         XCTAssertEqual(
             VoiceCheckWords.prompt(
                 VoiceCheck.Prompt(round: .read, index: 0, count: 63, meant: .move(.forward, .little))),
@@ -675,7 +695,9 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(model.voiceCheck.lastTry?.parsed, other)
         say(model, [], final: "前進四公分")
         XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .notUnderstood)
-        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(other)], "nothing is said for no command")
+        XCTAssertEqual(
+            repeatBack.spoken, [VoiceCheckWords.repeatBack(other, voice: TestProfiles.so101.voice)],
+            "nothing is said for no command")
         let summary = model.voiceCheck.check.summary
         XCTAssertEqual(summary.read.wrongCommand, 1)
         XCTAssertEqual(summary.read.notUnderstood, 1)
@@ -872,7 +894,7 @@ final class VoiceCheckControlTests: XCTestCase {
         let model = makeModel(on: true)
         let meant = model.voiceCheck.check.prompt!.meant
         say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
-        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant, voice: TestProfiles.so101.voice)])
     }
 
     func testAVolumeKeyEndsTheListenAndStillReachesTheInputRules() {
@@ -911,7 +933,9 @@ final class VoiceCheckControlTests: XCTestCase {
             let model = makeModel(on: true, queueSpeech: true)
             let meant = model.voiceCheck.check.prompt!.meant
             say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
-            XCTAssertEqual(queued.waiting.map(\.text), [VoiceCheckWords.repeatBack(meant)], "\(what): handed over")
+            XCTAssertEqual(
+                queued.waiting.map(\.text), [VoiceCheckWords.repeatBack(meant, voice: TestProfiles.so101.voice)],
+                "\(what): handed over")
             XCTAssertTrue(queued.started.isEmpty, "\(what): not started")
             let id = queued.waiting[0].id
             leave(model)
@@ -976,7 +1000,7 @@ final class VoiceCheckControlTests: XCTestCase {
         repeatBack.holds = true
         let meant = model.voiceCheck.check.prompt!.meant
         say(model, [meant.canonicalPhrase], final: meant.canonicalPhrase)
-        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant)])
+        XCTAssertEqual(repeatBack.spoken, [VoiceCheckWords.repeatBack(meant, voice: TestProfiles.so101.voice)])
         XCTAssertEqual(repeatBack.speaking.count, 1, "being said")
         XCTAssertTrue(speech.spoken.isEmpty, "not on the cues' player")
         model.send(.stop)
@@ -1132,7 +1156,9 @@ final class VoiceCheckControlTests: XCTestCase {
                 XCTAssertEqual(model.voiceCheck.lastTry?.outcome, .right, oneCentimetre(direction))
                 XCTAssertEqual(model.voiceCheck.lastTry?.parsed, words)
                 XCTAssertEqual(events.last { $0.0 == "try" }?.1["parsed"] as? String, words.code)
-                XCTAssertEqual(repeatBack.spoken.last, VoiceCheckWords.repeatBack(prompt.meant), "the same sentence")
+                XCTAssertEqual(
+                    repeatBack.spoken.last, VoiceCheckWords.repeatBack(prompt.meant, voice: TestProfiles.so101.voice),
+                    "the same sentence")
             } else {
                 say(model, [prompt.meant.canonicalPhrase], final: prompt.meant.canonicalPhrase)
             }

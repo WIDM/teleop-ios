@@ -43,4 +43,12 @@ public struct VoiceProfile: Equatable, Sendable {
         self.jawStill = jawStill
         self.jawStillS = jawStillS
     }
+
+    /// The distance an amount word stands for on this arm, metres: "a little" is `littleM`, n centimetres is n cm.
+    public func metres(for amount: VoiceAmount) -> Double {
+        switch amount {
+        case .little: return littleM
+        case .centimetres(let n): return Double(n) / 100
+        }
+    }
 }

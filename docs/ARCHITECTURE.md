@@ -517,8 +517,9 @@ The script is `VoiceCheck` in the core: round 1 asks the 21 canonical phrases of
 fixed shuffled order, round 2 asks each meaning once in the person's own words; each meaning, said as written in
 Chinese, is a wording the table accepts for it. Every listen that ends is a try: the final text (or the last partial
 when no final came) parsed by `VoiceCommand.parse`. It is right when the command resolves to the same direction and
-distance as the prompt's (`VoiceCommand.sameMeaning`; "a little" is `VoiceAmount.littleCentimetres`, 1 cm, so
-一公分 answers 一點, while the record keeps the amount word said), a wrong command when it resolves to another, not
+distance as the prompt's on this arm (`VoiceCommand.sameMeaning` with the profile's `voice` section; on the SO-101
+"a little" is `voice.little_m`, 1 cm, so 一公分 answers 一點, while the record keeps the amount word said; with
+`voice` null only the same amount word answers), a wrong command when it resolves to another, not
 understood when it parses to nothing; a listen with no text, or that the recogniser says heard no speech, is nothing
 heard; any recogniser failure or system cancel is listening failed. A failure before the recogniser reported that it
 is listening (no audio taken: Siri and Dictation off, no recogniser, the audio engine would not start) is no try:

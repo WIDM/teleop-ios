@@ -360,6 +360,7 @@ final class AppModel {
         // Made before the players: with the switch stored on, their first `activate` sets the recording category.
         voiceCheck = VoiceCheckModel(
             on: voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false),
+            voice: profile.voice,
             recognizer: voiceCheckRecognizer ?? Self.voiceCheckRecognizer(),
             access: voiceCheckAccess ?? Self.voiceCheckAccess(),
             audio: voiceCheckAudio ?? (audible ? CueAudioCategory() : QuietCueAudio()))
