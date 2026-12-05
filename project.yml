@@ -32,8 +32,8 @@ targets:
         UIRequiredDeviceCapabilities:
           - arm64
         NSCameraUsageDescription: The camera tracks the phone pose and detects volume-key hold and release.
-        NSMicrophoneUsageDescription: After a tap on the microphone on the operating screen, the microphone hears a short spoken command that moves the arm. Audio is not saved.
-        NSSpeechRecognitionUsageDescription: Speech recognition turns a short spoken command into text on this device, never over the network, so the arm can move after a tap on the microphone.
+        NSMicrophoneUsageDescription: After a tap on the operating screen, the microphone hears a short spoken command, which moves the arm only while Voice fine control is on. Audio is not saved.
+        NSSpeechRecognitionUsageDescription: Speech recognition turns a short spoken command into text on this device, never over the network; the command moves the arm only while Voice fine control is on.
         NSLocalNetworkUsageDescription: The app connects to the teleop server on your network.
         # The server speaks plain ws:// on a LAN or Tailscale address, which ATS blocks by default.
         NSAppTransportSecurity:

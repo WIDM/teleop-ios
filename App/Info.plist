@@ -32,9 +32,9 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The app connects to the teleop server on your network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>After a tap on the microphone on the operating screen, the microphone hears a short spoken command that moves the arm. Audio is not saved.</string>
+	<string>After a tap on the operating screen, the microphone hears a short spoken command, which moves the arm only while Voice fine control is on. Audio is not saved.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Speech recognition turns a short spoken command into text on this device, never over the network, so the arm can move after a tap on the microphone.</string>
+	<string>Speech recognition turns a short spoken command into text on this device, never over the network; the command moves the arm only while Voice fine control is on.</string>
 	<key>TeleopRobotProfile</key>
 	<string>so101-s4-sim</string>
 	<key>UILaunchScreen</key>
