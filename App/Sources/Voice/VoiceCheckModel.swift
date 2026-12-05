@@ -25,7 +25,7 @@ final class VoiceCheckModel {
     private(set) var check: VoiceCheck
     /// The newest try, for the result line; nil before the first or after a redo or restart.
     private(set) var lastTry: VoiceCheck.Try?
-    /// The summary of the last check finished in this run of the app, for the Aids page. Kept through a restart and
+    /// The summary of the last check finished in this run of the app, for the Voice page. Kept through a restart and
     /// leaving the operating screen; not stored.
     private(set) var lastSummary: VoiceCheck.Summary?
     private(set) var notice: Notice?

@@ -27,8 +27,8 @@ final class DeviceAudioSession: CueSessionSetting {
 }
 
 /// The app's audio session: playback, so the ring switch on silent does not mute the cues, mixed with other audio.
-/// Voice selection temporarily adds microphone input after explicit permission. With the voice check's test switch
-/// stored on at launch, the recording category instead (`recordAtLaunch`), or playback when that cannot be set.
+/// Voice selection temporarily adds microphone input after explicit permission. With either voice switch (voice fine
+/// control or the voice check's test switch) stored on at launch, the recording category instead (`recordAtLaunch`), or playback when that cannot be set.
 /// Activating it can block, so it happens off the main queue, once, when the players are made at launch. With the cues
 /// quiet (the unit-test host, any launch with `-quietCues YES`, as the UI tests do) no player is made, so nothing here
 /// runs.
@@ -64,9 +64,10 @@ enum CueAudioSession {
         }
     }
 
-    /// The voice check's switch is stored on: the first `activate` sets the recording category (`.playAndRecord`,
-    /// speaker as default output, as `prepareRecording`), and if that fails playback, as without the switch.
-    /// `answer` runs on the main queue with whether recording was set. Call it at launch, before the players are made.
+    /// A voice switch is stored on (voice fine control or the voice check's): the first `activate` sets the recording
+    /// category (`.playAndRecord`, speaker as default output, as `prepareRecording`), and if that fails playback, as
+    /// without a switch. `answer` runs on the main queue with whether recording was set. Call it at launch, before the
+    /// players are made.
     static func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
         recordingAnswer = answer
     }

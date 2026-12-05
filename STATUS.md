@@ -60,8 +60,8 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   slow link stops is shown on the screen only, and the operating screen in a phone mode says "Hands-free aids off:
   taps do nothing". The app's unit tests pass unedited in a test plan that turns it off. The Settings form itself has
   no row for the aids.
-- A voice check behind a test switch, "Voice fine control (test)", last on the aids' page and off by default; the
-  master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
+- A voice check behind a test switch, "Voice fine control (test)", on the Voice page that the aids' page's last row
+  opens, off by default; the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this
   iPhone cannot recognise Taiwan Mandarin on the device (it never falls back to the network). Ready, the row tells
   the person testing, in short lines, to use a phone mode, that every listen counts unless it is stopped (redo only for
@@ -84,10 +84,10 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   again; turned off, the mic goes at once. Tries, listens that could not start, redos,
   restarts and the summary are written to `session.log` and sent as telemetry (`voice_check_try`, `_not_started`,
   `_redo`, `_restart`, `_summary`). The summary at the end names the gate: wrong command 0 over both rounds, round 1's misses
-  at most a tenth of round 1, with redone wrong commands beside it; the Aids page shows the last summary and every
+  at most a tenth of round 1, with redone wrong commands beside it; the Voice page shows the last summary and every
   round 2 phrasing not understood. The mic is not shown in buttons mode, so the check is done in a phone mode. The
-  Aids page gains the switch's section, so its picture differs from 1.6.0 even with the switch off. The tests feed the
-  recogniser text; the microphone, the on-device recogniser, the latency and the volume keys after a listen need a
+  voice switches have a page of their own, so the aids' page's picture differs from 1.6.0 even with them off. The
+  tests feed the recogniser text; the microphone, the on-device recogniser, the latency and the volume keys after a listen need a
   phone. The control is a test and will change in the next version, so it has no Figma frame.
   - Lock, chosen on the same page, in the two phone modes: a press of vol+, or a thumb slid up the glass while vol+ is
     held, keeps the arm following the phone with no key held, until any key or touch, STOP, the robot profile's time

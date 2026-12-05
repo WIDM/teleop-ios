@@ -16,8 +16,10 @@ final class VoiceControlModel {
     /// The switch in Settings, kept across launches; always false when the feature is not available.
     private(set) var on: Bool
 
-    /// The phone's diagnostic record: an event name and its details.
+    /// The phone's diagnostic record of the switch: an event name and its details (`voice_control <event>`).
     @ObservationIgnored var record: (String, [String: Any]) -> Void = { _, _ in }
+    /// The record of this feature's listens: an event name and its details (`voice_listen <event>`).
+    @ObservationIgnored var listenRecord: (String, [String: Any]) -> Void = { _, _ in }
 
     @ObservationIgnored private let listener: VoiceListener
 
@@ -63,6 +65,8 @@ final class VoiceControlModel {
     /// Ends a listen of this feature in progress, handing back nothing: a cue, a volume key, an input, the screen or
     /// the app left, a scene reset, the camera stopped, the switch.
     func cancel(reason: String) {
-        listener.cancel(.control)
+        let listen = listener.number
+        guard listener.cancel(.control) else { return }
+        listenRecord("cancelled", ["n": listen, "reason": reason])
     }
 }

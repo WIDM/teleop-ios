@@ -337,8 +337,8 @@ final class AppModel {
     ///     `-voiceControlReadiness`) and `-voiceCheckHears` stand-ins; `-voiceCheckFinished YES` starts with the
     ///     check done.
     ///   - voiceCheckOn, voiceControlOn: the two voice switches in place of the saved ones; giving them writes nothing.
-    ///     Both on: the voice control is kept and the check is off (with both read from the saved settings, the saved
-    ///     test switch is written off). With a profile that has no `voice` section the voice control counts as off.
+    ///     Both on: the voice control is kept and the check is off (with both read from the saved settings, not from
+    ///     launch arguments, the saved test switch is written off). With a profile that has no `voice` section the voice control counts as off.
     init(
         start: Route = .s2,
         haptics: HapticsPlaying? = nil,
@@ -377,7 +377,12 @@ final class AppModel {
         var checkOn = voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false)
         if controlOn, checkOn {
             checkOn = false
-            if voiceControlOn == nil, voiceCheckOn == nil {
+            // Only what was read from the saved settings is written back: a switch handed in, or pinned for one launch
+            // by a launch argument (as the UI tests do), leaves them as they are.
+            let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+            if voiceControlOn == nil, voiceCheckOn == nil, arguments[VoiceControlModel.key] == nil,
+                arguments[VoiceCheckModel.key] == nil
+            {
                 UserDefaults.standard.set(false, forKey: VoiceCheckModel.key)
             }
         }
@@ -471,6 +476,7 @@ final class AppModel {
         voiceCheck.stopRepeatBack = { [weak self] in self?.cues.cancelVoiceCheckSpeech(reason: $0) }
         voiceCheck.record = { [weak self] in self?.voiceCheckRecord($0, $1) }
         voiceControl.record = { [weak self] in self?.voiceControlRecord($0, $1) }
+        voiceControl.listenRecord = { [weak self] in self?.voiceListenRecord($0, $1) }
         cues.currentHold = { [weak self] in self?.currentHold }
         cues.isReady = { [weak self] in self?.readyToAnnounce == true }
         cues.onLog = { [weak self] in self?.log("~ \($0)") }
@@ -768,13 +774,13 @@ final class AppModel {
 
     // MARK: Voice check
 
-    /// Settings → Aids → Voice fine control (test), kept across launches. Off by default.
+    /// Settings → Aids → Voice → Voice fine control (test), kept across launches. Off by default.
     var voiceCheckOn: Bool {
         get { voiceCheck.on }
         set { setVoiceSwitch(.check, on: newValue) }
     }
 
-    /// Settings → Aids → Voice fine control, kept across launches. Off by default; offered only with a profile that
+    /// Settings → Aids → Voice → Voice fine control, kept across launches. Off by default; offered only with a profile that
     /// has a `voice` section.
     var voiceControlOn: Bool {
         get { voiceControl.on }
@@ -851,6 +857,24 @@ final class AppModel {
 
     /// Tests: every voice control event, as recorded.
     @ObservationIgnored var onVoiceControlEvent: ((String, [String: Any]) -> Void)?
+
+    /// The listen events of voice fine control that also go out as telemetry, kind `voice_listen_<event>`, when the
+    /// link's telemetry is on.
+    static let voiceListenTelemetry: Set<String> = ["not_started", "ended", "outcome"]
+
+    /// Each listen event of voice fine control goes to the phone's diagnostic record as `voice_listen <event> k=v...`;
+    /// a listen that could not start, each ending and each outcome also go out as telemetry.
+    private func voiceListenRecord(_ kind: String, _ details: [String: Any]) {
+        sessionRecord.note(
+            "voice_listen " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
+        if Self.voiceListenTelemetry.contains(kind) {
+            experimentTiming.event(kind: "voice_listen_" + kind, details: details)
+        }
+        onVoiceListenEvent?(kind, details)
+    }
+
+    /// Tests: every listen event of voice fine control, as recorded.
+    @ObservationIgnored var onVoiceListenEvent: ((String, [String: Any]) -> Void)?
 
     // MARK: Spoken moves
 
