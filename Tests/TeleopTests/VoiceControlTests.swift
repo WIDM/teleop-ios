@@ -197,14 +197,16 @@ final class VoiceControlTests: XCTestCase {
     }
 
     /// In practice: drawn with the feature ready; a mode change to buttons, the panel and the camera remove it, and a
-    /// listen in progress ends when it goes, whatever made it go.
+    /// listen in progress ends when it goes, whatever made it go. The camera ends it as a camera stop; buttons mode,
+    /// which nothing else catches, and the panel, before the input rule sees it, end it as the control going
+    /// (`control_gone`).
     func testAListenEndsWhenTheControlGoes() {
-        let removals: [(String, (AppModel) -> Void)] = [
-            ("buttons mode", { $0.controlMode = .buttons }),
-            ("the panel", { $0.setPrecisionPanelOpen(true) }),
-            ("the camera", { $0.controller.cameraInterrupted(true) }),
+        let removals: [(String, String, (AppModel) -> Void)] = [
+            ("buttons mode", "control_gone", { $0.controlMode = .buttons }),
+            ("the panel", "control_gone", { $0.setPrecisionPanelOpen(true) }),
+            ("the camera", "camera_stopped", { $0.controller.cameraInterrupted(true) }),
         ]
-        for (name, remove) in removals {
+        for (name, reason, remove) in removals {
             bringUp()
             XCTAssertTrue(model.voiceControlDrawn, name)
             press()
@@ -213,7 +215,8 @@ final class VoiceControlTests: XCTestCase {
             remove(model)
             XCTAssertFalse(model.voiceControlDrawn, name)
             XCTAssertFalse(model.voiceControl.listening, name)
-            XCTAssertNotNil(listen("cancelled"), name)
+            XCTAssertEqual(listen("cancelled")?["reason"] as? String, reason, name)
+            XCTAssertEqual(listens.filter { $0.kind == "cancelled" }.count, 1, "\(name): cancelled once")
             ears.send(.transcript("前進一點", final: true, capturedAt: 0), epoch: old)
             ears.send(.ended(.finalResult), epoch: old)
             XCTAssertTrue(door.isEmpty, "\(name): nothing reaches the door")
