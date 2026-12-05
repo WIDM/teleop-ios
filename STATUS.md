@@ -60,6 +60,17 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   slow link stops is shown on the screen only, and the operating screen in a phone mode says "Hands-free aids off:
   taps do nothing". The app's unit tests pass unedited in a test plan that turns it off. The Settings form itself has
   no row for the aids.
+- Voice fine control (語音微調), a switch on the Voice page that the aids' page's last row opens, off by default and
+  offered only for a robot whose profile has a `voice` section; only one of it and the voice check's test switch can
+  be on. On and ready, a phone mode draws a microphone in the bottom row's left slot (not with the fine panel open,
+  the camera interrupted, the link down, stopped or with the simulator stalled or paused). A press listens once on the
+  phone; a phrase of the table goes to the spoken door, a move it accepts is said back as it starts (「前進 1 公分。」,
+  the distance from the profile) and its sentence is cut by any ending but arrived and unmeasured; a refusal, a phrase
+  not understood, nothing heard or a listen that broke off is shown on the microphone's two lines and said. Every
+  listen writes `voice_listen` lines, three of them as telemetry. The tests feed the recogniser text, in practice, on
+  a scripted link and against the server model; the real microphone, the recognition rate, travel on the lab's
+  simulator, haptics felt while the microphone is on and the first sentence after opening the app need a phone and
+  step 4's script. No Figma frame has the microphone yet.
 - A voice check behind a test switch, "Voice fine control (test)", on the Voice page that the aids' page's last row
   opens, off by default; the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this

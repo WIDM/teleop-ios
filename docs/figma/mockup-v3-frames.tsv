@@ -58,3 +58,6 @@ S6c	Settings · robot stopped	322:857	322:928	-
 # Not drawn yet either: the Voice row last on the aids' page, which says which voice switch is on, or Off, and the
 # Voice page it opens, with voice fine control's switch and its line, the test switch and its line, and the check's
 # summary (docs/parity.md, "Not drawn yet: the Voice page").
+# Not drawn yet either: voice fine control's microphone in the bottom row's left slot of a phone mode, and its
+# results: ready, listening, accepted, refused, not understood, nothing heard, broke off, could not start, something
+# held, not now, stopped short (docs/parity.md, "Not drawn yet: voice fine control's microphone").
