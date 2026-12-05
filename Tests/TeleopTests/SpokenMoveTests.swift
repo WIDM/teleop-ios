@@ -40,6 +40,10 @@ final class SpokenMoveTests: XCTestCase {
     private var object: SIMD3<Double>?
     /// False: the phone is not tracked (ARKit gives no camera transform), with the camera running.
     private var tracked = true
+    /// With voice fine control on (`bringUp(voice: true)`): the recogniser the test speaks for and the repeat-back
+    /// player that starts nothing until told.
+    private var ears: VoiceCheckEars?
+    private var sentences: QueuedSpeech?
 
     override func setUp() {
         super.setUp()
@@ -64,7 +68,7 @@ final class SpokenMoveTests: XCTestCase {
         _ mode: ControlMode = .screenTurns, aids: Bool = false, tool calibrated: Bool = false,
         coordinated: Bool = false, profile: RobotProfile = TestProfiles.so101, live: Bool = true,
         listening: Bool = true, positions: Bool = true, lock: LockChoice = .off,
-        record: SessionRecord = .shared, telemetry: Bool = false
+        record: SessionRecord = .shared, telemetry: Bool = false, voice: Bool = false
     ) {
         clock = 10_000
         events = []
@@ -73,9 +77,14 @@ final class SpokenMoveTests: XCTestCase {
         tool = SIMD3(0.03, -0.18, 0.07)
         tracked = true
         UserDefaults.standard.set(false, forKey: AppModel.taskAidKey)
+        let ears = VoiceCheckEars()
+        let sentences = QueuedSpeech()
+        self.ears = voice ? ears : nil
+        self.sentences = voice ? sentences : nil
         model = AppModel(
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
-            pose: { [unowned self] in tracked ? TestPose.portrait : nil }, liveLink: live,
+            repeatBackSpeech: { sentences }, pose: { [unowned self] in tracked ? TestPose.portrait : nil },
+            liveLink: live,
             makeTransport: { [unowned self] _ in
                 let made = SpokenWire()
                 made.time = { [unowned self] in clock }
@@ -89,7 +98,9 @@ final class SpokenMoveTests: XCTestCase {
                 return made
             },
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
-            profile: profile, assistOn: aids, lockChoice: lock, sessionRecord: record)
+            profile: profile, assistOn: aids, lockChoice: lock, voiceCheckRecognizer: ears,
+            voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false,
+            voiceControlOn: voice, sessionRecord: record)
         model.onSpokenEvent = { [unowned self] in events.append(($0, $1)) }
         model.controlMode = mode
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
@@ -289,6 +300,92 @@ final class SpokenMoveTests: XCTestCase {
             let up = model.profile.frames.baseVector(.up)
             run(ms: 3_000, follow: up, step: 0.002, until: { !self.model.controller.spokenHoldLive })
             XCTAssertEqual(ended()?["verdict"] as? String, "arrived", "aids \(aids)")
+        }
+    }
+
+    // MARK: Voice fine control on the real server's link
+
+    /// Waits on the main queue until `done` holds.
+    private func waitUntil(_ what: String, _ done: @escaping () -> Bool) {
+        let reached = expectation(description: what)
+        func look() {
+            if done() { return reached.fulfill() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: look)
+        }
+        look()
+        wait(for: [reached], timeout: 30)
+    }
+
+    /// A press of voice fine control's microphone that listens, then the recogniser's final result for `phrase`.
+    private func speak(_ phrase: String, line: UInt = #line) {
+        waitUntil("the app is quiet") { self.model.voiceControlDrawn && self.model.voiceListenAllowed }
+        model.voiceControlDown()
+        model.voiceControlLift()
+        XCTAssertTrue(model.voiceControl.listening, phrase, line: line)
+        ears?.hear(phrase, final: true)
+    }
+
+    private var controlLine: String {
+        VoiceControlWords.line1(model.voiceControl.result, voice: model.profile.voice)
+    }
+
+    /// The live endings of a move the control handed over: arrived leaves the line and its sentence; time limit and
+    /// blocked say it did not get there, cut the sentence and say nothing new; a slow link, a lost link and the
+    /// server's own ending after the door accepted (its cue heard) cut it and make the control ready.
+    func testTheLiveEndingsOfAMoveTheControlHandedOver() {
+        let left = TestProfiles.so101.frames.baseVector(.left)
+        let cases: [(String, String, (SpokenMoveTests) -> Void)] = [
+            (
+                "arrived", "往左 1 公分。",
+                { t in t.run(ms: 4_000, follow: left, step: 0.002, until: { !t.model.controller.spokenHoldLive }) }
+            ),
+            (
+                "time_limit", "沒走完",
+                { t in t.run(ms: 4_000, follow: left, step: 0.0004, until: { !t.model.controller.spokenHoldLive }) }
+            ),
+            ("blocked", "沒走完", { t in t.run(ms: 5_000, until: { !t.model.controller.spokenHoldLive }) }),
+            (
+                "slow_link", "按一下說話",
+                {
+                    $0.model.send(.linkLatency(ms: 450))
+                    $0.model.send(.linkLatency(ms: 450))
+                }
+            ),
+            ("link_lost", "按一下說話", { $0.wire.onClose?() }),
+            (
+                "ended_by_link", "按一下說話",
+                {
+                    let start = $0.wire.messages("pose_start").last!["seq"] as! Int
+                    $0.wire.server(
+                        "ack", seq: start, ["seq": start, "status": "rejected", "reason": "pose_watchdog_timeout"])
+                }
+            ),
+        ]
+        let saved = L10n.language
+        L10n.language = .zhHant
+        defer { L10n.language = saved }
+        for (verdict, line, end) in cases {
+            bringUp(voice: true)
+            // An arm that does not follow is found blocked on a longer move, before its time limit.
+            speak(verdict == "blocked" ? "往左三公分" : "往左一點")
+            XCTAssertNotNil(accepted(), verdict)
+            sentences?.startNext()
+            let said = sentences?.speaking
+            let mark = model.cueLog.count
+            end(self)
+            XCTAssertEqual(ended()?["verdict"] as? String, verdict)
+            XCTAssertEqual(controlLine, line, verdict)
+            let told = model.cueLog.dropFirst(mark).map(\.event)
+            XCTAssertFalse(told.contains { if case .voiceControl = $0 { true } else { false } }, "\(verdict): \(told)")
+            if verdict == "arrived" {
+                XCTAssertEqual(sentences?.speaking, said, "arrived: the sentence is left to finish")
+            } else {
+                XCTAssertEqual(sentences?.stopped, said.map { [$0] }, "\(verdict): the sentence is cut")
+            }
+            if verdict == "ended_by_link" {
+                XCTAssertEqual(told.count, 1, "the ending's cue is heard: \(told)")
+                XCTAssertTrue(told.allSatisfy { if case .drive(.ended) = $0 { true } else { false } }, "\(told)")
+            }
         }
     }
 
