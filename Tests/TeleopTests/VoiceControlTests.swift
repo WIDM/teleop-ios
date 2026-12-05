@@ -776,16 +776,25 @@ final class VoiceControlTests: XCTestCase {
         }
     }
 
-    /// A press that began during the listen and lifts after its own command was accepted does nothing.
+    /// A press that began during the listen and lifts after its own command was accepted does nothing: the line stays
+    /// the accepted one, no NO, no record line, no listen.
     func testAPressBegunDuringTheListenDoesNothingAfterTheCommand() {
         bringUp()
         press()
         model.voiceControlDown()
         ears.hear("後退一點", final: true)
         XCTAssertTrue(model.controller.spokenHoldLive)
+        let shown = result
+        XCTAssertEqual(shown.outcome, .accepted(.move(.back, .little)))
+        let mark = model.cueLog.count
+        let lines = listens.count
         model.voiceControlLift()
         XCTAssertTrue(model.controller.spokenHoldLive, "the move goes on")
         XCTAssertEqual(ears.starts.count, 1)
+        XCTAssertEqual(result, shown, "the line does not change")
+        XCTAssertEqual(cues(since: mark), [], "no NO")
+        XCTAssertEqual(listens.count, lines, "no record line")
+        XCTAssertNil(listen("not_now"))
     }
 
     // MARK: What clears a result (item 12)
