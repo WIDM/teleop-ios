@@ -697,25 +697,31 @@ final class OperatingController {
         gearTouches = []
     }
 
+    /// Something is engaged or held, as the door judges it: a hold of either set of rules, a key, a pad or wrist button,
+    /// a finger resting on the top band or the gear, a pending ask to open the panel, any arm, jaw or wrist motion.
+    /// Voice fine control's press asks the same.
+    var holdsAnything: Bool {
+        let state = model.session.state
+        return isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
+            || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
+            || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
+            || state.armMoving || state.gripperMoving != nil || state.wristMoving
+    }
+
     /// The door. Each check refuses in this order, the first that fails wins: the arm takes spoken commands, the app
-    /// is in a phone mode, active and on an operating route; nothing is engaged or held (a finger resting on the top
-    /// band or the gear and a pending ask to open the panel included, as for the panel); the input rules' refusal of a
-    /// start, and the hidden axis control's launch argument; the phrase resolved on this arm (and a close while
-    /// gripping); a move near the target; the last stop answered. The link's own refusals of the start come back as
-    /// they do for a pad hold.
+    /// is in a phone mode, active, on an operating route and with the camera running (the volume keys that end a
+    /// spoken hold reach the app only while it runs); nothing is engaged or held (`holdsAnything`); the input rules'
+    /// refusal of a start, and the hidden axis control's launch argument; the phrase resolved on this arm (and a close
+    /// while gripping); a move near the target; the last stop answered. The link's own refusals of the start come back
+    /// as they do for a pad hold.
     private func handleSpoken(_ command: VoiceCommand) {
         let state = model.session.state
         guard let voice = model.profile.voice else { return refuseSpoken(command, .notAvailable) }
         guard mode != .buttons else { return refuseSpoken(command, .notInThisMode) }
-        guard active, Self.operatingRoutes.contains(model.session.route) else {
+        guard active, Self.operatingRoutes.contains(model.session.route), !cameraStopped else {
             return refuseSpoken(command, .notOperating)
         }
-        let held =
-            isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
-            || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
-            || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
-            || state.armMoving || state.gripperMoving != nil || state.wristMoving
-        guard !held else { return refuseSpoken(command, .engaged) }
+        guard !holdsAnything else { return refuseSpoken(command, .engaged) }
         let facts = model.inputFacts()
         if let refusal = facts.refusal { return refuseSpoken(command, .input(refusal)) }
         // The two listens share one microphone and one idle rule: with the hidden axis control's argument the door
@@ -798,8 +804,10 @@ final class OperatingController {
         model.spokenRecord("accepted", ["hold": "jaws", "command": command.code])
     }
 
-    /// Records the refusal. One whose reason a pad press has is told as the pad's; a race, and the reasons only a
-    /// spoken command has, are silent until the screen gives them words.
+    /// Records the refusal and tells it. One whose reason a pad press has is told as the pad's; something held as the
+    /// pad's "Let go first."; the reasons only a spoken command has in voice fine control's words (docs/ARCHITECTURE.md,
+    /// "Words and sounds of voice fine control"); a race with the camera felt only. A refusal that no drawn control can
+    /// meet is silent.
     private func refuseSpoken(_ command: VoiceCommand, _ refusal: SpokenRefusal) {
         model.spokenRecord("refused", ["command": command.code, "reason": refusal.code])
         switch refusal {
@@ -808,7 +816,13 @@ final class OperatingController {
         case .alreadyGripping: model.raise(.limit(.alreadyGripping))
         // The session or the link has told its own refusal of the start.
         case .notStarted: break
-        case .notAvailable, .notInThisMode, .notOperating, .engaged, .voice, .tooFarFromTarget: break
+        case .engaged: model.raise(.refused(.letGoFirst))
+        case .notOperating: model.raise(.voiceControl(.notNow))
+        case .tooFarFromTarget: model.raise(.voiceControl(.tooFar))
+        case .voice(.sayDirectionFirst): model.raise(.voiceControl(.sayDirectionFirst))
+        case .voice(.longerThanLargestStep): model.raise(.voiceControl(.tooLong))
+        // No control is drawn for these: the arm takes no spoken commands, or no phrase says such an amount.
+        case .voice(.noDistance), .voice(.notAvailable), .notAvailable, .notInThisMode: break
         }
     }
 

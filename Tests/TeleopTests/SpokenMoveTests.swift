@@ -38,6 +38,8 @@ final class SpokenMoveTests: XCTestCase {
     private var tool = SIMD3<Double>(0.03, -0.18, 0.07)
     /// The target the server reports, world frame; nil reports none.
     private var object: SIMD3<Double>?
+    /// False: the phone is not tracked (ARKit gives no camera transform), with the camera running.
+    private var tracked = true
 
     override func setUp() {
         super.setUp()
@@ -69,10 +71,11 @@ final class SpokenMoveTests: XCTestCase {
         observer = nil
         arm = SIMD3(0.02, -0.14, 0.16)
         tool = SIMD3(0.03, -0.18, 0.07)
+        tracked = true
         UserDefaults.standard.set(false, forKey: AppModel.taskAidKey)
         model = AppModel(
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
-            pose: { TestPose.portrait }, liveLink: live,
+            pose: { [unowned self] in tracked ? TestPose.portrait : nil }, liveLink: live,
             makeTransport: { [unowned self] _ in
                 let made = SpokenWire()
                 made.time = { [unowned self] in clock }
@@ -273,11 +276,13 @@ final class SpokenMoveTests: XCTestCase {
         }
     }
 
-    /// The phone need not be tracked, and the aids switch does not change the verdict.
+    /// The phone need not be tracked, with the camera running, and the aids switch does not change the verdict.
     func testAcceptedUntrackedAndWithTheAidsEitherWay() {
         for aids in [false, true] {
             bringUp(aids: aids)
-            model.controller.cameraInterrupted(true)
+            tracked = false
+            XCTAssertFalse(model.controller.isCameraStopped)
+            XCTAssertEqual(model.inputFacts().trackingRefusal, .notTracking, "aids \(aids): tracking lost")
             say(little(.up))
             XCTAssertNotNil(accepted(), "aids \(aids)")
             XCTAssertEqual(ended()?["verdict"] as? String, nil)
@@ -288,6 +293,26 @@ final class SpokenMoveTests: XCTestCase {
     }
 
     // MARK: Refusals
+
+    /// During a camera interruption the door refuses, moves and jaws alike, felt only: the volume keys that end a
+    /// spoken hold reach the app only while the camera runs. Once the camera is back it accepts again.
+    func testRefusedDuringACameraInterruption() {
+        for aids in [false, true] {
+            bringUp(aids: aids)
+            model.controller.cameraInterrupted(true)
+            for command in [little(.up), VoiceCommand.gripper(.close)] {
+                let mark = model.cueLog.count
+                say(command)
+                XCTAssertEqual(refused(), "not_operating", "aids \(aids), \(command)")
+                XCTAssertEqual(
+                    model.cueLog.dropFirst(mark).map(\.event), [.voiceControl(.notNow)], "aids \(aids), \(command)")
+            }
+            XCTAssertEqual(wire.count("pose_start") + wire.count("gripper_jog_start"), 0, "aids \(aids)")
+            model.controller.cameraInterrupted(false)
+            say(little(.up))
+            XCTAssertNotNil(accepted(), "aids \(aids): the camera is back")
+        }
+    }
 
     func testRefusedInButtonsModeForMovesAndJaws() {
         bringUp(.buttons)
@@ -346,6 +371,35 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(wire.count("pose_start"), starts)
         XCTAssertEqual(wire.count("gripper_jog_start"), jawStarts)
         XCTAssertNil(accepted())
+    }
+
+    /// What each refusal only a spoken command has is told with: voice fine control's sentence, "Let go first." for
+    /// something held, and nothing where no control could be drawn.
+    func testEachSpokenRefusalIsToldInItsOwnWords() {
+        bringUp()
+        func told(_ command: VoiceCommand) -> [CueKey] {
+            let mark = model.cueLog.count
+            say(command)
+            return model.cueLog.dropFirst(mark).map(\.event)
+        }
+        XCTAssertEqual(told(.again), [.voiceControl(.sayDirectionFirst)])
+        XCTAssertEqual(told(.move(.left, .centimetres(4))), [.voiceControl(.tooLong)])
+        XCTAssertEqual(told(.move(.left, .centimetres(0))), [], "no phrase says it")
+        model.keyEvent(.upper, down: true)
+        XCTAssertEqual(told(little(.left)), [.refused(.letGoFirst)], "something held")
+        XCTAssertEqual(refused(), "engaged")
+        model.keyEvent(.upper, down: false)
+        answerStop()
+        object = model.profile.frames.world(fromBase: pinch(arm: arm) + SIMD3(0.08, 0.08, 0))
+        report()
+        XCTAssertEqual(told(little(.left)), [.voiceControl(.tooFar)])
+        XCTAssertEqual(refused(), "too_far_from_target")
+        model.controlMode = .buttons
+        XCTAssertEqual(told(little(.left)), [], "buttons mode")
+        var profile = TestProfiles.so101
+        profile.voice = nil
+        bringUp(profile: profile)
+        XCTAssertEqual(told(little(.left)), [], "no voice section")
     }
 
     /// A command that fails two checks is refused for the earlier: stopped (the input rules) before "a little more"
