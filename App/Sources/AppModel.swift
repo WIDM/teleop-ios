@@ -880,7 +880,10 @@ final class AppModel {
 
     /// Each event of the spoken door, `accepted`, `refused` and `ended`, goes to the phone's diagnostic record as
     /// `voice_move <event> k=v...` and out as telemetry, kind `voice_move_<event>`, when the link's telemetry is on.
-    func spokenRecord(_ kind: String, _ details: [String: Any]) {
+    /// The text, the tests' hook and voice fine control are all told from the one typed event.
+    func spokenRecord(_ event: SpokenEvent) {
+        let kind = event.kind
+        let details = event.details
         sessionRecord.note(
             "voice_move " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         experimentTiming.event(kind: "voice_move_" + kind, details: details)

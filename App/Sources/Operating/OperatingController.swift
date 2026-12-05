@@ -207,8 +207,8 @@ final class OperatingController {
     func selectSpeed(_ speed: ButtonSpeed) { enqueue(.speed(speed)) }
     func setPrecisionPanelOpen(_ open: Bool) { enqueue(.precision(open, byOperator: true)) }
     /// A spoken command (docs/ARCHITECTURE.md, "The spoken door"), queued like the other inputs. It returns nothing:
-    /// what happened is a record event, `voice_move accepted`, `refused` or, when the hold ends, `ended`, and a refusal
-    /// whose reason a pad press has too is told as the pad's.
+    /// what happened is one typed event (`SpokenEvent`: accepted, refused or, when the hold ends, ended) handed to the
+    /// model, synchronously on the main queue, which records it and tells voice fine control.
     func spoken(_ command: VoiceCommand) { enqueue(.spoken(command)) }
     func setPanelPage(_ page: PanelPage) { enqueue(.page(page)) }
     func wristButtonDown(_ button: WristButton) { enqueue(.wristPress(button)) }
@@ -778,8 +778,7 @@ final class OperatingController {
         if !model.session.state.liveLink {
             spokenMove?.step.started(atMs: now, origin: nil, coordinatedHeight: false)
         }
-        model.spokenRecord(
-            "accepted", ["hold": "move", "command": command.code, "metres": Self.number(metres, digits: 4)])
+        model.spokenRecord(.accepted(command, .move, metres: metres))
     }
 
     private func startSpokenJaw(_ command: VoiceCommand, _ jaws: VoiceJaws, voice: VoiceProfile) {
@@ -801,7 +800,7 @@ final class OperatingController {
             spokenJaw = nil
             return refuseSpoken(command, .notStarted(model.takeSpokenStartRefusal()))
         }
-        model.spokenRecord("accepted", ["hold": "jaws", "command": command.code])
+        model.spokenRecord(.accepted(command, .jaws, metres: nil))
     }
 
     /// Records the refusal and tells it. One whose reason a pad press has is told as the pad's; something held as the
@@ -809,7 +808,7 @@ final class OperatingController {
     /// "Words and sounds of voice fine control"); a race with the camera felt only. A refusal that no drawn control can
     /// meet is silent.
     private func refuseSpoken(_ command: VoiceCommand, _ refusal: SpokenRefusal) {
-        model.spokenRecord("refused", ["command": command.code, "reason": refusal.code])
+        model.spokenRecord(.refused(command, refusal))
         switch refusal {
         case .input(let reason): model.raise(.refused(Self.refusal(reason)))
         case .wait: model.raise(.refused(.notReady))
@@ -915,24 +914,22 @@ final class OperatingController {
         let now = model.clockMs()
         let step = run.step
         model.spokenRecord(
-            "ended",
-            [
-                "hold": "move", "command": run.command.code, "verdict": ending.code,
-                "commanded_mm": Self.number(step.commandedM(atMs: now) * 1000, digits: 1),
-                "measured_mm": step.measuredM.map { Self.number($0 * 1000, digits: 1) } ?? "none",
-                "duration_ms": now - (step.startMs ?? run.acceptedAtMs), "readings": step.readings,
-            ])
+            .ended(
+                run.command, .move, ending,
+                SpokenEndFacts(
+                    commandedMm: step.commandedM(atMs: now) * 1000, measuredMm: step.measuredM.map { $0 * 1000 },
+                    durationMs: now - (step.startMs ?? run.acceptedAtMs), readings: step.readings)))
     }
 
     private func finishSpokenJaw(_ ending: SpokenEnding) {
         guard let run = spokenJaw else { return }
         spokenJaw = nil
         model.spokenRecord(
-            "ended",
-            [
-                "hold": "jaws", "command": run.command.code, "verdict": ending.code, "commanded_mm": "none",
-                "measured_mm": "none", "duration_ms": model.clockMs() - run.jaw.startMs, "readings": run.jaw.readings,
-            ])
+            .ended(
+                run.command, .jaws, ending,
+                SpokenEndFacts(
+                    commandedMm: nil, measuredMm: nil, durationMs: model.clockMs() - run.jaw.startMs,
+                    readings: run.jaw.readings)))
     }
 
     /// The session changed: a spoken hold the session dropped is over (its stop went out with the drop, or nothing is
@@ -959,8 +956,6 @@ final class OperatingController {
             }
         }
     }
-
-    private static func number(_ value: Double, digits: Int) -> String { String(format: "%.\(digits)f", value) }
 
     // MARK: The wrist page
 
