@@ -269,6 +269,65 @@ final class AssistSettingsTests: XCTestCase {
         }
     }
 
+    /// On a 667 pt screen with the test switch on and a finished check, the Voice page scrolls, in both languages:
+    /// dragging the page up moves it and brings the end of the check's line (taller than the room above the STOP band)
+    /// and then the summary's last line (the gate's) onto the screen above the band, where each can be pressed.
+    func testTheVoicePageScrollsToTheChecksLineAndSummary() {
+        let height = Self.heights["667"]!
+        let gate: [String: [String]] = ["en": ["Passed: ", "Not passed: "], "zh-Hant": ["通過：", "未通過："]]
+        for language in ["en", "zh-Hant"] {
+            let app = openSettings(
+                assist: "YES", lock: "pressPress", language: language,
+                extra: height.arguments + [
+                    "-voiceCheck", "YES", "-voiceCheckReadiness", "ready", "-voiceCheckFinished", "YES",
+                ])
+            let band = app.element("stop").frame
+            app.element("settings.aids").tap()
+            app.element("settings.voice").tap()
+            expect(app, "settings.voice_check")
+            let header = app.element("settings.voice_title").frame.maxY
+            let top = app.element("settings.voice_check").frame.minY
+            let line = app.element("settings.voice_check_status")
+            XCTAssertGreaterThan(line.frame.maxY, band.minY, "\(language): the check's line runs on under the band")
+            let last = app.descendants(matching: .any).matching(identifier: "settings.voice_check_summary").matching(
+                NSPredicate(
+                    format: "label BEGINSWITH %@ OR label BEGINSWITH %@", gate[language]![0], gate[language]![1])
+            ).firstMatch
+            // Each drag moves the page 200 pt, less than the room between the header and the band, so nothing is
+            // passed over unseen.
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let drag = {
+                origin.withOffset(CGVector(dx: 187, dy: 480)).press(
+                    forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: 187, dy: 280)))
+            }
+            let endOnScreen = { (element: XCUIElement) -> Bool in
+                element.exists && element.isHittable && element.frame.maxY <= band.minY + 0.5
+                    && element.frame.maxY > header
+            }
+            var drags = 0
+            while !endOnScreen(line), drags < 8 {
+                drag()
+                drags += 1
+            }
+            XCTAssertTrue(endOnScreen(line), "\(language): the end of the check's line above the band \(band)")
+            let wholeOnScreen = { (element: XCUIElement) -> Bool in
+                endOnScreen(element) && element.frame.minY >= header - 0.5
+            }
+            while !wholeOnScreen(last), drags < 16 {
+                drag()
+                drags += 1
+            }
+            XCTAssertTrue(wholeOnScreen(last), "\(language): the summary's last line whole above the band \(band)")
+            XCTAssertGreaterThan(drags, 0, "\(language): it took a drag")
+            XCTAssertFalse(
+                app.element("settings.voice_check").exists && app.element("settings.voice_check").frame.minY >= top,
+                "\(language): the page moved")
+            XCTAssertTrue(app.element("stop").isHittable, "\(language): the STOP band can still be pressed")
+            attachScreenshot("settings-voice-scrolled-\(language)-667")
+            app.terminate()
+        }
+    }
+
     /// The tutorial's last page says how the chosen lock latches and stops, in the phone modes, in both languages; with
     /// no lock, with the switch off or in buttons mode it has no such line.
     func testTheTutorialTeachesTheLockChosen() {
