@@ -365,6 +365,26 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertEqual(line2, "", "another failure names no setting")
     }
 
+    /// A press while another user's listen holds the listener: this listen could not start, felt and not spoken, with
+    /// no number and the failure `busy`; nothing new reaches the recogniser.
+    func testAPressWhileAnotherListenHoldsTheListener() {
+        bringUp()
+        XCTAssertNotNil(model.voiceListener.start(for: .check, language: "zh-TW", handBack: { _, _ in }))
+        XCTAssertEqual(ears.starts.count, 1)
+        XCTAssertFalse(model.voiceControl.listening)
+        let mark = model.cueLog.count
+        press()
+        XCTAssertEqual(ears.starts.count, 1, "nothing new started")
+        XCTAssertEqual(result, VoiceControlResult(outcome: .couldNotStart(nil), heard: nil))
+        XCTAssertEqual(line1, "語音不能用")
+        XCTAssertEqual(line2, "")
+        XCTAssertEqual(cues(since: mark), [.voiceControl(.notNow)], "felt, not spoken")
+        XCTAssertTrue(listen("not_started")?["n"] is NSNull, "no number")
+        XCTAssertEqual(listen("not_started")?["failure"] as? String, "busy")
+        XCTAssertNil(listen("started"))
+        XCTAssertEqual(model.voiceListener.user, .check, "the other listen goes on")
+    }
+
     /// The step's own judgement of a lift, asked alone: start with nothing held and the gate holding; something held
     /// says let go first; a gate that does not hold says not now.
     func testTheStepAsksTheGateItself() {
