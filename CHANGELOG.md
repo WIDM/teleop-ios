@@ -9,7 +9,11 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
-- **A switch, "Voice fine control" (語音微調), on the Aids page, directly above the test switch; off by default.** Shown
+- **The voice switches move to a page of their own, Voice (語音).** The Aids page loses the test switch, its line and
+  the check's summary, and gains one row at its end, Voice, which says which voice switch is on, or Off, and opens
+  the Voice page: same header, same STOP band, the way back to the Aids page. Everything moves to it unchanged. The
+  Aids page with the new switch no longer fitted above the STOP band on a 667 pt screen.
+- **A switch, "Voice fine control" (語音微調), on the Voice page, directly above the test switch; off by default.** Shown
   only for a robot whose profile has a `voice` section. Its line says what it will do (tap the microphone on the
   operating screen and say a command such as 「前進一點」, in Screen turns or Key turns, recognised on the phone), and
   once on, whether the phone is ready, a permission was refused, this iPhone cannot recognise Taiwan Mandarin on the
@@ -18,7 +22,7 @@ version is tagged `vX.Y.Z` on the commit that carries it.
   category at launch when either switch is on, so handing over from one switch to the other needs no reopening. The
   microphone and speech-recognition permission texts now say what they are for: a short spoken command that moves the
   arm after a tap on the microphone. The operating screen does not show the microphone yet. With the switch off,
-  everything but the Aids page's new row is as in 1.7.0.
+  everything but the Voice page and the Aids page's row that opens it is as in 1.7.0.
 
 ## 1.7.0 (2026-12-04)
 

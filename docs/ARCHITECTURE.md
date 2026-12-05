@@ -93,7 +93,7 @@ where a press the session accepts goes live at once and no message is sent.
 |---|---|
 | `TeleopApp.swift`, `AppModel.swift` | The entry point and the one model object. `AppModel` owns the session, the operating controller, the link controller, the cue player and the recorder narrator. Every screen talks to it. |
 | `Operating/` | The operating screen's logic: `OperatingController`, `OperatingRules`, `OperatingDisplay`, `GuidePicture`, and `OperatingFixtures` for UI tests, `SpokenHold` (a spoken hold's state, refusals and endings). `Operating/Views/` draws it: `OperatingScreen`, `OperatingWords`, `GuideView`, `GuideWords`, `GuideLayout` (the fixed slots of the control surface). |
-| `Screens/` | `RootView` (picks the screen from `session.route`; there is no `NavigationStack`), `ConnectScreen`, `SettingsScreen` (with the aids' page), `TutorialScreens`, `PermissionsScreen`, `ButtonPadView`. |
+| `Screens/` | `RootView` (picks the screen from `session.route`; there is no `NavigationStack`), `ConnectScreen`, `SettingsScreen` (with the aids' page and the Voice page), `TutorialScreens`, `PermissionsScreen`, `ButtonPadView`. |
 | `Components/` | `StopBand` (the STOP band of the other screens), the button styles, `HoldButton`, `PracticeBanner`. |
 | `Link/` | `LiveLinkController` (the two sockets and the 30 Hz timer), `LinkTransport` (one WebSocket), `ProfileLoader` (chooses and reads the robot profile file, `docs/PROFILE.md`), and `Guidance.swift`, which holds the profile's pinch-point helper, `PhoneAxes` and `PhonePosture`. |
 | `VolumeKeys/` | The volume keys' raw press and release events. |
@@ -477,12 +477,16 @@ either. The page holds the master switch, with what Off turns off under it, and,
 section headed Lock with one row per choice, disabled while the switch is off, with where lock works under it. The
 Settings form itself has nothing of the aids, and a later aid's settings go on the
 page too. Settings opens on its form every time, also after STOP was pressed on the aids' page. Last on the page, outside
-the master switch, are voice fine control's switch, when the profile has a `voice` section, and under it the voice
-check's test switch (the next two sections).
+the master switch, is the row Voice (語音), which says which of the two voice switches is on, or Off. It opens the
+Voice page in the aids' page's place, built the same way: its title in the middle, the way back to the aids' page in
+the title's place, Done, and the same STOP band; a stop closes it as it closes the aids' page. The Voice page holds
+voice fine control's switch with its line, when the profile has a `voice` section, then the voice check's test switch
+with its line, then the check's summary (the next two sections). They have their own page because the aids' page with
+them no longer fits above the STOP band on a 667 pt screen.
 
 ### The voice check (a test that listens only)
 
-Settings → Aids → "Voice fine control (test)" (`AppModel.voiceCheckOn`, kept as `voiceCheck`, off by default) turns on
+Settings → Aids → Voice → "Voice fine control (test)" (`AppModel.voiceCheckOn`, kept as `voiceCheck`, off by default) turns on
 a check of on-device recognition of Taiwan Mandarin. It moves nothing. On, `VoiceCheckModel` asks
 `VoiceCheckAccessing` for the microphone and speech permissions not yet answered and for whether the phone recognises
 `zh-TW` on the device; the row under the switch says ready, refused (and where to allow it) or unsupported, and only
@@ -490,7 +494,7 @@ ready shows the mic. There is no network fallback: the request requires on-devic
 read again whenever the app is active again (`appBecameActive`), so allowing them in the iPhone's Settings shows the
 mic without turning the switch. Ready, the row also tells the person testing how: a phone mode, every listen counts
 (redo only for a false start), their own words in round 2, a smaller guide while the switch is on, that the switch
-takes effect the next time the app is opened, and what each summary line means. The section changes the aids' page with the switch off too, and the `settings` line of
+takes effect the next time the app is opened, and what each summary line means. The switch's section is on the Voice page with the switch off too, and the `settings` line of
 `session.log` always carries `voiceCheck=`. Once a check has finished in this run of the app, a section under the
 switch shows its summary (`VoiceCheckModel.lastSummary`, kept in memory only) and, in a section of its own, every
 round 2 heard text that was not understood, one per row; the page scrolls.
@@ -584,7 +588,7 @@ the median and worst latency over tries
 that parsed to a command (included in each the 500 ms end-of-phrase wait when the listen ended at a phrase), the listens that ran to the limit, the gate (wrong
 command 0 over both rounds, round 1's not understood, nothing heard and listening failed at most a tenth of round 1;
 round 2 has no miss limit) with the redone wrong commands beside it, and how many of round 2's heard texts were not
-understood, with where the list is (the Aids page).
+understood, with where the list is (Settings → Aids → Voice).
 
 ### One listen for two users, and the two voice switches
 
@@ -607,9 +611,9 @@ when a listen fails for a permission, and forgotten when both switches are off o
 answer lands on the listener, never on the user that asked; whichever switch is on records it (`voice_check readiness`
 or `voice_control readiness`), and one that arrives after both are off changes nothing.
 
-Settings → Aids → "Voice fine control" (語音微調, `AppModel.voiceControlOn`, kept as `voiceControl`, off by default,
-`VoiceControlModel`) sits directly above the test switch, in the same section, with its line first under the
-section and the test switch's line after it, and only when the profile has a `voice` section: without one the spoken door refuses every phrase, so there is no row, and a
+Settings → Aids → Voice → "Voice fine control" (語音微調, `AppModel.voiceControlOn`, kept as `voiceControl`, off by
+default, `VoiceControlModel`) is first on the Voice page, directly above the test switch, with its line under it, and
+only when the profile has a `voice` section: without one the spoken door refuses every phrase, so there is no row, and a
 stored switch counts as off. The stored test switch is never read as its value. Only one of the two switches can be on:
 `AppModel.setVoiceSwitch` turns the other off first (its listen is cancelled), then this one on, as one change of the
 listener, so readiness is kept and nothing is asked twice; each switch records its own change (`voice_check switch`,

@@ -44,6 +44,18 @@ Until frames are drawn, these screens and states differ from the file:
 - The reference page: its states, words, cues and strings are those of 1.0.0, without the latch's pattern, the
   spoken endings and the new strings.
 
+## Not drawn yet: the Voice page
+
+The two voice switches have a page of their own (`docs/ARCHITECTURE.md`, "One listen for two users, and the two voice
+switches"). No frame has it yet:
+
+- the aids' page: its last row, Voice (語音), which says which of the two voice switches is on, or Off, and opens the
+  Voice page;
+- the Voice page, in the aids' page's place under the same header and above the same STOP band, with the way back to
+  the aids' page in the title's place: "Voice fine control" (語音微調) with its line under it, shown only for a robot
+  whose profile has a `voice` section; "Voice fine control (test)" with its line under it; and, once a check has
+  finished, its summary and round 2's phrasings that were not understood.
+
 `docs/figma-map.md` maps the file's older Mockup v2 frames, which show the screens the app had before 1.0.0.
 
 
