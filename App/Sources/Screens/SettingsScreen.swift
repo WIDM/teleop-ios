@@ -2,7 +2,9 @@ import SwiftUI
 import TeleopCore
 
 /// Settings (§7.3), version 1 rows only, with a STOP band pinned to the bottom edge. The hands-free aids have a page of
-/// their own, opened from the header, which takes the form's place under the same header and above the same band.
+/// their own, opened from the header, which takes the form's place under the same header and above the same band; the
+/// two voice switches have a page of their own in turn, opened from the Aids page's last row, which takes that page's
+/// place the same way.
 struct SettingsScreen: View {
     @Bindable var model: AppModel
     /// Five taps on the version show the developer log.
@@ -13,8 +15,14 @@ struct SettingsScreen: View {
     /// opening, without telling it that it went or came back; so the stop itself closes the page.
     @State private var aidsOpenedAt: Int?
 
+    /// `model.stopEpoch` when the Voice page took the aids' page's place; closed as that page is, by its way back, by
+    /// the aids' way back or by a stop.
+    @State private var voiceOpenedAt: Int?
+
     /// The aids' page is showing instead of the form.
     private var showsAids: Bool { aidsOpenedAt == model.stopEpoch }
+    /// The Voice page is showing instead of the aids' page.
+    private var showsVoice: Bool { showsAids && voiceOpenedAt == model.stopEpoch }
 
     /// Settings → Control → Smoothing: Off, Low and High (§7.3).
     static let smoothingSteps: [(key: LocalizedStringKey, value: Double)] = [
@@ -32,7 +40,9 @@ struct SettingsScreen: View {
             if case .simulatorStalled(stopped: true) = model.operating.state { stoppedBand }
             header
                 .padding(.horizontal, TeleopMetrics.margin)
-            if showsAids {
+            if showsVoice {
+                voicePage
+            } else if showsAids {
                 aidsPage
             } else {
                 // The form's last screenful must hold the rows from Recording to the version, as in version 1.0.1, so
@@ -54,10 +64,23 @@ struct SettingsScreen: View {
     }
 
     /// The title and Done, with the way to the aids' page beside Done; on that page, the way back to the form in the
-    /// title's place and the page's own title in the middle. Done leaves Settings from either.
+    /// title's place and the page's own title in the middle; on the Voice page, the way back to the aids' page and the
+    /// Voice page's title. Done leaves Settings from any of them.
     private var header: some View {
         HStack {
-            if showsAids {
+            if showsVoice {
+                Button {
+                    voiceOpenedAt = nil
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").fontWeight(.semibold)
+                        Text("settings.assist")
+                    }
+                }
+                .buttonStyle(TextActionStyle(color: TeleopColors.primary))
+                .accessibilityLabel(Text("settings.voice_back"))
+                .accessibilityIdentifier("settings.voice_back")
+            } else if showsAids {
                 Button {
                     aidsOpenedAt = nil
                 } label: {
@@ -76,6 +99,7 @@ struct SettingsScreen: View {
             if !showsAids {
                 Button {
                     aidsOpenedAt = model.stopEpoch
+                    voiceOpenedAt = nil
                 } label: {
                     Text("settings.assist")
                 }
@@ -91,7 +115,12 @@ struct SettingsScreen: View {
             .accessibilityIdentifier("settings.done")
         }
         .overlay {
-            if showsAids {
+            if showsVoice {
+                Text("settings.voice")
+                    .font(.system(size: 20, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("settings.voice_title")
+            } else if showsAids {
                 Text("settings.assist")
                     .font(.system(size: 20, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
@@ -214,11 +243,10 @@ struct SettingsScreen: View {
     }
 
     /// The aids' page: their master switch, with what Off turns off under it, and, when the robot allows lock, lock's
-    /// choices under their own header, with where lock works under them; then voice fine control's switch when the
-    /// profile has a `voice` section; last, the voice check's test switch and, once a check has finished in this run of
-    /// the app, its summary. Off makes the operating screen, its cues and its guide those of version 1.0.1, so the
-    /// choices are disabled while the switch is off; the page stays reachable then, since the switch is turned on here
-    /// again.
+    /// choices under their own header, with where lock works under them; last, the row that opens the Voice page. Off
+    /// makes the operating screen, its cues and its guide those of version 1.0.1, so the choices are disabled while the
+    /// switch is off; the page stays reachable then, since the switch is turned on here again. The voice switches are
+    /// outside the master switch and do not follow it.
     private var aidsPage: some View {
         Form {
             Section {
@@ -241,26 +269,54 @@ struct SettingsScreen: View {
                     Text("settings.lock_help")
                 }
             }
-            voiceCheck
-            if let summary = model.voiceCheck.lastSummary { voiceCheckSummary(summary) }
+            voiceRow
         }
     }
 
-    /// The two voice switches, last on the page and outside the master switch, in one section: voice fine control's,
-    /// only with a profile that has a `voice` section, above the voice check's test switch, which listens and moves
-    /// nothing. Under them, voice fine control's line first (what it does while off; once on, what it can do on this
-    /// phone now), then the test switch's.
-    private var voiceCheck: some View {
+    /// The Aids page's last row: the Voice page's name and which of the two voice switches is on, or Off, read as one
+    /// element with that as its value.
+    private var voiceRow: some View {
         Section {
-            if model.voiceControl.available {
-                Toggle(isOn: $model.voiceControlOn) { Text("settings.voice_control") }
-                    .accessibilityIdentifier("settings.voice_control")
+            Button {
+                voiceOpenedAt = model.stopEpoch
+            } label: {
+                HStack {
+                    Text("settings.voice")
+                        .foregroundStyle(TeleopColors.textPrimary)
+                    Spacer(minLength: 8)
+                    Text(voiceRowValue)
+                        .foregroundStyle(TeleopColors.textSecondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(TeleopColors.textSecondary)
+                }
+                .contentShape(Rectangle())
             }
-            Toggle(isOn: $model.voiceCheckOn) { Text("settings.voice_check") }
-                .accessibilityIdentifier("settings.voice_check")
-        } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                if model.voiceControl.available {
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("settings.voice"))
+            .accessibilityValue(Text(voiceRowValue))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("settings.voice")
+        }
+    }
+
+    /// Which voice switch is on; at most one is.
+    private var voiceRowValue: LocalizedStringKey {
+        if model.voiceControl.on { return "settings.voice_control" }
+        if model.voiceCheck.on { return "settings.voice_check" }
+        return "settings.voice_off"
+    }
+
+    /// The Voice page: voice fine control's switch with its line under it (what it does while off; once on, what it can
+    /// do on this phone now), only with a profile that has a `voice` section; then the voice check's test switch, which
+    /// listens and moves nothing, with its line; last, once a check has finished in this run of the app, its summary.
+    private var voicePage: some View {
+        Form {
+            if model.voiceControl.available {
+                Section {
+                    Toggle(isOn: $model.voiceControlOn) { Text("settings.voice_control") }
+                        .accessibilityIdentifier("settings.voice_control")
+                } footer: {
                     Text(
                         verbatim: VoiceControlWords.status(
                             on: model.voiceControl.on, readiness: model.voiceControl.readiness,
@@ -268,6 +324,11 @@ struct SettingsScreen: View {
                     )
                     .accessibilityIdentifier("settings.voice_control_status")
                 }
+            }
+            Section {
+                Toggle(isOn: $model.voiceCheckOn) { Text("settings.voice_check") }
+                    .accessibilityIdentifier("settings.voice_check")
+            } footer: {
                 Text(
                     verbatim: VoiceCheckWords.status(
                         on: model.voiceCheck.on, readiness: model.voiceCheck.readiness,
@@ -275,6 +336,7 @@ struct SettingsScreen: View {
                 )
                 .accessibilityIdentifier("settings.voice_check_status")
             }
+            if let summary = model.voiceCheck.lastSummary { voiceCheckSummary(summary) }
         }
     }
 
