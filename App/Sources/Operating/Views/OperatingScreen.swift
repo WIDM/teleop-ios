@@ -642,8 +642,8 @@ private struct BottomBandLabel: View {
 }
 
 /// The controls that take their own touches: the button pad in buttons mode, the release button in the stopped
-/// state when the stop exits offer it, the not-connected word, which opens Connect (§7.2), and the voice check's
-/// buttons while its test switch is on.
+/// state when the stop exits offer it, the not-connected word, which opens Connect (§7.2), the voice check's
+/// buttons while its test switch is on, and voice fine control's microphone while it is drawn.
 private struct OperatingControls: View {
     let model: AppModel
     let display: OperatingDisplay
@@ -753,6 +753,8 @@ private struct OperatingControls: View {
                         SurfaceLayout.Rect(x: cs.x + 16, y: cs.maxY - 52, width: max(100, cs.width - 176), height: 44))
                 } else if model.voiceCheck.showsMic {
                     VoiceCheckControls(check: model.voiceCheck, surface: cs)
+                } else if model.voiceControlDrawn {
+                    VoiceControlMic(model: model, control: model.voiceControl, surface: cs)
                 }
                 Button {
                     model.setPrecisionPanelOpen(true)
