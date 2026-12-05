@@ -194,6 +194,7 @@ final class AppModel {
             UserDefaults.standard.set(newValue.rawValue, forKey: Self.controlModeKey)
             recordSettings()
             controller.modeChanged(newValue, hand: handSetting)
+            voiceControl.clear()
             refreshOperating()
         }
     }
@@ -393,7 +394,9 @@ final class AppModel {
             access: voiceCheckAccess ?? Self.voiceCheckAccess(),
             audio: voiceCheckAudio ?? (audible ? CueAudioCategory() : QuietCueAudio()))
         voiceCheck = VoiceCheckModel(on: checkOn, voice: profile.voice, listener: voiceListener)
-        voiceControl = VoiceControlModel(on: controlOn, available: offersVoiceControl, listener: voiceListener)
+        voiceControl = VoiceControlModel(
+            on: controlOn, available: offersVoiceControl, voice: profile.voice, listener: voiceListener)
+        if let shown = UserDefaults.standard.string(forKey: "voiceControlShows") { voiceControl.showForUITests(shown) }
         if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
         state.liveLink = liveLink
@@ -477,6 +480,10 @@ final class AppModel {
         voiceCheck.record = { [weak self] in self?.voiceCheckRecord($0, $1) }
         voiceControl.record = { [weak self] in self?.voiceControlRecord($0, $1) }
         voiceControl.listenRecord = { [weak self] in self?.voiceListenRecord($0, $1) }
+        voiceControl.handOver = { [weak self] in self?.controller.spoken($0) }
+        voiceControl.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
+        voiceControl.stopRepeatBack = { [weak self] in self?.cues.cancelVoiceCheckSpeech(reason: $0) }
+        voiceControl.raise = { [weak self] in self?.raise(.voiceControl($0)) }
         cues.currentHold = { [weak self] in self?.currentHold }
         cues.isReady = { [weak self] in self?.readyToAnnounce == true }
         cues.onLog = { [weak self] in self?.log("~ \($0)") }
@@ -808,7 +815,7 @@ final class AppModel {
 
     /// A listen, whoever it is for, starts and goes on only while input is idle, as the hidden axis control does, on
     /// an operating route, with the app in front and none of its own cues playing.
-    private var voiceListenAllowed: Bool {
+    var voiceListenAllowed: Bool {
         speechActive && voiceInputIdle && !cues.hasAudio && OperatingController.operatingRoutes.contains(session.route)
     }
 
@@ -821,11 +828,80 @@ final class AppModel {
 
     /// The operating screen went away: the panel closes, and that is no operator's press (a spoken hold ends for
     /// leaving the screen, not as a finger's input), the fingers it saw on the top band and the gear are forgotten,
-    /// then the voice check leaves and a listen in progress ends uncounted.
+    /// then the voice check leaves and a listen in progress ends uncounted, and voice fine control shows nothing.
     func operatingScreenLeft() {
         controller.screenLeft()
         voiceCheck.leave(reason: "left_screen")
         voiceControl.cancel(reason: "left_screen")
+        voiceControl.clear()
+    }
+
+    // MARK: Voice fine control
+
+    /// The operating screen draws voice fine control's microphone: the feature ready to listen (a `voice` section,
+    /// the switch on, the phone ready, the launch having got the recording category), a phone mode, the link up, no
+    /// release and no reconnect offered, the state not stopped, simulator stalled or simulator paused, the camera not
+    /// interrupted (the controller's mark), the fine panel closed, and no `-voiceEntry YES`. One predicate, asked again
+    /// wherever the display is brought up to date; when it turns false a listen in progress is cancelled.
+    var voiceControlDrawn: Bool {
+        guard voiceControl.readyToListen, !voiceEntryShown, let controller else { return false }
+        let display = operating
+        guard display.mode != .buttons, display.linkUp, !display.precisionPanelOpen,
+            !OperatingWords.offersRelease(display), !OperatingWords.offersReconnect(display)
+        else { return false }
+        switch display.state {
+        case .stopped, .simulatorStalled, .simulatorPaused: return false
+        default: return !controller.isCameraStopped && !controller.precisionPanelOpen
+        }
+    }
+
+    /// Brought up to date with the display: the control gone cancels a listen and clears the result, and so does a
+    /// hold that is not a spoken one.
+    private func refreshVoiceControl() {
+        guard voiceControl.on else { return }
+        if !voiceControlDrawn {
+            voiceControl.cancel(reason: "control_gone")
+            voiceControl.clear()
+        } else if operating.engaged != nil, !controller.spokenHoldLive {
+            voiceControl.clear()
+        }
+    }
+
+    /// The touch went down on voice fine control's microphone.
+    func voiceControlDown() {
+        guard voiceControlDrawn else { return }
+        controller.voiceControlDown()
+    }
+
+    /// The touch ended inside voice fine control's microphone while it is drawn. A control that vanished under the
+    /// finger starts nothing.
+    func voiceControlLift() {
+        guard voiceControlDrawn else { return }
+        controller.voiceControlLift { [weak self] in self?.voiceControlLifted($0) }
+    }
+
+    /// The controller's step judges a lift: a listen in progress is cancelled, something held says let go first, a
+    /// gate that does not hold says not now, else a listen starts.
+    func judgeVoiceLift(holding: Bool) -> OperatingController.VoiceLift {
+        if voiceControl.listening { return .cancel }
+        if holding { return .held }
+        return voiceListenAllowed ? .start : .notNow
+    }
+
+    /// Acts on the lift once the controller's queue has drained. A start asks the control, the held test and the gate
+    /// again: if one no longer holds, nothing starts and the control says not now.
+    private func voiceControlLifted(_ lift: OperatingController.VoiceLift) {
+        switch lift {
+        case .nothing: return
+        case .cancel: voiceControl.cancel(reason: "tapped_again")
+        case .held: voiceControl.refusePress(held: true)
+        case .notNow: voiceControl.refusePress(held: false)
+        case .start:
+            guard voiceControlDrawn, !controller.holdsAnything, voiceListenAllowed else {
+                return voiceControl.refusePress(held: false)
+            }
+            voiceControl.listen()
+        }
     }
 
     /// The voice check events that also go out as telemetry, when the link's telemetry is on: each try, each listen
@@ -888,6 +964,7 @@ final class AppModel {
             "voice_move " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         experimentTiming.event(kind: "voice_move_" + kind, details: details)
         onSpokenEvent?(kind, details)
+        voiceControl.doorSaid(event)
     }
 
     /// Tests: every spoken door event, as recorded.
@@ -951,10 +1028,12 @@ final class AppModel {
         return spokenStartRefusal
     }
 
-    /// The device's recogniser for the table's phrases, or under `-voiceCheckHears <text>` a stand-in that hears it.
+    /// The device's recogniser for the table's phrases, or under `-voiceCheckHears <text>` or `-voiceControlHears
+    /// <text>` a stand-in that hears it (the two share one listener, so one recogniser).
     /// It prepares no audio: the launch set the category. `system`: tests stand in for the system's steps of a listen.
     static func voiceCheckRecognizer(system: AxisSpeechSystem = .device) -> AxisSpeechRecognizing {
-        if let text = UserDefaults.standard.string(forKey: "voiceCheckHears") {
+        let defaults = UserDefaults.standard
+        if let text = defaults.string(forKey: "voiceCheckHears") ?? defaults.string(forKey: "voiceControlHears") {
             return ScriptedVoiceRecognizer(hears: text)
         }
         return AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false, system: system)
@@ -1531,6 +1610,7 @@ final class AppModel {
             if operating.state.recordSummary != summary { sessionRecord.note("screen \(summary)") }
         }
         if operating != display { operating = display }
+        refreshVoiceControl()
         feelOnTarget(display)
         observeGrasp(display)
     }

@@ -82,6 +82,10 @@ final class OperatingController {
     private var spokenStarting = false
     /// A spoken hold's stop is being sent: the session's change it causes is that ending's.
     private var spokenStopping = false
+    /// Voice fine control's press ended a spoken hold as its touch went down: the rest of that press does nothing.
+    private var voicePressEndedHold = false
+    /// What the newest lift of voice fine control's press decided, until the app model takes it.
+    private var voiceLift: VoiceLift?
 
     private enum Step {
         case events([InputEvent], TimeInterval)
@@ -105,6 +109,23 @@ final class OperatingController {
         /// The attitude frame moves, and the input rules see it in a call of their own, after every step queued before
         /// it: a camera stop's end of every hold included.
         case newAttitudeFrame
+        /// Voice fine control's press: the touch went down on it, or ended inside it.
+        case voiceDown
+        case voiceLift
+    }
+
+    /// What a lift of voice fine control's press asks the app model to do, once the queue has drained.
+    enum VoiceLift: Equatable {
+        /// The press began on a spoken hold it ended, or a spoken hold is live: nothing.
+        case nothing
+        /// A listen is in progress: it is cancelled.
+        case cancel
+        /// Something is held (`holdsAnything`): let go first.
+        case held
+        /// The listen gate does not hold.
+        case notNow
+        /// A listen starts, once the control, the held test and the gate are asked again.
+        case start
     }
 
     init(
@@ -216,6 +237,28 @@ final class OperatingController {
     func wristButtonSlipped(_ button: WristButton) { enqueue(.wristSlip(button)) }
     func buttonSlipped(_ button: ButtonID) { enqueue(.slip(button)) }
     func selectTranslationAxis(_ axis: TranslationAxis?) { enqueue(.axis(axis)) }
+
+    /// Voice fine control's press: the touch went down on its control. During a spoken hold it ends the hold at once,
+    /// as a touch on the control surface does, and the rest of the press does nothing.
+    func voiceControlDown() { enqueue(.voiceDown) }
+
+    /// Voice fine control's press: the touch ended inside its control. The step decides; `then` gets the decision
+    /// once the queue has drained, so nothing of the listener runs inside a step.
+    func voiceControlLift(_ then: @escaping (VoiceLift) -> Void) {
+        let insideAStep = running
+        enqueue(.voiceLift)
+        guard insideAStep else { return takeVoiceLift().map(then) ?? () }
+        // Asked from inside a step, the lift's own step runs later in the same drain: act on the next turn.
+        DispatchQueue.main.async { [weak self] in self?.takeVoiceLift().map(then) }
+    }
+
+    private func takeVoiceLift() -> VoiceLift? {
+        defer { voiceLift = nil }
+        return voiceLift
+    }
+
+    /// A step of the queue is running: tests ask it to show that a listen starts outside one.
+    var runningAStep: Bool { running }
 
     func tick() {
         model.measurementTick()
@@ -471,6 +514,16 @@ final class OperatingController {
                 handleSpoken(command)
             case .endSpokenHold(let ending):
                 endSpokenHolds(ending)
+            case .voiceDown:
+                voicePressEndedHold = spokenHoldLive
+                if spokenHoldLive { endSpokenHolds(.input) }
+            case .voiceLift:
+                if voicePressEndedHold || spokenHoldLive {
+                    voicePressEndedHold = false
+                    voiceLift = .nothing
+                } else {
+                    voiceLift = model.judgeVoiceLift(holding: holdsAnything)
+                }
             }
             settleAskedPanel()
             model.inputsChanged()
