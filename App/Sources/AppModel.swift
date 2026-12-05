@@ -844,14 +844,23 @@ final class AppModel {
     /// interrupted (the controller's mark), the fine panel closed, and no `-voiceEntry YES`. One predicate, asked again
     /// wherever the display is brought up to date; when it turns false a listen in progress is cancelled.
     var voiceControlDrawn: Bool {
-        guard voiceControl.readyToListen, !voiceEntryShown, let controller else { return false }
-        let display = operating
-        guard display.mode != .buttons, display.linkUp, !display.precisionPanelOpen,
-            !OperatingWords.offersRelease(display), !OperatingWords.offersReconnect(display)
+        guard let controller else { return false }
+        return Self.voiceControlDrawn(
+            operating, ready: voiceControl.readyToListen, voiceEntry: voiceEntryShown,
+            cameraStopped: controller.isCameraStopped, panelOpen: controller.precisionPanelOpen)
+    }
+
+    /// The predicate itself, from the display and the facts the display does not carry.
+    static func voiceControlDrawn(
+        _ display: OperatingDisplay, ready: Bool, voiceEntry: Bool, cameraStopped: Bool, panelOpen: Bool
+    ) -> Bool {
+        guard ready, !voiceEntry, !cameraStopped, !panelOpen, display.mode != .buttons, display.linkUp,
+            !display.precisionPanelOpen, !OperatingWords.offersRelease(display),
+            !OperatingWords.offersReconnect(display)
         else { return false }
         switch display.state {
         case .stopped, .simulatorStalled, .simulatorPaused: return false
-        default: return !controller.isCameraStopped && !controller.precisionPanelOpen
+        default: return true
         }
     }
 
