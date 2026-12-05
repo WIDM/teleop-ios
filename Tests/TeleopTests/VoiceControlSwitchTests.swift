@@ -299,6 +299,13 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertFalse(both.voiceControl.on)
         XCTAssertEqual(category.asked, 1, "asked for the test switch")
         XCTAssertTrue(both.voiceCheck.showsMic)
+
+        // Turning the feature on there leaves the check on: nothing is turned off for a switch that cannot go on.
+        both.setVoiceSwitch(.control, on: true, save: false)
+        XCTAssertTrue(both.voiceCheckOn, "the check stays on")
+        XCTAssertFalse(both.voiceControl.on)
+        XCTAssertTrue(both.voiceCheck.showsMic)
+        XCTAssertFalse(checkEvents.contains { $0.0 == "switch" }, "the check's switch did not move")
     }
 
     // MARK: The launch rule (item 2)

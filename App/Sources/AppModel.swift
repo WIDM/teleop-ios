@@ -785,6 +785,8 @@ final class AppModel {
     /// is cancelled), then this one on, as one change of the listener, so readiness is kept and nothing is asked twice.
     /// Each switch records its own change. `save` false only for tests.
     func setVoiceSwitch(_ which: VoiceListenUser, on: Bool, save: Bool = true) {
+        // Without a `voice` section the feature cannot be turned on, so the check is left as it is.
+        if which == .control, on, !voiceControl.available { return }
         voiceListener.change {
             switch which {
             case .check:
