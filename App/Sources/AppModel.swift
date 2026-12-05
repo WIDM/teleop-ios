@@ -518,7 +518,7 @@ final class AppModel {
         // A setting from before practice stopped being one.
         UserDefaults.standard.removeObject(forKey: Self.liveLinkKey)
         PoseTracker.shared.onFrame = { [weak self] camera, time in self?.poseFrame(camera, at: time) }
-        PoseTracker.shared.onInterruption = { [weak self] in self?.cameraInterrupted($0) }
+        PoseTracker.shared.onInterruption = { [weak self] in self?.controller.cameraInterrupted($0) }
         PoseTracker.shared.onRun = { [weak self] in self?.controller.trackerRan(at: $0) }
         PoseTracker.shared.onRecord = { [weak sessionRecord] in sessionRecord?.note($0) }
         controller.startTicking()
@@ -804,8 +804,9 @@ final class AppModel {
         speechActive && voiceInputIdle && !cues.hasAudio && OperatingController.operatingRoutes.contains(session.route)
     }
 
-    /// Ends the listen in progress, whichever user it is for, uncounted and handing back nothing.
-    private func cancelVoiceListen(reason: String) {
+    /// Ends the listen in progress, whichever user it is for, uncounted and handing back nothing: also from the
+    /// controller, for a camera stop and a scene reset, beside the hidden axis control's own stop for them.
+    func cancelVoiceListen(reason: String) {
         voiceCheck.cancel(reason: reason)
         voiceControl.cancel(reason: reason)
     }
@@ -817,20 +818,6 @@ final class AppModel {
         controller.screenLeft()
         voiceCheck.leave(reason: "left_screen")
         voiceControl.cancel(reason: "left_screen")
-    }
-
-    /// ARKit stopped the camera or gave it back. A stop ends a listen in progress, as it ends a spoken hold
-    /// (`SpokenEnding.cameraStopped`), before the controller hears of it.
-    func cameraInterrupted(_ interrupted: Bool) {
-        if interrupted { cancelVoiceListen(reason: "camera_stopped") }
-        controller.cameraInterrupted(interrupted)
-    }
-
-    /// The scene was reset, by the server or in practice: a listen in progress ends, as a spoken hold does
-    /// (`SpokenEnding.sceneReset`), then the controller resets.
-    private func controllerSceneReset() {
-        cancelVoiceListen(reason: "scene_reset")
-        controller.sceneReset()
     }
 
     /// The voice check events that also go out as telemetry, when the link's telemetry is on: each try, each listen
@@ -1166,7 +1153,7 @@ final class AppModel {
             // In the stop state the first only asked for the reset and the confirmation released the stop; the reset
             // itself, which opens the jaws, runs now.
             if s.emergencyStop { send(.resetScene) }
-            controllerSceneReset()
+            controller.sceneReset()
             raise(.ready)
             return
         }
@@ -1706,7 +1693,7 @@ final class AppModel {
         flexAtReset = nil
         flexAtResetOwed = true
         link.sceneWasReset()
-        controllerSceneReset()
+        controller.sceneReset()
     }
 
     /// The hold the feedback belongs to: the link's on a real server, the demo's own count otherwise.
