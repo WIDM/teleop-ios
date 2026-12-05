@@ -909,17 +909,18 @@ final class AppModel {
     }
 
     /// Acts on the lift once the controller's queue has drained. A start asks the control, the held test and the gate
-    /// again: if one no longer holds, nothing starts and the control says not now.
+    /// again: if one no longer holds, nothing starts. The control gone shows and plays nothing; something held says let
+    /// go first; the gate says not now.
     private func voiceControlLifted(_ lift: OperatingController.VoiceLift) {
         switch lift {
         case .nothing: return
         case .cancel: voiceControl.cancel(reason: "tapped_again")
-        case .held: voiceControl.refusePress(held: true)
-        case .notNow: voiceControl.refusePress(held: false)
+        case .held: voiceControl.refusePress(.held)
+        case .notNow: voiceControl.refusePress(.gate)
         case .start:
-            guard voiceControlDrawn, !controller.holdsAnything, voiceListenAllowed else {
-                return voiceControl.refusePress(held: false)
-            }
+            guard voiceControlDrawn else { return voiceControl.refusePress(.controlGone) }
+            guard !controller.holdsAnything else { return voiceControl.refusePress(.held) }
+            guard voiceListenAllowed else { return voiceControl.refusePress(.gate) }
             voiceControl.listen()
         }
     }

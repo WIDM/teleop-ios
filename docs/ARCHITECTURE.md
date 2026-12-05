@@ -766,8 +766,10 @@ test drives them. Both go through the controller's queue (`voiceControlDown`, `v
    (`tapped_again`); something held (`holdsAnything`) shows "Let go first."; the listen gate failing
    (`voiceListenAllowed`: the app in front, input idle, none of the app's own audio, an operating route) shows "Not
    now"; else a listen starts once the queue has drained, so nothing of the listener runs inside a step. The drawing
-   predicate, the held test and the gate are asked again then; if one no longer holds nothing starts and the line
-   says "Not now". The two refusals of a press play NO and write `voice_listen not_now`. The gate counts the app's
+   predicate, the held test and the gate are asked again then; if one no longer holds nothing starts: the control
+   gone shows and plays nothing (there is nothing on screen to refuse), something held shows "Let go first.", the
+   gate "Not now". The two refusals of a press play NO; all three write `voice_listen not_now` with `why=held`,
+   `gate` or `control_gone`. The gate counts the app's
    own speech, so a press while a refusal's words are still said gets "Not now".
 
 For VoiceOver the capsule is one button whose activation does what a touch going down and a lift inside do; its
@@ -849,7 +851,7 @@ does not hold them back. The door raises those that are its refusals; the model 
 Spoken sentences carry no number; the number is on the screen. Listening has no sound of its own at its start or end.
 
 **Record.** Every listen of voice fine control has the listener's number `n`: `voice_listen started`, `cancelled`
-(with the reason), `not_started` (with the failure), `not_now why=held|gate` (no number), `ended` (how, the text
+(with the reason), `not_started` (with the failure), `not_now why=held|gate|control_gone` (no number), `ended` (how, the text
 heard, the parsed command or none, latency, the limit, the failure) and `outcome` (`accepted`, `refused` with the
 refusal's code, `not_understood`, `nothing_heard`, `broke_off`, and `not_now` with `inside_a_step` should the
 hand-over's check above ever fail). `not_started`, `ended` and `outcome` are also

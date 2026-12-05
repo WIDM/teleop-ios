@@ -400,26 +400,32 @@ final class VoiceControlTests: XCTestCase {
 
     /// A lift asked from inside a controller step (here the door's step, refusing a phrase silently) is judged by its
     /// own step later in the same drain and acted on at the next turn of the main queue. What changed in between is
-    /// asked again before a listen starts: the control gone, something held, or the gate, each alone, starts nothing;
-    /// a control still drawn says not now.
+    /// asked again before a listen starts: the control gone, something held, or the gate, each alone, starts nothing.
+    /// The control gone shows and plays nothing and is written `control_gone`; something held says let go first and is
+    /// written `held`; the gate says not now and is written `gate`; both play NO.
     func testTheDeferredStartAsksAgain() {
         struct Case {
             let name: String
             let change: (VoiceControlTests) -> Void
             let drawn: Bool
             let outcome: VoiceControlResult.Outcome
+            let why: String
+            /// The press's NO played.
+            let felt: Bool
         }
         let cases = [
-            Case(name: "the control gone", change: { $0.model.controlMode = .buttons }, drawn: false, outcome: .ready),
+            Case(
+                name: "the control gone", change: { $0.model.controlMode = .buttons }, drawn: false, outcome: .ready,
+                why: "control_gone", felt: false),
             Case(
                 name: "a finger on the gear", change: { $0.touch(.began, id: 1, at: $0.gear) }, drawn: true,
-                outcome: .notNow),
+                outcome: .held, why: "held", felt: true),
             Case(
                 name: "the gate",
                 change: {
                     $0.cueSpeech.holds = true
                     $0.model.raise(.refused(.noLink))
-                }, drawn: true, outcome: .notNow),
+                }, drawn: true, outcome: .notNow, why: "gate", felt: true),
         ]
         for c in cases {
             let name = c.name
@@ -439,6 +445,7 @@ final class VoiceControlTests: XCTestCase {
                 }
                 model.voiceControlLift()
             }
+            let mark = model.cueLog.count
             model.controller.spoken(.move(.forward, .centimetres(0)))
             XCTAssertEqual(doorSaid("refused")?["reason"] as? String, "no_distance", name)
             waitUntil("the lift acted: \(name)") { self.listen("not_now") != nil || !self.ears.starts.isEmpty }
@@ -446,7 +453,9 @@ final class VoiceControlTests: XCTestCase {
             XCTAssertTrue(ears.starts.isEmpty, "\(name): nothing starts")
             XCTAssertEqual(model.voiceControlDrawn, c.drawn, "\(name): drawn")
             XCTAssertEqual(result.outcome, c.outcome, name)
-            XCTAssertEqual(listen("not_now")?["why"] as? String, "gate", name)
+            XCTAssertEqual(listen("not_now")?["why"] as? String, c.why, name)
+            XCTAssertEqual(
+                cues(since: mark).filter { $0 == .voiceControl(.notNow) }.count, c.felt ? 1 : 0, "\(name): NO")
         }
     }
 

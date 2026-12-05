@@ -157,11 +157,30 @@ final class VoiceControlModel {
         }
     }
 
-    /// A press that started nothing: something held (`held` true) or the gate. Shown and felt, never spoken.
-    func refusePress(held: Bool) {
-        result = VoiceControlResult(outcome: held ? .held : .notNow, heard: nil)
-        raise(.notNow)
-        listenRecord("not_now", ["why": held ? "held" : "gate"])
+    /// Why a press started nothing.
+    enum PressRefusal: String {
+        /// Something was held.
+        case held
+        /// The gate did not hold.
+        case gate
+        /// The control was gone before its deferred start: nothing on screen to refuse.
+        case controlGone = "control_gone"
+    }
+
+    /// A press that started nothing, recorded as `voice_listen not_now why=<refusal>`. Something held or the gate is
+    /// shown and felt, never spoken; the control gone shows and plays nothing.
+    func refusePress(_ refusal: PressRefusal) {
+        switch refusal {
+        case .held:
+            result = VoiceControlResult(outcome: .held, heard: nil)
+            raise(.notNow)
+        case .gate:
+            result = VoiceControlResult(outcome: .notNow, heard: nil)
+            raise(.notNow)
+        case .controlGone:
+            break
+        }
+        listenRecord("not_now", ["why": refusal.rawValue])
     }
 
     /// Starts one listen. The app model calls it right after the controller's queue has drained, once it has asked
