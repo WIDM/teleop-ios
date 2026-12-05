@@ -1,10 +1,10 @@
 import UIKit
 import XCTest
 
-/// Voice fine control's row on the Aids page, directly above the voice check's test switch: its label in both
-/// languages, its value, and the line under it while off and in each readiness. Its switch is reached only by a launch
-/// that pins it (`-voiceControl YES`), never by turning it in the app, so no other UI test launches with it saved;
-/// `-voiceControlReadiness` stands in for the permissions.
+/// Voice fine control's row on the Voice page, which the Aids page's last row opens, directly above the voice check's
+/// test switch: its label in both languages, its value, and the line under it while off and in each readiness. Its
+/// switch is reached only by a launch that pins it (`-voiceControl YES`), never by turning it in the app, so no other UI
+/// test launches with it saved; `-voiceControlReadiness` stands in for the permissions.
 final class VoiceControlSettingsUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -16,6 +16,7 @@ final class VoiceControlSettingsUITests: XCTestCase {
         expectLabel(app.element("operating.state"), language == "en" ? "Available" : "可操作", timeout: 8)
         app.element("operating.gear").tap()
         app.element("settings.aids").tap()
+        app.element("settings.voice").tap()
         XCTAssertTrue(app.element("settings.voice_control").waitForExistence(timeout: 5))
         return app
     }
