@@ -83,7 +83,8 @@ final class VoiceCheckModel {
     /// off hides it at once.
     var showsMic: Bool { on && listener.ready }
 
-    /// Turns the switch; on asks for the permissions not yet answered. `save` false only for tests.
+    /// Turns the switch; on asks for the permissions not yet answered. `save` false only for tests. Turning the other
+    /// voice switch off first is the app model's (`AppModel.setVoiceSwitch`).
     func setOn(_ value: Bool, save: Bool = true) {
         guard value != on else { return }
         on = value
