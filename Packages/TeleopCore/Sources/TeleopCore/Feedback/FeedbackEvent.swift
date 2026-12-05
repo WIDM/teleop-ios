@@ -161,6 +161,26 @@ public enum DriveCue: Hashable, Sendable {
     }
 }
 
+/// What voice fine control tells of a phrase that left the arm still, or of a press of its control that started
+/// nothing. Not a `Refusal`: the control's own line shows these, so the state word is not replaced, and a refusal's
+/// "at most every 3 s" does not apply (two spoken ones cannot come closer than a listen).
+public enum VoiceFeedback: String, CaseIterable, Sendable {
+    /// The listen heard no speech, or an empty text.
+    case nothingHeard
+    /// The text is no phrase of the table, or the audio ran to the limit.
+    case notUnderstood
+    /// The listen broke off: a system cancel or a failure after the audio started.
+    case sayAgain
+    /// "A little more" with no direction remembered.
+    case sayDirectionFirst
+    /// A distance longer than the arm's largest spoken step.
+    case tooLong
+    /// A move phrase too far from the reported target.
+    case tooFar
+    /// A press that started nothing, or a refusal the screen alone explains: felt, never spoken.
+    case notNow
+}
+
 /// Everything the operator can perceive in version 1. Each one is felt, heard or both, as `CueTable` says.
 public enum FeedbackEvent: Equatable, Sendable {
     /// E1: the start went out and no refusal came within the acceptance time. `hold` names the operator's hold.
@@ -223,6 +243,8 @@ public enum FeedbackEvent: Equatable, Sendable {
     case simulatorAutoStopped
     /// A grasp hint (`GraspHints`).
     case grasp(GraspHint)
+    /// Voice fine control: a phrase that left the arm still, or a press of its control that started nothing.
+    case voiceControl(VoiceFeedback)
 
     /// The table row this event plays.
     public var key: CueKey {
@@ -257,6 +279,7 @@ public enum FeedbackEvent: Equatable, Sendable {
         case .simulatorBack: return .simulatorBack
         case .simulatorAutoStopped: return .simulatorAutoStopped
         case .grasp(let hint): return .grasp(GraspHintKey(hint))
+        case .voiceControl(let feedback): return .voiceControl(feedback)
         }
     }
 
@@ -335,6 +358,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
     case simulatorBack
     case simulatorAutoStopped
     case grasp(GraspHintKey)
+    case voiceControl(VoiceFeedback)
 
     /// Every key. Built from `Kind`, whose cases the compiler lists, so a key cannot be left out by hand: a new case
     /// here does not compile until `kind` names its kind, and a new kind does not compile until `keys(of:)` lists
@@ -346,7 +370,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
         case holdLive, refused, limit, contact, onTarget, letGo, emergencyStop, linkLost, reconnected, serverRestarted
         case takeContinues, offlineSaved, offlineDiscarded, taskSuccess, takeSaved, successNotSaved, takeDiscarded
         case ready, voiceAxis, recordingSession, notRecording, notReset, drive, commandOutside, serverRefusal
-        case simulatorStalled, simulatorStalledUnstopped, simulatorBack, simulatorAutoStopped, grasp
+        case simulatorStalled, simulatorStalledUnstopped, simulatorBack, simulatorAutoStopped, grasp, voiceControl
     }
 
     var kind: Kind {
@@ -381,6 +405,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
         case .simulatorBack: return .simulatorBack
         case .simulatorAutoStopped: return .simulatorAutoStopped
         case .grasp: return .grasp
+        case .voiceControl: return .voiceControl
         }
     }
 
@@ -422,6 +447,7 @@ public enum CueKey: Hashable, Sendable, CaseIterable {
         case .simulatorBack: return [.simulatorBack]
         case .simulatorAutoStopped: return [.simulatorAutoStopped]
         case .grasp: return GraspHintKey.all.map(CueKey.grasp)
+        case .voiceControl: return VoiceFeedback.allCases.map(CueKey.voiceControl)
         }
     }
 }

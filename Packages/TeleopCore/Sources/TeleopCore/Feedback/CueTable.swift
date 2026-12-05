@@ -117,6 +117,13 @@ public enum SpeechKey: String, CaseIterable, Sendable {
     case graspHeld = "say.grasp.held"
     case graspNotLifted = "say.grasp.not_lifted"
     case graspDropped = "say.grasp.dropped"
+    /// Voice fine control: what a phrase that left the arm still says. No number: the screen shows it.
+    case voiceNothingHeard = "say.voice_control.nothing_heard"
+    case voiceNotUnderstood = "say.voice_control.not_understood"
+    case voiceSayAgain = "say.voice_control.say_again"
+    case voiceDirectionFirst = "say.voice_control.direction_first"
+    case voiceTooLong = "say.voice_control.too_long"
+    case voiceTooFar = "say.voice_control.too_far"
 
     /// The phrase has one `%d`, filled from the event's numbers in order.
     public var takesNumber: Bool {
@@ -302,6 +309,17 @@ public enum CueTable {
         CueRow(.grasp(.held), .grip, say: [.graspHeld], .p2),
         CueRow(.grasp(.notLifted), .no, say: [.graspNotLifted], .p2),
         CueRow(.grasp(.dropped), say: [.graspDropped], .p2),
+
+        // Voice fine control. A person who has spoken looks at the arm, so a phrase that left it still is spoken with NO,
+        // queued behind speech in progress. A press that started nothing, and a refusal only the screen explains, are
+        // felt: the person pressing looks at the phone.
+        CueRow(.voiceControl(.nothingHeard), .no, say: [.voiceNothingHeard], .p2),
+        CueRow(.voiceControl(.notUnderstood), .no, say: [.voiceNotUnderstood], .p2),
+        CueRow(.voiceControl(.sayAgain), .no, say: [.voiceSayAgain], .p2),
+        CueRow(.voiceControl(.sayDirectionFirst), .no, say: [.voiceDirectionFirst], .p2),
+        CueRow(.voiceControl(.tooLong), .no, say: [.voiceTooLong], .p2),
+        CueRow(.voiceControl(.tooFar), .no, say: [.voiceTooFar], .p2),
+        CueRow(.voiceControl(.notNow), .no),
 
         // A move nobody holds announces its start and ending. A waiting latch is cancelled when that move ends.
         // Latching has its own pattern, so it is never taken for GO.
