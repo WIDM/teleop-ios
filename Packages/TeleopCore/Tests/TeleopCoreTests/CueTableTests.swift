@@ -19,8 +19,8 @@ final class CueTableTests: XCTestCase {
             XCTAssertFalse(keys.isEmpty, "\(kind)")
             for key in keys { XCTAssertEqual(key.kind, kind, "\(key)") }
         }
-        // The grasp hints: four single ways, eight pairs, and four other hints.
-        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10 + 16)
+        // The grasp hints: four single ways, eight pairs, and four other hints. Voice fine control: seven.
+        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10 + 16 + 7)
     }
 
     func testEveryEventIsFeltOrHeard() {
@@ -77,6 +77,28 @@ final class CueTableTests: XCTestCase {
             CueTable.phrases(for: .recordingSession(saved: 12)),
             [Phrase(.recordingSession), Phrase(.savedCount, number: 12)])
         XCTAssertEqual(CueTable.phrases(for: .takeSaved(count: 13)), [Phrase(.savedN, number: 13)])
+    }
+
+    /// Voice fine control: each spoken sentence with NO, queued behind speech in progress; "not now" felt alone.
+    func testVoiceControlRows() {
+        let spoken: [VoiceFeedback: SpeechKey] = [
+            .nothingHeard: .voiceNothingHeard, .notUnderstood: .voiceNotUnderstood, .sayAgain: .voiceSayAgain,
+            .sayDirectionFirst: .voiceDirectionFirst, .tooLong: .voiceTooLong, .tooFar: .voiceTooFar,
+        ]
+        for feedback in VoiceFeedback.allCases {
+            let row = CueTable.row(for: .voiceControl(feedback))
+            XCTAssertEqual(row.haptic, .no, "\(feedback)")
+            XCTAssertNil(row.sound, "\(feedback)")
+            if let key = spoken[feedback] {
+                XCTAssertEqual(row.speech, [key], "\(feedback)")
+                XCTAssertEqual(row.level, .p2, "\(feedback)")
+            } else {
+                XCTAssertEqual(feedback, .notNow)
+                XCTAssertTrue(row.speech.isEmpty)
+                XCTAssertNil(row.level)
+            }
+        }
+        XCTAssertFalse(SpeechKey.voiceTooLong.takesNumber, "the number is on the screen")
     }
 
     func testEveryKeyTheTableSpeaksIsAKnownKey() {

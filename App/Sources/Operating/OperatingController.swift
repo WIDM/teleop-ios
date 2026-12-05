@@ -82,6 +82,10 @@ final class OperatingController {
     private var spokenStarting = false
     /// A spoken hold's stop is being sent: the session's change it causes is that ending's.
     private var spokenStopping = false
+    /// Voice fine control's press ended a spoken hold as its touch went down: the rest of that press does nothing.
+    private var voicePressEndedHold = false
+    /// What the newest lift of voice fine control's press decided, until the app model takes it.
+    private var voiceLift: VoiceLift?
 
     private enum Step {
         case events([InputEvent], TimeInterval)
@@ -105,6 +109,23 @@ final class OperatingController {
         /// The attitude frame moves, and the input rules see it in a call of their own, after every step queued before
         /// it: a camera stop's end of every hold included.
         case newAttitudeFrame
+        /// Voice fine control's press: the touch went down on it, or ended inside it.
+        case voiceDown
+        case voiceLift
+    }
+
+    /// What a lift of voice fine control's press asks the app model to do, once the queue has drained.
+    enum VoiceLift: Equatable {
+        /// The press began on a spoken hold it ended, or a spoken hold is live: nothing.
+        case nothing
+        /// A listen is in progress: it is cancelled.
+        case cancel
+        /// Something is held (`holdsAnything`): let go first.
+        case held
+        /// The listen gate does not hold.
+        case notNow
+        /// A listen starts, once the control, the held test and the gate are asked again.
+        case start
     }
 
     init(
@@ -207,8 +228,8 @@ final class OperatingController {
     func selectSpeed(_ speed: ButtonSpeed) { enqueue(.speed(speed)) }
     func setPrecisionPanelOpen(_ open: Bool) { enqueue(.precision(open, byOperator: true)) }
     /// A spoken command (docs/ARCHITECTURE.md, "The spoken door"), queued like the other inputs. It returns nothing:
-    /// what happened is a record event, `voice_move accepted`, `refused` or, when the hold ends, `ended`, and a refusal
-    /// whose reason a pad press has too is told as the pad's.
+    /// what happened is one typed event (`SpokenEvent`: accepted, refused or, when the hold ends, ended) handed to the
+    /// model, synchronously on the main queue, which records it and tells voice fine control.
     func spoken(_ command: VoiceCommand) { enqueue(.spoken(command)) }
     func setPanelPage(_ page: PanelPage) { enqueue(.page(page)) }
     func wristButtonDown(_ button: WristButton) { enqueue(.wristPress(button)) }
@@ -216,6 +237,29 @@ final class OperatingController {
     func wristButtonSlipped(_ button: WristButton) { enqueue(.wristSlip(button)) }
     func buttonSlipped(_ button: ButtonID) { enqueue(.slip(button)) }
     func selectTranslationAxis(_ axis: TranslationAxis?) { enqueue(.axis(axis)) }
+
+    /// Voice fine control's press: the touch went down on its control. During a spoken hold it ends the hold at once,
+    /// as a touch on the control surface does, and the rest of the press does nothing.
+    func voiceControlDown() { enqueue(.voiceDown) }
+
+    /// Voice fine control's press: the touch ended inside its control. The step decides; `then` gets the decision
+    /// once the queue has drained, so nothing of the listener runs inside a step.
+    func voiceControlLift(_ then: @escaping (VoiceLift) -> Void) {
+        let insideAStep = running
+        enqueue(.voiceLift)
+        guard insideAStep else { return takeVoiceLift().map(then) ?? () }
+        // Asked from inside a step, the lift's own step runs later in the same drain: act on the next turn.
+        DispatchQueue.main.async { [weak self] in self?.takeVoiceLift().map(then) }
+    }
+
+    private func takeVoiceLift() -> VoiceLift? {
+        defer { voiceLift = nil }
+        return voiceLift
+    }
+
+    /// A step of the queue is running: voice fine control checks that none runs when it hands a command over, and tests
+    /// ask it to show that a listen starts outside one.
+    var runningAStep: Bool { running }
 
     func tick() {
         model.measurementTick()
@@ -271,6 +315,8 @@ final class OperatingController {
             return
         }
         model.disableVoiceAxis(reason: "camera_interrupted")
+        // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
+        model.cancelVoiceListen(reason: "camera_stopped")
         markSetAt = now()
         if !cameraStopped {
             cameraStopped = true
@@ -306,6 +352,8 @@ final class OperatingController {
     /// The server reset the scene, started a new episode or a new run.
     func sceneReset() {
         model.disableVoiceAxis(reason: "scene_reset")
+        // A listen in progress ends, as a spoken hold does (`SpokenEnding.sceneReset`).
+        model.cancelVoiceListen(reason: "scene_reset")
         rememberedDirection = nil
         closePanel()
         enqueue(.endSpokenHold(.sceneReset))
@@ -467,6 +515,16 @@ final class OperatingController {
                 handleSpoken(command)
             case .endSpokenHold(let ending):
                 endSpokenHolds(ending)
+            case .voiceDown:
+                voicePressEndedHold = spokenHoldLive
+                if spokenHoldLive { endSpokenHolds(.input) }
+            case .voiceLift:
+                if voicePressEndedHold || spokenHoldLive {
+                    voicePressEndedHold = false
+                    voiceLift = .nothing
+                } else {
+                    voiceLift = model.judgeVoiceLift(holding: holdsAnything)
+                }
             }
             settleAskedPanel()
             model.inputsChanged()
@@ -693,25 +751,31 @@ final class OperatingController {
         gearTouches = []
     }
 
+    /// Something is engaged or held, as the door judges it: a hold of either set of rules, a key, a pad or wrist button,
+    /// a finger resting on the top band or the gear, a pending ask to open the panel, any arm, jaw or wrist motion.
+    /// Voice fine control's press asks the same.
+    var holdsAnything: Bool {
+        let state = model.session.state
+        return isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
+            || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
+            || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
+            || state.armMoving || state.gripperMoving != nil || state.wristMoving
+    }
+
     /// The door. Each check refuses in this order, the first that fails wins: the arm takes spoken commands, the app
-    /// is in a phone mode, active and on an operating route; nothing is engaged or held (a finger resting on the top
-    /// band or the gear and a pending ask to open the panel included, as for the panel); the input rules' refusal of a
-    /// start, and the hidden axis control's launch argument; the phrase resolved on this arm (and a close while
-    /// gripping); a move near the target; the last stop answered. The link's own refusals of the start come back as
-    /// they do for a pad hold.
+    /// is in a phone mode, active, on an operating route and with the camera running (the volume keys that end a
+    /// spoken hold reach the app only while it runs); nothing is engaged or held (`holdsAnything`); the input rules'
+    /// refusal of a start, and the hidden axis control's launch argument; the phrase resolved on this arm (and a close
+    /// while gripping); a move near the target; the last stop answered. The link's own refusals of the start come back
+    /// as they do for a pad hold.
     private func handleSpoken(_ command: VoiceCommand) {
         let state = model.session.state
         guard let voice = model.profile.voice else { return refuseSpoken(command, .notAvailable) }
         guard mode != .buttons else { return refuseSpoken(command, .notInThisMode) }
-        guard active, Self.operatingRoutes.contains(model.session.route) else {
+        guard active, Self.operatingRoutes.contains(model.session.route), !cameraStopped else {
             return refuseSpoken(command, .notOperating)
         }
-        let held =
-            isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
-            || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
-            || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
-            || state.armMoving || state.gripperMoving != nil || state.wristMoving
-        guard !held else { return refuseSpoken(command, .engaged) }
+        guard !holdsAnything else { return refuseSpoken(command, .engaged) }
         let facts = model.inputFacts()
         if let refusal = facts.refusal { return refuseSpoken(command, .input(refusal)) }
         // The two listens share one microphone and one idle rule: with the hidden axis control's argument the door
@@ -768,8 +832,7 @@ final class OperatingController {
         if !model.session.state.liveLink {
             spokenMove?.step.started(atMs: now, origin: nil, coordinatedHeight: false)
         }
-        model.spokenRecord(
-            "accepted", ["hold": "move", "command": command.code, "metres": Self.number(metres, digits: 4)])
+        model.spokenRecord(.accepted(command, .move, metres: metres))
     }
 
     private func startSpokenJaw(_ command: VoiceCommand, _ jaws: VoiceJaws, voice: VoiceProfile) {
@@ -791,20 +854,28 @@ final class OperatingController {
             spokenJaw = nil
             return refuseSpoken(command, .notStarted(model.takeSpokenStartRefusal()))
         }
-        model.spokenRecord("accepted", ["hold": "jaws", "command": command.code])
+        model.spokenRecord(.accepted(command, .jaws, metres: nil))
     }
 
-    /// Records the refusal. One whose reason a pad press has is told as the pad's; a race, and the reasons only a
-    /// spoken command has, are silent until the screen gives them words.
+    /// Records the refusal and tells it. One whose reason a pad press has is told as the pad's; something held as the
+    /// pad's "Let go first."; the reasons only a spoken command has in voice fine control's words (docs/ARCHITECTURE.md,
+    /// "Words and sounds of voice fine control"); a race with the camera felt only. A refusal that no drawn control can
+    /// meet is silent.
     private func refuseSpoken(_ command: VoiceCommand, _ refusal: SpokenRefusal) {
-        model.spokenRecord("refused", ["command": command.code, "reason": refusal.code])
+        model.spokenRecord(.refused(command, refusal))
         switch refusal {
         case .input(let reason): model.raise(.refused(Self.refusal(reason)))
         case .wait: model.raise(.refused(.notReady))
         case .alreadyGripping: model.raise(.limit(.alreadyGripping))
         // The session or the link has told its own refusal of the start.
         case .notStarted: break
-        case .notAvailable, .notInThisMode, .notOperating, .engaged, .voice, .tooFarFromTarget: break
+        case .engaged: model.raise(.refused(.letGoFirst))
+        case .notOperating: model.raise(.voiceControl(.notNow))
+        case .tooFarFromTarget: model.raise(.voiceControl(.tooFar))
+        case .voice(.sayDirectionFirst): model.raise(.voiceControl(.sayDirectionFirst))
+        case .voice(.longerThanLargestStep): model.raise(.voiceControl(.tooLong))
+        // No control is drawn for these: the arm takes no spoken commands, or no phrase says such an amount.
+        case .voice(.noDistance), .voice(.notAvailable), .notAvailable, .notInThisMode: break
         }
     }
 
@@ -897,24 +968,22 @@ final class OperatingController {
         let now = model.clockMs()
         let step = run.step
         model.spokenRecord(
-            "ended",
-            [
-                "hold": "move", "command": run.command.code, "verdict": ending.code,
-                "commanded_mm": Self.number(step.commandedM(atMs: now) * 1000, digits: 1),
-                "measured_mm": step.measuredM.map { Self.number($0 * 1000, digits: 1) } ?? "none",
-                "duration_ms": now - (step.startMs ?? run.acceptedAtMs), "readings": step.readings,
-            ])
+            .ended(
+                run.command, .move, ending,
+                SpokenEndFacts(
+                    commandedMm: step.commandedM(atMs: now) * 1000, measuredMm: step.measuredM.map { $0 * 1000 },
+                    durationMs: now - (step.startMs ?? run.acceptedAtMs), readings: step.readings)))
     }
 
     private func finishSpokenJaw(_ ending: SpokenEnding) {
         guard let run = spokenJaw else { return }
         spokenJaw = nil
         model.spokenRecord(
-            "ended",
-            [
-                "hold": "jaws", "command": run.command.code, "verdict": ending.code, "commanded_mm": "none",
-                "measured_mm": "none", "duration_ms": model.clockMs() - run.jaw.startMs, "readings": run.jaw.readings,
-            ])
+            .ended(
+                run.command, .jaws, ending,
+                SpokenEndFacts(
+                    commandedMm: nil, measuredMm: nil, durationMs: model.clockMs() - run.jaw.startMs,
+                    readings: run.jaw.readings)))
     }
 
     /// The session changed: a spoken hold the session dropped is over (its stop went out with the drop, or nothing is
@@ -941,8 +1010,6 @@ final class OperatingController {
             }
         }
     }
-
-    private static func number(_ value: Double, digits: Int) -> String { String(format: "%.\(digits)f", value) }
 
     // MARK: The wrist page
 

@@ -1284,6 +1284,102 @@
           }
         }
       }
+    },
+    "say.voice_control.nothing_heard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing heard."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒聽到。"
+          }
+        }
+      }
+    },
+    "say.voice_control.not_understood": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not understood."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒聽懂。"
+          }
+        }
+      }
+    },
+    "say.voice_control.say_again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say it again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再說一次。"
+          }
+        }
+      }
+    },
+    "say.voice_control.direction_first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say a direction first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先說方向。"
+          }
+        }
+      }
+    },
+    "say.voice_control.too_long": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That distance is too long."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距離太長。"
+          }
+        }
+      }
+    },
+    "say.voice_control.too_far": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too far from the target. Get closer by hand."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離目標太遠，先用手靠近。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

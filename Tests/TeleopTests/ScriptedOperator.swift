@@ -3,6 +3,16 @@ import TeleopCore
 import XCTest
 @testable import Teleop
 
+/// Voice fine control's stand-ins for a hand's app: the recogniser the test speaks for, the permissions, the launch's
+/// audio category, the repeat-back player, and the switch.
+struct VoiceStandIns {
+    var recognizer: AxisSpeechRecognizing
+    var access: VoiceCheckAccessing
+    var audio: VoiceCheckAudioSession
+    var repeatBackSpeech: () -> SpeechPlaying
+    var controlOn: Bool
+}
+
 /// A hand that operates the app through its raw inputs only, the way a person can: volume keys down and up, touches
 /// on the operating screen (slides as continuous 1 mm moves), the phone's position and attitude as ARKit would
 /// report them, the pad's buttons, and waiting. It never sends a control action to the session.
@@ -63,19 +73,26 @@ final class ScriptedOperator {
     ///     says another.
     ///   - makeTransport: both of the app's sockets; a real WebSocket when nil. A test passes one that stalls or cuts
     ///     the network path.
+    ///   - voice: voice fine control's stand-ins and its switch, handed to the app as they are (`AppModel.init`): the
+    ///     recogniser, the permissions, the launch's audio category, the repeat-back player and the switch. Nil: the
+    ///     app's own, with the switch as saved.
     init(
         address: String, mode: ControlMode = .screenTurns, smoothing: Double, pace: Double = 1,
         profile: RobotProfile = TestProfiles.so101,
         haptics: HapticsPlaying = NoHaptics(),
-        makeTransport: ((URL) -> LinkTransport)? = nil
+        makeTransport: ((URL) -> LinkTransport)? = nil,
+        voice: VoiceStandIns? = nil
     ) {
         self.profile = profile
         self.mode = mode
         self.pace = pace
         savedMode = UserDefaults.standard.string(forKey: AppModel.controlModeKey)
         model = AppModel(
-            start: .s1, haptics: haptics, pose: { [unowned self] in camera }, liveLink: true,
-            makeTransport: makeTransport ?? { WebSocketTransport(url: $0) }, profile: profile)
+            start: .s1, haptics: haptics, repeatBackSpeech: voice?.repeatBackSpeech,
+            pose: { [unowned self] in camera }, liveLink: true,
+            makeTransport: makeTransport ?? { WebSocketTransport(url: $0) }, profile: profile,
+            voiceCheckRecognizer: voice?.recognizer, voiceCheckAccess: voice?.access, voiceCheckAudio: voice?.audio,
+            voiceCheckOn: voice.map { _ in false }, voiceControlOn: voice?.controlOn)
         model.session.state.serverAddress = address
         model.session.state.setSmoothing(smoothing)
         model.controlMode = mode

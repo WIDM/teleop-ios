@@ -4,57 +4,6 @@ import TeleopCore
 import XCTest
 @testable import Teleop
 
-/// A recogniser the test speaks for: it records each start and stop, and the test sends the results.
-private final class VoiceCheckEars: AxisSpeechRecognizing {
-    var onEvent: ((Int, AxisSpeechEvent) -> Void)?
-    var starts: [(epoch: Int, language: String)] = []
-    var stops = 0
-    var listening: Int?
-    /// False: a start does not report that it is listening, as when it fails before taking any audio.
-    var startsListening = true
-    func start(epoch: Int, language: String) {
-        starts.append((epoch, language))
-        listening = epoch
-        if startsListening { onEvent?(epoch, .listening) }
-    }
-    func stop() {
-        stops += 1
-        listening = nil
-    }
-    /// A partial text, or the final result followed, as from the device's recogniser, by how the listen ended.
-    func hear(_ text: String, final: Bool = false, endedBy end: AxisSpeechEnd = .finalResult) {
-        let epoch = starts.last!.epoch
-        onEvent?(epoch, .transcript(text, final: final, capturedAt: 0))
-        if final, listening == epoch { onEvent?(epoch, .ended(end)) }
-    }
-    func send(_ event: AxisSpeechEvent) { onEvent?(starts.last!.epoch, event) }
-}
-
-/// A speech synthesiser that takes each utterance and starts none until the test says: the stage between handing a
-/// sentence over and its start.
-private final class QueuedSpeech: SpeechPlaying {
-    var onStarted: ((Int) -> Void)?
-    var onFinished: ((Int) -> Void)?
-    /// Handed over and not started, oldest first, with their text.
-    var waiting: [(id: Int, text: String)] = []
-    var started: [Int] = []
-    var stopped: [Int] = []
-    func speak(_ text: String, language: String, interrupt: Bool, id: Int) { waiting.append((id, text)) }
-    func stop(id: Int) {
-        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
-        waiting.remove(at: index)
-        stopped.append(id)
-        onFinished?(id)
-    }
-    /// Starts the oldest utterance waiting, if any.
-    func startNext() {
-        guard !waiting.isEmpty else { return }
-        let id = waiting.removeFirst().id
-        started.append(id)
-        onStarted?(id)
-    }
-}
-
 /// The link's far end: keeps every message the app sends.
 private final class VoiceCheckWire: LinkTransport {
     var onText: ((String) -> Void)?
@@ -69,63 +18,6 @@ private final class VoiceCheckWire: LinkTransport {
     func receive(_ type: String, _ payload: [String: Any] = [:]) {
         let envelope: [String: Any] = ["v": 1, "type": type, "ts": now(), "seq": 0, "payload": payload]
         onText?(String(data: try! JSONSerialization.data(withJSONObject: envelope), encoding: .utf8)!)
-    }
-}
-
-/// The launch's choice of category for the voice check: counts the asks for recording and answers at once, or, with
-/// `answersLate`, keeps the answer until the test gives it (`answer`).
-private final class VoiceCheckCategory: VoiceCheckAudioSession {
-    var asked = 0
-    /// What the launch answers: whether recording was set.
-    var sets = true
-    var answersLate = false
-    private var pending: ((Bool) -> Void)?
-    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
-        asked += 1
-        if answersLate { pending = answer } else { answer(sets) }
-    }
-    /// The late answer: whether recording was set.
-    func answer(_ set: Bool) {
-        pending?(set)
-        pending = nil
-    }
-}
-
-/// The audio session as `CueAudioSession` sets it, scripted: keeps each call, with playback's options, and can fail the
-/// recording category's `setCategory` or its `setActive`, as during a call. Used on the session's queue; read on the
-/// main queue after `CueAudioSession.afterPendingChanges`.
-private final class ScriptedAudioSession: CueSessionSetting {
-    enum Failure { case category, active }
-    var calls: [String] = []
-    var fails: Failure?
-    private var recording = false
-    func setCategory(
-        _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
-    ) throws {
-        calls.append(category == .playAndRecord ? "record" : category == .playback ? "playback" : category.rawValue)
-        if category == .playback { XCTAssertEqual(options, [.mixWithOthers], "playback as on main") }
-        recording = category == .playAndRecord
-        if recording, fails == .category { throw NSError(domain: "test", code: 1) }
-    }
-    func setActive(_ active: Bool) throws {
-        calls.append("active")
-        if recording, fails == .active { throw NSError(domain: "test", code: 2) }
-    }
-}
-
-private final class VoiceCheckGate: VoiceCheckAccessing {
-    var now: VoiceCheckReadiness?
-    var answer: VoiceCheckReadiness
-    var asked = 0
-    init(now: VoiceCheckReadiness?, answer: VoiceCheckReadiness = .ready) {
-        self.now = now
-        self.answer = answer
-    }
-    func current() -> VoiceCheckReadiness? { now }
-    func request(_ completion: @escaping (VoiceCheckReadiness) -> Void) {
-        asked += 1
-        now = answer
-        completion(answer)
     }
 }
 
@@ -1190,14 +1082,14 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertTrue(summary.gatePassed)
         XCTAssertEqual(summary.ownWords.notUnderstood, 2)
         XCTAssertEqual(
-            VoiceCheckWords.summary(summary).last, "Round 2 not understood: 2, listed in Settings → Aids",
+            VoiceCheckWords.summary(summary).last, "Round 2 not understood: 2, listed in Settings → Aids → Voice",
             "the card gives their number and where the list is")
         XCTAssertEqual(summary.ownWordsMisses.map(VoiceCheckWords.quoted), ["“再半公分”", "“合起來”"])
         XCTAssertEqual(VoiceCheckWords.counts(summary), Array(VoiceCheckWords.summary(summary).dropFirst().dropLast()))
         XCTAssertEqual(
             events.last { $0.0 == "summary" }?.1["own_missed_heard"] as? [String], ["再半公分", "合起來"])
         L10n.language = .zhHant
-        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：2 句，逐句列在設定 → 輔助")
+        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：2 句，逐句列在設定 → 輔助 → 語音")
         XCTAssertEqual(VoiceCheckWords.quoted("再半公分"), "「再半公分」")
     }
 

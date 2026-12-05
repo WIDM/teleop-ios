@@ -127,7 +127,7 @@ enum VoiceCheckWords {
         [L10n.string("voice_check.summary.title")] + counts(summary) + misses(summary.ownWordsMisses)
     }
 
-    /// The summary on the Aids page, under its own header: the same lines without the title and the misses' number;
+    /// The summary on the Voice page, under its own header: the same lines without the title and the misses' number;
     /// the misses follow there one per line (`quoted`).
     static func counts(_ summary: VoiceCheck.Summary) -> [String] {
         let latency =
@@ -164,7 +164,7 @@ enum VoiceCheckWords {
         return [String(format: L10n.string("voice_check.summary.own_words_misses"), heard.count)]
     }
 
-    /// One of round 2's misses as heard, for its own line on the Aids page.
+    /// One of round 2's misses as heard, for its own line on the Voice page.
     static func quoted(_ heard: String) -> String {
         String(format: L10n.string("voice_check.summary.quoted"), heard)
     }

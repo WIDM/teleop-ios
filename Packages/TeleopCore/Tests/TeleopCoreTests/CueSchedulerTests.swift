@@ -178,6 +178,30 @@ final class CueSchedulerTests: XCTestCase {
         XCTAssertEqual(speech(scheduler.speechFinished(id: alarm[0].id, at: 4000)).map(\.keys), [[.notStopped]])
     }
 
+    /// Voice fine control's sentences are not refusals: a second "Not understood." two seconds after the first is
+    /// spoken, and one raised while another phrase is said waits for the voice.
+    func testVoiceControlSentencesRepeatAndWaitForTheVoice() {
+        let first = scheduler.raise(.voiceControl(.notUnderstood), at: 0, currentHold: nil)
+        XCTAssertEqual(haptics(first), [.no])
+        XCTAssertEqual(speech(first).map(\.keys), [[.voiceNotUnderstood]])
+        _ = scheduler.speechFinished(id: speech(first)[0].id, at: 1_000)
+        let second = scheduler.raise(.voiceControl(.notUnderstood), at: 2_000, currentHold: nil)
+        XCTAssertEqual(speech(second).map(\.keys), [[.voiceNotUnderstood]], "not held back as a refusal is")
+        let queued = scheduler.raise(.voiceControl(.tooFar), at: 2_500, currentHold: nil)
+        XCTAssertTrue(speech(queued).isEmpty, "queued behind the phrase in progress")
+        XCTAssertFalse(scheduler.log.last!.dropped)
+        let next = scheduler.speechFinished(id: speech(second)[0].id, at: 3_000)
+        XCTAssertEqual(speech(next).map(\.keys), [[.voiceTooFar]], "said once the voice is free")
+    }
+
+    /// "Not now" is one NO for each press that starts nothing, and never spoken.
+    func testVoiceControlNotNowIsFeltOnly() {
+        let outputs = scheduler.raise(.voiceControl(.notNow), at: 0, currentHold: nil)
+        XCTAssertEqual(haptics(outputs), [.no])
+        XCTAssertTrue(speech(outputs).isEmpty)
+        XCTAssertEqual(haptics(scheduler.raise(.voiceControl(.notNow), at: 400, currentHold: nil)), [.no])
+    }
+
     func testADeadInputIsFeltButNotSpoken() {
         let outputs = scheduler.raise(.refused(.deadInput), at: 0, currentHold: nil)
         XCTAssertEqual(outputs, [.haptic(.no)])

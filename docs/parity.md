@@ -44,6 +44,33 @@ Until frames are drawn, these screens and states differ from the file:
 - The reference page: its states, words, cues and strings are those of 1.0.0, without the latch's pattern, the
   spoken endings and the new strings.
 
+## Not drawn yet: the Voice page
+
+The two voice switches have a page of their own (`docs/ARCHITECTURE.md`, "One listen for two users, and the two voice
+switches"). No frame has it yet:
+
+- the aids' page: its last row, Voice (語音), which says which of the two voice switches is on, or Off, and opens the
+  Voice page;
+- the Voice page, in the aids' page's place under the same header and above the same STOP band, with the way back to
+  the aids' page in the title's place: "Voice fine control" (語音微調) with its line under it, shown only for a robot
+  whose profile has a `voice` section; "Voice fine control (test)" with its line under it; and, once a check has
+  finished, its summary and round 2's phrasings that were not understood.
+
+## Not drawn yet: voice fine control's microphone
+
+With "Voice fine control" on, the operating screen of a phone mode draws a microphone in the bottom row's left slot,
+left of Fine controls (`docs/ARCHITECTURE.md`, "Voice fine control on the operating screen"). No frame has it yet. It
+is one capsule, an icon at its left and two lines (15 pt semibold over 12 pt medium), with no card above the row. For
+the drawing, its results:
+
+- ready: `mic.fill` on the card colour, 「按一下說話」 over 「例如「前進一點」」;
+- listening: `waveform` on amber, 「請說」 alone;
+- a command accepted: the sentence said back, such as 「前進 1 公分。」, over 「聽到「往前一公分」」;
+- a command refused: the reason, such as 「離目標太遠」, over what was heard;
+- not understood: 「沒聽懂」 over what was heard; nothing heard: 「沒聽到」 over the example; broke off: 「再說一次」;
+- could not start: 「語音不能用」, over 「請開啟 Siri 與聽寫」 when Siri and Dictation are off;
+- something held: 「先放開」; the gate: 「現在不行」; a move that stopped short: 「沒走完」 over what was heard.
+
 `docs/figma-map.md` maps the file's older Mockup v2 frames, which show the screens the app had before 1.0.0.
 
 

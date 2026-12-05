@@ -91,3 +91,57 @@ enum SpokenEnding: Equatable {
         }
     }
 }
+
+/// Which kind of spoken hold: a move or the jaws.
+enum SpokenHoldKind: String {
+    case move
+    case jaws
+}
+
+/// What the spoken door says happened. The one source of its record line (`voice_move <kind>`), of the tests' hook
+/// `AppModel.onSpokenEvent`, and of what voice fine control is told, so the three cannot disagree.
+enum SpokenEvent {
+    /// The door accepted the command and the hold started; a move carries its distance.
+    case accepted(VoiceCommand, SpokenHoldKind, metres: Double?)
+    case refused(VoiceCommand, SpokenRefusal)
+    /// The hold ended: how, and what the record keeps of it.
+    case ended(VoiceCommand, SpokenHoldKind, SpokenEnding, SpokenEndFacts)
+
+    var kind: String {
+        switch self {
+        case .accepted: return "accepted"
+        case .refused: return "refused"
+        case .ended: return "ended"
+        }
+    }
+
+    /// The record's fields, as step 2 writes them.
+    var details: [String: Any] {
+        switch self {
+        case .accepted(let command, let hold, let metres):
+            var details: [String: Any] = ["hold": hold.rawValue, "command": command.code]
+            if let metres { details["metres"] = Self.number(metres, digits: 4) }
+            return details
+        case .refused(let command, let refusal):
+            return ["command": command.code, "reason": refusal.code]
+        case .ended(let command, let hold, let ending, let facts):
+            return [
+                "hold": hold.rawValue, "command": command.code, "verdict": ending.code,
+                "commanded_mm": facts.commandedMm.map { Self.number($0, digits: 1) } ?? "none",
+                "measured_mm": facts.measuredMm.map { Self.number($0, digits: 1) } ?? "none",
+                "duration_ms": facts.durationMs, "readings": facts.readings,
+            ]
+        }
+    }
+
+    private static func number(_ value: Double, digits: Int) -> String { String(format: "%.\(digits)f", value) }
+}
+
+/// What the record keeps of a spoken hold that ended: the commanded and measured travel of a move in millimetres (nil
+/// for the jaws, and for a move with no reading), how long it ran and how many readings were counted.
+struct SpokenEndFacts {
+    var commandedMm: Double?
+    var measuredMm: Double?
+    var durationMs: Int
+    var readings: Int
+}

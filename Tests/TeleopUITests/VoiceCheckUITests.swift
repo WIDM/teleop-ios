@@ -30,6 +30,7 @@ final class VoiceCheckUITests: XCTestCase {
         }
         app.element("operating.gear").tap()
         app.element("settings.aids").tap()
+        app.element("settings.voice").tap()
         let toggle = app.element("settings.voice_check")
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
@@ -151,15 +152,16 @@ final class VoiceCheckUITests: XCTestCase {
         XCTAssertTrue(app.element("voice_check.prompt").label.hasSuffix("(1/63)"))
     }
 
-    /// The card's summary gives the number of round 2's misses and says where they are; the Aids page lists the last
-    /// finished check's summary and every miss on a line of its own, in a page that scrolls.
+    /// The card's summary gives the number of round 2's misses and says where they are; the Voice page, opened from the
+    /// Aids page, lists the last finished check's summary and every miss on a line of its own, in a page that scrolls.
     func testTheAidsPageListsTheLastSummaryAndEveryRoundTwoMiss() {
         let app = launch(["-voiceCheck", "YES", "-voiceCheckReadiness", "ready", "-voiceCheckFinished", "YES"])
         expect(app, "voice_check.card")
         let lines = app.descendants(matching: .any).matching(identifier: "voice_check.line").allElementsBoundByIndex
-        XCTAssertEqual(lines.last?.label, "Round 2 not understood: 2, listed in Settings → Aids")
+        XCTAssertEqual(lines.last?.label, "Round 2 not understood: 2, listed in Settings → Aids → Voice")
         app.element("operating.gear").tap()
         app.element("settings.aids").tap()
+        app.element("settings.voice").tap()
         XCTAssertTrue(app.element("settings.voice_check").waitForExistence(timeout: 5))
         let misses = app.descendants(matching: .any).matching(identifier: "settings.voice_check_miss")
         var swipes = 0
@@ -195,6 +197,7 @@ final class VoiceCheckUITests: XCTestCase {
             XCTAssertFalse(app.element("voice_check.card").exists, readiness)
             app.element("operating.gear").tap()
             app.element("settings.aids").tap()
+            app.element("settings.voice").tap()
             let toggle = app.element("settings.voice_check")
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
             XCTAssertEqual(toggle.value as? String, "1", readiness)

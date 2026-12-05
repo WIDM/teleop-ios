@@ -9,6 +9,35 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+- **The voice switches move to a page of their own, Voice (語音).** The Aids page loses the test switch, its line and
+  the check's summary, and gains one row at its end, Voice, which says which voice switch is on, or Off, and opens
+  the Voice page: same header, same STOP band, the way back to the Aids page. Everything moves to it unchanged. The
+  Aids page with the new switch no longer fitted above the STOP band on a 667 pt screen.
+- **The voice check now also ends a listen when the camera is interrupted or the scene is reset** (the welcome of a new
+  run included): that listen ends uncounted, the card says it stopped, and the record writes `listen_cancelled` with
+  `camera_stopped` or `scene_reset`.
+- **A switch, "Voice fine control" (語音微調), on the Voice page, directly above the test switch; off by default.** Shown
+  only for a robot whose profile has a `voice` section. Its line says what it will do (tap the microphone on the
+  operating screen and say a command such as 「前進一點」, in Screen turns or Key turns, recognised on the phone), and
+  once on, whether the phone is ready, a permission was refused, this iPhone cannot recognise Taiwan Mandarin on the
+  device, or the app must be closed and opened again. Only one of the two voice switches can be on: turning one on
+  turns the other off, and a launch that finds both on keeps "Voice fine control". The app asks for the recording audio
+  category at launch when either switch is on, so handing over from one switch to the other needs no reopening. The
+  microphone and speech-recognition permission texts now say what they are for: a short spoken command heard after a
+  tap on the operating screen, which moves the arm only while "Voice fine control" is on. With the switch off,
+  everything but the Voice page, the Aids page's row that opens it, these two texts and the check's listen ending on a
+  camera interruption or a scene reset is as in 1.7.0.
+- **With "Voice fine control" on, a microphone on the operating screen.** In Screen turns and Key turns, left of Fine
+  controls, with two lines: what the app does or wants, and what it heard. A tap listens once; say a command such as
+  「前進一點」 and the arm moves, while the app says what it is doing (「前進 1 公分。」: the distance is the arm's, so
+  「一點」 and 「一公分」 say the same). The jaws are not said back. If it does not move, the microphone says why and the
+  app says it too: nothing heard, not understood, say it again, say a direction first, too long, too far from the target
+  (move closer by hand first). A tap while something is held says let go first; a tap while the app is speaking says
+  not now. Tapping the microphone, any key or touch, or STOP ends a spoken move at once, and its sentence is cut. No
+  microphone with the fine panel open, in Buttons, without a link, while stopped, or while the camera is interrupted.
+- **A spoken command is refused while the camera is interrupted**, as the volume keys that end a spoken move only
+  reach the app while the camera runs.
+
 ## 1.7.0 (2026-12-04)
 
 A test build to find out, on the owner's iPhone, whether on-device recognition of Taiwan Mandarin is good enough for

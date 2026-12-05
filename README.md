@@ -10,8 +10,10 @@ repository.
 
 - An iPhone with iOS 17 or later that supports ARKit world tracking. The volume keys work from iOS 17.2.
 - Camera access: ARKit tracks the phone with it, and iOS reports the volume keys only while the camera is in use.
-  The microphone and speech recognition are asked for only by the unfinished voice control, which shows only when the
-  app is launched with `-voiceEntry YES`.
+  The microphone and speech recognition are asked for only when one of the two voice switches on Settings' Voice page
+  is turned on: "Voice fine control", where a tap on the operating screen's microphone listens for one short spoken
+  command that moves the arm, and the voice check, a test that only listens. Recognition stays on the phone. The
+  unfinished voice experiment that shows with `-voiceEntry YES` asks for them too.
 - A teleoperation server that the phone can reach and that speaks the protocol in `docs/PROTOCOL.md`. The server
   is not part of this repository. Connect takes its address as `host`, `host:port` or a `ws://` URL; with no port
   the app uses 8765, the port `scripts/dev_relay.py` listens on. A server that listens only on its own machine is
