@@ -293,12 +293,15 @@ final class AssistSettingsTests: XCTestCase {
                 NSPredicate(
                     format: "label BEGINSWITH %@ OR label BEGINSWITH %@", gate[language]![0], gate[language]![1])
             ).firstMatch
-            // Each drag moves the page 200 pt, less than the room between the header and the band, so nothing is
-            // passed over unseen.
+            // Each drag runs down the middle of the screen and moves the page by 40 % of the room between the header
+            // and the band, less than that room, so nothing is passed over unseen; both ends lie inside it.
+            let screen = height.frame ?? app.windows.firstMatch.frame
+            let room = band.minY - header
             let origin = app.coordinate(withNormalizedOffset: .zero)
             let drag = {
-                origin.withOffset(CGVector(dx: 187, dy: 480)).press(
-                    forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: 187, dy: 280)))
+                origin.withOffset(CGVector(dx: screen.midX, dy: header + room * 0.8)).press(
+                    forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: screen.midX, dy: header + room * 0.4))
+                )
             }
             let endOnScreen = { (element: XCUIElement) -> Bool in
                 element.exists && element.isHittable && element.frame.maxY <= band.minY + 0.5
