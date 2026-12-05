@@ -214,10 +214,11 @@ struct SettingsScreen: View {
     }
 
     /// The aids' page: their master switch, with what Off turns off under it, and, when the robot allows lock, lock's
-    /// choices under their own header, with where lock works under them; last, the voice check's test switch and, once
-    /// a check has finished in this run of the app, its summary. Off makes the operating screen, its cues and its guide
-    /// those of version 1.0.1, so the choices are disabled while the switch is off; the page stays reachable then,
-    /// since the switch is turned on here again.
+    /// choices under their own header, with where lock works under them; then voice fine control's switch when the
+    /// profile has a `voice` section; last, the voice check's test switch and, once a check has finished in this run of
+    /// the app, its summary. Off makes the operating screen, its cues and its guide those of version 1.0.1, so the
+    /// choices are disabled while the switch is off; the page stays reachable then, since the switch is turned on here
+    /// again.
     private var aidsPage: some View {
         Form {
             Section {
@@ -245,18 +246,35 @@ struct SettingsScreen: View {
         }
     }
 
-    /// The voice check's test switch, last on the page and outside the master switch: it listens and moves nothing.
-    /// Under it, what the check can do on this phone now.
+    /// The two voice switches, last on the page and outside the master switch, in one section: voice fine control's,
+    /// only with a profile that has a `voice` section, above the voice check's test switch, which listens and moves
+    /// nothing. Under them, voice fine control's line first (what it does while off; once on, what it can do on this
+    /// phone now), then the test switch's.
     private var voiceCheck: some View {
         Section {
+            if model.voiceControl.available {
+                Toggle(isOn: $model.voiceControlOn) { Text("settings.voice_control") }
+                    .accessibilityIdentifier("settings.voice_control")
+            }
             Toggle(isOn: $model.voiceCheckOn) { Text("settings.voice_check") }
                 .accessibilityIdentifier("settings.voice_check")
         } footer: {
-            Text(
-                verbatim: VoiceCheckWords.status(
-                    on: model.voiceCheck.on, readiness: model.voiceCheck.readiness, reopen: model.voiceCheck.reopen)
-            )
-            .accessibilityIdentifier("settings.voice_check_status")
+            VStack(alignment: .leading, spacing: 8) {
+                if model.voiceControl.available {
+                    Text(
+                        verbatim: VoiceControlWords.status(
+                            on: model.voiceControl.on, readiness: model.voiceControl.readiness,
+                            reopen: model.voiceControl.reopen)
+                    )
+                    .accessibilityIdentifier("settings.voice_control_status")
+                }
+                Text(
+                    verbatim: VoiceCheckWords.status(
+                        on: model.voiceCheck.on, readiness: model.voiceCheck.readiness,
+                        reopen: model.voiceCheck.reopen)
+                )
+                .accessibilityIdentifier("settings.voice_check_status")
+            }
         }
     }
 

@@ -55,13 +55,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The microphone hears spoken commands on this device, for choosing an axis and for the voice fine-control test. Audio is not saved."
+            "value": "After a tap on the microphone on the operating screen, the microphone hears a short spoken command that moves the arm. Audio is not saved."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "麥克風在手機上聽你說的指令：選擇移動軸，以及語音微調測試。不會儲存錄音。"
+            "value": "在操作畫面按一下麥克風後，麥克風會聽一句移動手臂的簡短指令。不會儲存錄音。"
           }
         }
       }
@@ -72,13 +72,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speech recognition turns spoken commands into text on this device, never over the network, for choosing an axis and for the voice fine-control test, which moves nothing."
+            "value": "Speech recognition turns a short spoken command into text on this device, never over the network, so the arm can move after a tap on the microphone."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "語音辨識在手機上把你說的指令轉成文字，不經過網路：選擇移動軸，以及只聽不動的語音微調測試。"
+            "value": "語音辨識在手機上把簡短的口說指令轉成文字，不經過網路，讓你按一下麥克風後用說的移動手臂。"
           }
         }
       }
