@@ -151,11 +151,14 @@ final class VoiceListener {
         onReadiness(found)
     }
 
-    /// Starts a listen for `user` and returns its number; nil while another listen is in progress. `handBack` gets
-    /// the one result, unless the listen is cancelled first (`cancel`), which hands back nothing.
+    /// Starts a listen for `user` and returns its number; nil while another listen is in progress, and then nothing
+    /// is called. `onStart` runs once the listen is taken, before the recogniser starts, so a user's record of the
+    /// start comes before anything the recogniser says, also a failure inside its start. `handBack` gets the one
+    /// result, unless the listen is cancelled first (`cancel`), which hands back nothing.
     @discardableResult
     func start(
-        for user: VoiceListenUser, language: String, handBack: @escaping (Int, VoiceListenResult) -> Void
+        for user: VoiceListenUser, language: String, onStart: (Int) -> Void = { _ in },
+        handBack: @escaping (Int, VoiceListenResult) -> Void
     ) -> Int? {
         guard self.user == nil else { return nil }
         number += 1
@@ -167,6 +170,7 @@ final class VoiceListener {
         self.user = user
         self.handBack = handBack
         let listen = number
+        onStart(listen)
         recognizer.start(epoch: listen, language: language)
         return listen
     }

@@ -117,11 +117,18 @@ final class VoiceCheckModel {
             return
         }
         notice = nil
-        record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
-        listener.start(for: .check, language: SystemVoiceCheckAccess.language) { [weak self] _, result in
-            self?.ended(result)
-        }
+        let listen = listener.start(
+            for: .check, language: SystemVoiceCheckAccess.language,
+            onStart: { [weak self] _ in
+                self?.record("listen_started", ["round": prompt.round.rawValue, "index": prompt.index + 1])
+            },
+            handBack: { [weak self] _, result in self?.ended(result) })
+        // Another user's listen holds the listener: this one could not start.
+        if listen == nil { couldNotStart(Self.listenerBusy) }
     }
+
+    /// Why a listen could not start when another user's listen holds the listener.
+    static let listenerBusy = "busy"
 
     /// Ends a listen in progress without counting it: an input, leaving the screen, the switch, a scene reset, the
     /// camera stopped.
@@ -174,20 +181,20 @@ final class VoiceCheckModel {
         case .heard(let text, let facts): finish(heard: text, facts)
         case .nothingHeard(let facts): finish(heard: "", facts)
         case .brokeOff(let partial, let facts): finish(heard: partial, facts)
-        case .couldNotStart(let failure): couldNotStart(failure)
+        case .couldNotStart(let failure): couldNotStart(failure.rawValue)
         }
     }
 
     /// Listening failed before the recogniser took any audio (Siri and Dictation off, no recogniser, the audio engine
-    /// would not start, a permission): not a try. The prompt stays, the gate counts nothing, the card says so, and the
-    /// event is recorded and sent as its own kind, with its own count on the summary.
-    private func couldNotStart(_ failure: AxisSpeechFailure) {
+    /// would not start, a permission, the listener busy): not a try. The prompt stays, the gate counts nothing, the
+    /// card says so, and the event is recorded and sent as its own kind, with its own count on the summary.
+    private func couldNotStart(_ failure: String) {
         check.listenDidNotStart()
-        notice = .couldNotStart(failure.rawValue)
+        notice = .couldNotStart(failure)
         record(
             "not_started",
             [
-                "failure": failure.rawValue, "not_started": check.notStarted,
+                "failure": failure, "not_started": check.notStarted,
                 "round": check.prompt?.round.rawValue ?? NSNull(),
                 "index": check.prompt.map { $0.index + 1 } ?? NSNull(),
             ])

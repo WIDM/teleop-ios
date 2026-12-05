@@ -308,6 +308,33 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertFalse(checkEvents.contains { $0.0 == "switch" }, "the check's switch did not move")
     }
 
+    // MARK: The check's start on the shared listener
+
+    /// The check records its start once the listener has taken the listen, so a failure inside the recogniser's start
+    /// is recorded after it; and when another user's listen holds the listener, nothing is recorded as started and
+    /// the tap counts as could not start.
+    func testTheChecksStartIsRecordedOnlyOnceTheListenerTookIt() {
+        let model = makeModel(check: true, control: false)
+        waitUntil("the app is quiet") { model.voiceCheck.mayListen() }
+        ears.failsOnStart = .unavailable
+        model.voiceCheck.tap()
+        XCTAssertEqual(checkEvents.map(\.0), ["listen_started", "not_started"], "started, then the failure")
+        XCTAssertEqual(model.voiceCheck.notice, .couldNotStart("unavailable"))
+
+        let busy = makeModel(check: true, control: false)
+        waitUntil("the app is quiet") { busy.voiceCheck.mayListen() }
+        busy.voiceListener.start(for: .control, language: "zh-TW") { _, _ in }
+        let starts = ears.starts.count
+        busy.voiceCheck.tap()
+        XCTAssertFalse(checkEvents.contains { $0.0 == "listen_started" }, "never recorded as started")
+        XCTAssertEqual(checkEvents.last?.0, "not_started")
+        XCTAssertEqual(checkEvents.last?.1["failure"] as? String, "busy")
+        XCTAssertEqual(busy.voiceCheck.notice, .couldNotStart("busy"))
+        XCTAssertEqual(busy.voiceCheck.check.notStarted, 1)
+        XCTAssertEqual(ears.starts.count, starts, "the recogniser was not started again")
+        XCTAssertFalse(busy.voiceCheck.listening)
+    }
+
     // MARK: The launch rule (item 2)
 
     func testRecordingIsAskedWhenEitherSwitchIsStoredOn() {
