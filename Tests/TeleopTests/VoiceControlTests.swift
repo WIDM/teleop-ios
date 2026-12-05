@@ -934,6 +934,28 @@ final class VoiceControlTests: XCTestCase {
         }
     }
 
+    /// The door's "Let go first." for a command that met a key's hold stays on the control while the key holds: a hold
+    /// that is not a spoken one clears a result as it starts, and this one started before the refusal. The next such
+    /// hold to start clears it.
+    func testTheDoorsLetGoFirstStaysWhileAKeyHolds() {
+        bringUp()
+        model.voiceControl.handOver = { [unowned self] command in
+            model.keyEvent(.upper, down: true)
+            XCTAssertNotNil(model.operating.engaged, "a key holds")
+            model.controller.spoken(command)
+        }
+        speak("前進一點")
+        XCTAssertEqual(doorSaid("refused")?["reason"] as? String, "engaged")
+        XCTAssertNotNil(model.operating.engaged, "the key still holds")
+        XCTAssertEqual(result, VoiceControlResult(outcome: .refused(.engaged), heard: "前進一點"))
+        XCTAssertEqual(line1, "先放開")
+        model.keyEvent(.upper, down: false)
+        XCTAssertEqual(result.outcome, .refused(.engaged), "a hold ending clears nothing")
+        model.keyEvent(.upper, down: true)
+        XCTAssertNotNil(model.operating.engaged)
+        XCTAssertEqual(result, .ready, "the next hold by hand to start clears it")
+    }
+
     // MARK: The record (item 13)
 
     func testTheRecordLinesShareTheListensNumber() {

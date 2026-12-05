@@ -865,14 +865,21 @@ final class AppModel {
         }
     }
 
-    /// Brought up to date with the display: the control gone cancels a listen and clears the result, and so does a
-    /// hold that is not a spoken one.
+    /// A hold that is not a spoken one was engaged at the last refresh.
+    @ObservationIgnored private var handHoldEngaged = false
+
+    /// Brought up to date with the display: the control gone cancels a listen and clears the result; a hold that is
+    /// not a spoken one clears it as it starts, so a result newer than that start, such as the door's "Let go first."
+    /// for a command that met the hold, stays.
     private func refreshVoiceControl() {
+        let handHold = operating.engaged != nil && controller?.spokenHoldLive != true
+        let handHoldStarted = handHold && !handHoldEngaged
+        handHoldEngaged = handHold
         guard voiceControl.on else { return }
         if !voiceControlDrawn {
             voiceControl.cancel(reason: "control_gone")
             voiceControl.clear()
-        } else if operating.engaged != nil, !controller.spokenHoldLive {
+        } else if handHoldStarted {
             voiceControl.clear()
         }
     }
