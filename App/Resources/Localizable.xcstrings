@@ -4661,13 +4661,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Round 2 not understood: %ld, listed in Settings → Aids"
+            "value": "Round 2 not understood: %ld, listed in Settings → Aids → Voice"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 2 輪沒聽懂：%ld 句，逐句列在設定 → 輔助"
+            "value": "第 2 輪沒聽懂：%ld 句，逐句列在設定 → 輔助 → 語音"
           }
         }
       }

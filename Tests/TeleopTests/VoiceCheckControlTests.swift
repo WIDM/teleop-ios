@@ -1082,14 +1082,14 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertTrue(summary.gatePassed)
         XCTAssertEqual(summary.ownWords.notUnderstood, 2)
         XCTAssertEqual(
-            VoiceCheckWords.summary(summary).last, "Round 2 not understood: 2, listed in Settings → Aids",
+            VoiceCheckWords.summary(summary).last, "Round 2 not understood: 2, listed in Settings → Aids → Voice",
             "the card gives their number and where the list is")
         XCTAssertEqual(summary.ownWordsMisses.map(VoiceCheckWords.quoted), ["“再半公分”", "“合起來”"])
         XCTAssertEqual(VoiceCheckWords.counts(summary), Array(VoiceCheckWords.summary(summary).dropFirst().dropLast()))
         XCTAssertEqual(
             events.last { $0.0 == "summary" }?.1["own_missed_heard"] as? [String], ["再半公分", "合起來"])
         L10n.language = .zhHant
-        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：2 句，逐句列在設定 → 輔助")
+        XCTAssertEqual(VoiceCheckWords.summary(summary).last, "第 2 輪沒聽懂：2 句，逐句列在設定 → 輔助 → 語音")
         XCTAssertEqual(VoiceCheckWords.quoted("再半公分"), "「再半公分」")
     }
 

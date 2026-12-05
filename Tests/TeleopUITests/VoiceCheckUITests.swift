@@ -158,7 +158,7 @@ final class VoiceCheckUITests: XCTestCase {
         let app = launch(["-voiceCheck", "YES", "-voiceCheckReadiness", "ready", "-voiceCheckFinished", "YES"])
         expect(app, "voice_check.card")
         let lines = app.descendants(matching: .any).matching(identifier: "voice_check.line").allElementsBoundByIndex
-        XCTAssertEqual(lines.last?.label, "Round 2 not understood: 2, listed in Settings → Aids")
+        XCTAssertEqual(lines.last?.label, "Round 2 not understood: 2, listed in Settings → Aids → Voice")
         app.element("operating.gear").tap()
         app.element("settings.aids").tap()
         app.element("settings.voice").tap()
