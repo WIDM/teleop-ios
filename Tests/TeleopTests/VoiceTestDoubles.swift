@@ -20,7 +20,10 @@ final class VoiceCheckEars: AxisSpeechRecognizing {
     var laterTurn = false
     /// Fails each start with this, inside `start`, before it reports listening.
     var failsOnStart: AxisSpeechFailure?
+    /// Runs at the start of each `start`, so a test can see where it was called from.
+    var onStartCall: (() -> Void)?
     func start(epoch: Int, language: String) {
+        onStartCall?()
         starts.append((epoch, language))
         listening = epoch
         if let failure = failsOnStart {
@@ -58,7 +61,8 @@ final class VoiceCheckEars: AxisSpeechRecognizing {
 }
 
 /// A speech synthesiser that takes each utterance and starts none until the test says: the stage between handing a
-/// sentence over and its start.
+/// sentence over and its start. Once started, an utterance is being said until the test ends it (`finishSpeaking`) or
+/// it is stopped; a report of its end can also come late (`reportLate`).
 final class QueuedSpeech: SpeechPlaying {
     var onStarted: ((Int) -> Void)?
     var onFinished: ((Int) -> Void)?
@@ -66,10 +70,23 @@ final class QueuedSpeech: SpeechPlaying {
     var waiting: [(id: Int, text: String)] = []
     var started: [Int] = []
     var stopped: [Int] = []
-    func speak(_ text: String, language: String, interrupt: Bool, id: Int) { waiting.append((id, text)) }
+    /// Every text handed over, in order.
+    var handed: [String] = []
+    /// The utterance being said, started and neither finished nor stopped.
+    var speaking: Int?
+    var finished: [Int] = []
+    func speak(_ text: String, language: String, interrupt: Bool, id: Int) {
+        waiting.append((id, text))
+        handed.append(text)
+    }
     func stop(id: Int) {
-        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
-        waiting.remove(at: index)
+        if let index = waiting.firstIndex(where: { $0.id == id }) {
+            waiting.remove(at: index)
+        } else if speaking == id {
+            speaking = nil
+        } else {
+            return
+        }
         stopped.append(id)
         onFinished?(id)
     }
@@ -78,8 +95,18 @@ final class QueuedSpeech: SpeechPlaying {
         guard !waiting.isEmpty else { return }
         let id = waiting.removeFirst().id
         started.append(id)
+        speaking = id
         onStarted?(id)
     }
+    /// The utterance being said reaches its end.
+    func finishSpeaking() {
+        guard let id = speaking else { return }
+        speaking = nil
+        finished.append(id)
+        onFinished?(id)
+    }
+    /// A report of the end of `id` that comes late, after it was stopped.
+    func reportLate(_ id: Int) { onFinished?(id) }
 }
 
 /// The launch's choice of category for the voice check: counts the asks for recording and answers at once, or, with
