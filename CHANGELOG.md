@@ -9,6 +9,17 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+- **A switch, "Voice fine control" (語音微調), on the Aids page, directly above the test switch; off by default.** Shown
+  only for a robot whose profile has a `voice` section. Its line says what it will do (tap the microphone on the
+  operating screen and say a command such as 「前進一點」, in Screen turns or Key turns, recognised on the phone), and
+  once on, whether the phone is ready, a permission was refused, this iPhone cannot recognise Taiwan Mandarin on the
+  device, or the app must be closed and opened again. Only one of the two voice switches can be on: turning one on
+  turns the other off, and a launch that finds both on keeps "Voice fine control". The app asks for the recording audio
+  category at launch when either switch is on, so handing over from one switch to the other needs no reopening. The
+  microphone and speech-recognition permission texts now say what they are for: a short spoken command that moves the
+  arm after a tap on the microphone. The operating screen does not show the microphone yet. With the switch off,
+  everything but the Aids page's new row is as in 1.7.0.
+
 ## 1.7.0 (2026-12-04)
 
 A test build to find out, on the owner's iPhone, whether on-device recognition of Taiwan Mandarin is good enough for

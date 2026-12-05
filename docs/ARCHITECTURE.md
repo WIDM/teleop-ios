@@ -100,7 +100,7 @@ where a press the session accepts goes live at once and no message is sent.
 | `Input/` | `TouchSurfaceView`, a UIKit view that reports every raw touch with its radius and time. |
 | `Pose/` | `PoseTracker`: the phone's position and attitude from ARKit world tracking. |
 | `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
-| `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). |
+| `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceListener`: the one listen the voice check and voice fine control share (below). `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). `VoiceControlModel` and `VoiceControlWords`: voice fine control's switch and its words in Settings (below). |
 | `Haptics/`, `Audio/` | `CuePlayer`, and the players it drives: Core Haptics patterns, three synthesised sounds, and speech. The players play what they are told and decide nothing. |
 | `Localization/`, `Permissions/`, `Theme/` | The in-app language choice, the camera permission request, colours and sizes. |
 | `App/Resources/` | The string catalogs (`Localizable`, `Speech`, `Buttons`, `InfoPlist`), each in English and Traditional Chinese. |
@@ -477,7 +477,8 @@ either. The page holds the master switch, with what Off turns off under it, and,
 section headed Lock with one row per choice, disabled while the switch is off, with where lock works under it. The
 Settings form itself has nothing of the aids, and a later aid's settings go on the
 page too. Settings opens on its form every time, also after STOP was pressed on the aids' page. Last on the page, outside
-the master switch, is the voice check's test switch (next section).
+the master switch, are voice fine control's switch, when the profile has a `voice` section, and under it the voice
+check's test switch (the next two sections).
 
 ### The voice check (a test that listens only)
 
@@ -500,10 +501,11 @@ above them a card with the prompt and the last result; only the three buttons ta
 room at its bottom for the row and the card as it is now (`VoiceCheckControls.footerHeight`, passed to `GuideLayout`
 as its footer and to the flowing layout as its bottom padding), so the guide, its read-outs and the hint lie above the
 card. There is no mic in buttons mode, so the check is done in a phone mode. A tap starts one listen
-with an `AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false)`, only when `AppModel.voiceCheckMayListen` holds: the app in
-front, an operating route, no cue audio, and input idle as the hidden control needs it (no hold, no pad button, the
-panel closed, nothing moving). A volume key, any input that is not idle, a cue, leaving the screen or the app, or a
-second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
+through the shared `VoiceListener` (next section), with its `AxisSpeechRecognizer(vocabulary: .voiceCommands,
+preparesAudio: false)`, only when `AppModel.voiceListenAllowed` holds: the app in front, an operating route, no cue
+audio, and input idle as the hidden control needs it (no hold, no pad button, the panel closed, nothing moving). A
+volume key, any input that is not idle, a cue, leaving the screen or the app, a scene reset (from the server or in
+practice), the camera stopped, or a second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
 0.5 s after a partial that is one), at the recogniser's final result, or after `listenLimit`, 6 s. The recogniser
 reports which (`AxisSpeechEvent.ended(AxisSpeechEnd)`: `finalResult`, `phraseEnd`, `limit`, `noSpeech`, `cancelled`)
 right after the final result, if one came; the voice check counts the try then. For the voice check's vocabulary it
@@ -530,21 +532,22 @@ before it the latency is null. A listen whose audio ran to the 6 s limit is coun
 however the recognition then ended. Redo takes a try back and keeps it among `VoiceCheck.redone`.
 
 The audio session's category is chosen once, at launch, as in 1.6.0: `CueAudioSession.activate` runs once, when the
-players are made. `AppModel` makes `VoiceCheckModel` before the players; with the switch stored on, the model asks for
-recording (`VoiceCheckAudioSession.recordAtLaunch`, the device's `CueAudioSession.recordAtLaunch`). The first
+players are made. `AppModel` makes the `VoiceListener` before the players; with either voice switch stored on, the
+listener asks for recording (`VoiceCheckAudioSession.recordAtLaunch`, the device's `CueAudioSession.recordAtLaunch`).
+The first
 `activate` then sets `.playAndRecord` with the speaker as default output and makes the session active; if either call
 throws, it sets 1.6.0's `.playback` and active in the same block, and tells the main queue that recording is not
-available for this run (`VoiceCheckModel.recordingAtLaunch`), whatever the permissions say. That fallback tries
+available for this run (`VoiceListener.recordingAtLaunch`), whatever the permissions say. That fallback tries
 playback, best effort as in 1.6.0: if playback's own calls throw too, they are ignored, as 1.6.0 ignores them. With the
 switch stored off the calls are 1.6.0's. While cues are quiet (the unit-test host, and any launch with `-quietCues
 YES`, the UI tests' argument) no player is made, nothing sets the session, and `QuietCueAudio` takes the recording
-answer as set, so the mic can show there. After that nothing in the voice check sets a category: a listen, the switch, a cue and the
+answer as set, so the mic can show there. After that nothing in the voice check or voice fine control sets a category: a listen, the switch, a cue and the
 background change nothing, and the players call `activate` when they play, a no-op once it has run, as in 1.6.0. The
 voice check's recogniser is made with `preparesAudio: false`; the hidden axis control's still sets `.playAndRecord` for
 each of its listens, as before. So with the switch on at launch, the app's own cues and the repeat-back play in the
 recording category, which is what the owner's loudness and volume-key check measures. The mic shows, and a listen can
-start, only while the switch is on now, was on at launch (`openedOn`), recording was set and the phone is ready
-(`showsMic`). Otherwise `VoiceCheckModel.reopen` says why, and the row under the switch asks the person to close the
+start, only while the switch is on now, the launch asked for recording (`VoiceListener.recordingAsked`: either voice
+switch was stored on), recording was set and the phone is ready (`showsMic`). Otherwise `VoiceCheckModel.reopen` says why, and the row under the switch asks the person to close the
 app from the app switcher and open it again: the switch was turned on after the app was opened, or the microphone was
 not available at launch (for example during a call). Turning the switch off hides the mic at once, ends a listen
 uncounted and cuts a repeat-back; the session stays as it is until the app is next opened. A cue that starts during a listen
@@ -582,6 +585,54 @@ that parsed to a command (included in each the 500 ms end-of-phrase wait when th
 command 0 over both rounds, round 1's not understood, nothing heard and listening failed at most a tenth of round 1;
 round 2 has no miss limit) with the redone wrong commands beside it, and how many of round 2's heard texts were not
 understood, with where the list is (the Aids page).
+
+### One listen for two users, and the two voice switches
+
+The "one listen" part of the voice check is a type of its own, `VoiceListener`, that the voice check and voice fine
+control both use. `AppModel` makes one, before either model and before the players. It owns the one recogniser
+(`AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false)`), the phone's readiness
+(`VoiceCheckAccessing`), the launch's two facts (whether it asked for the recording category, `recordingAsked`, and
+whether it got it, `recordingAtLaunch`, nil until the session answers) with the one registration `CueAudioSession`
+allows, and the listen number, which only grows, whoever listens. One user listens at a time
+(`VoiceListenUser.check` or `.control`). A listen hands back exactly one `VoiceListenResult`: `heard(text)` for the
+endings `finalResult`, `phraseEnd` and `limit` (the final result, or with none the last partial, possibly empty),
+`nothingHeard` for `noSpeech`, `brokeOff(partial)` for a system cancel and for a failure after audio was taken, and
+`couldNotStart(failure)` for a failure before. Each of the first three carries the same `VoiceListenFacts` beside it,
+whatever the ending: the latency, whether the audio reached the limit (and then no latency), how it ended (or none,
+for a failure) and the failure (or none). A cancel by the app hands back nothing, and an event of an older number is
+dropped. The check counts and records every result as before; voice fine control starts no listen yet.
+
+Readiness is asked when a switch is turned on and it is unknown, read again when the app becomes active, set refused
+when a listen fails for a permission, and forgotten when both switches are off once a change is complete. A permission
+answer lands on the listener, never on the user that asked; whichever switch is on records it (`voice_check readiness`
+or `voice_control readiness`), and one that arrives after both are off changes nothing.
+
+Settings → Aids → "Voice fine control" (語音微調, `AppModel.voiceControlOn`, kept as `voiceControl`, off by default,
+`VoiceControlModel`) sits directly above the test switch, in the same section, with its line first under the
+section and the test switch's line after it, and only when the profile has a `voice` section: without one the spoken door refuses every phrase, so there is no row, and a
+stored switch counts as off. The stored test switch is never read as its value. Only one of the two switches can be on:
+`AppModel.setVoiceSwitch` turns the other off first (its listen is cancelled), then this one on, as one change of the
+listener, so readiness is kept and nothing is asked twice; each switch records its own change (`voice_check switch`,
+`voice_control switch`). A launch that finds both stored on keeps voice fine control and writes the test switch off,
+before either model is made (a test that hands the switches in writes nothing). On a profile with no `voice` section
+the stored voice fine control is settled as off first: it neither makes the launch ask for recording nor turns a
+stored test switch off. The `settings` line of `session.log` carries `voiceCheck=` and `voiceControl=`.
+
+The launch rule holds with two switches: the launch asks for the recording category when either stored switch is on.
+A switch turned on in a run whose launch did not ask says to close and reopen the app (`reopen`,
+`.turnedOnAfterOpening`); turned on in a run whose launch asked and got it, it is ready at once, so handing over from
+one switch to the other needs no reopening; a launch that asked and did not get it says so (`.microphoneUnavailable`).
+No listen and no switch sets a category. Voice fine control is ready to listen (`VoiceControlModel.readyToListen`)
+only with a `voice` section, the switch on, recording asked and set at launch, and the phone ready. The line under its
+switch says what it does while off (tap the microphone on the operating screen and say a command such as 「前進一點」,
+phone modes only, recognised on the phone), asking, ready, refused, unsupported, or one of the two reopen cases
+(`VoiceControlWords.status`; a sentence word for word the check's uses the check's key). The hidden axis control
+(`-voiceEntry YES`) is not touched: it still sets the category itself.
+
+The cancels reach whichever user is listening: a cue about to play, a volume key going down, input no longer idle, the
+screen left, the app inactive, a scene reset (`AppModel` cancels before each `controller.sceneReset()`: the server's
+reset through `sceneWasReset` and the practice reset), the camera interrupted (`AppModel.cameraInterrupted`, before the
+controller ends a spoken hold with `cameraStopped`), and that user's switch going off.
 
 ### The spoken door (no screen calls it yet)
 
