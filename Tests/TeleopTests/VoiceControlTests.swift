@@ -170,6 +170,32 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertTrue(drawn(display), "tracking lost alone does not remove it: the camera mark does")
     }
 
+    /// The three states that remove the control, each with no release and no reconnect offered, so that the state
+    /// alone removes it: stopped while a recording runs (the stop offers only a scene reset), and the simulator stalled
+    /// or paused in practice, which offers no reconnect.
+    func testEachStateAloneRemovesTheControl() throws {
+        let base = try XCTUnwrap(OperatingDisplay.fixture(named: "ready"))
+        let states: [(String, OperatingState, Bool)] = [
+            ("stopped, a recording running", .stopped(cause: .button), false),
+            ("simulator stalled in practice", .simulatorStalled(stopped: false), true),
+            ("simulator stalled and stopped in practice", .simulatorStalled(stopped: true), true),
+            ("simulator paused", .simulatorPaused(stopped: false), false),
+            ("simulator paused and stopped", .simulatorPaused(stopped: true), false),
+        ]
+        for (name, state, practice) in states {
+            var display = base
+            display.state = state
+            display.practice = practice
+            display.stopExits = StopExits(exits: [.resetScene], recordingMayStayOff: false)
+            XCTAssertFalse(OperatingWords.offersRelease(display), "\(name): no release offered")
+            XCTAssertFalse(OperatingWords.offersReconnect(display), "\(name): no reconnect offered")
+            XCTAssertFalse(
+                AppModel.voiceControlDrawn(
+                    display, ready: true, voiceEntry: false, cameraStopped: false, panelOpen: false),
+                name)
+        }
+    }
+
     /// In practice: drawn with the feature ready; a mode change to buttons, the panel and the camera remove it, and a
     /// listen in progress ends when it goes, whatever made it go.
     func testAListenEndsWhenTheControlGoes() {
