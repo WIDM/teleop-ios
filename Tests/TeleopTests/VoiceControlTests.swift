@@ -324,6 +324,7 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertEqual(listen("not_now")?["why"] as? String, "held")
         touch(.cancelled, id: 1, at: gear)
         XCTAssertTrue(ears.starts.isEmpty, "what held at the press starts nothing when it no longer holds")
+        XCTAssertEqual(result, .ready, "let go first is stale once nothing is held")
         press()
         XCTAssertEqual(ears.starts.count, 1)
     }
@@ -954,9 +955,29 @@ final class VoiceControlTests: XCTestCase {
         }
     }
 
+    /// A press while a volume key holds says let go first, and the line stays while the key holds; once the key lifts
+    /// and nothing is held, the control is ready again, by the state brought up to date and no timer.
+    func testAPressWhileAKeyHoldsSaysLetGoFirstUntilTheKeyLifts() {
+        bringUp()
+        model.keyEvent(.upper, down: true)
+        XCTAssertTrue(model.controller.holdsAnything, "a key holds")
+        press()
+        XCTAssertTrue(ears.starts.isEmpty)
+        XCTAssertEqual(result, VoiceControlResult(outcome: .held, heard: nil))
+        XCTAssertEqual(line1, "先放開")
+        run(ms: 500)
+        XCTAssertTrue(model.controller.holdsAnything, "the key still holds")
+        XCTAssertEqual(result.outcome, .held, "the line stays while the key holds")
+        XCTAssertEqual(line1, "先放開")
+        model.keyEvent(.upper, down: false)
+        XCTAssertFalse(model.controller.holdsAnything, "nothing is held")
+        XCTAssertEqual(result, .ready, "the key lifted: ready again")
+        XCTAssertEqual(line1, VoiceControlWords.line1(.ready, voice: model.profile.voice))
+    }
+
     /// The door's "Let go first." for a command that met a key's hold stays on the control while the key holds: a hold
-    /// that is not a spoken one clears a result as it starts, and this one started before the refusal. The next such
-    /// hold to start clears it.
+    /// that is not a spoken one clears a result as it starts, and this one started before the refusal. Once the key
+    /// lifts and nothing is held, the control is ready again.
     func testTheDoorsLetGoFirstStaysWhileAKeyHolds() {
         bringUp()
         model.voiceControl.handOver = { [unowned self] command in
@@ -969,11 +990,23 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertNotNil(model.operating.engaged, "the key still holds")
         XCTAssertEqual(result, VoiceControlResult(outcome: .refused(.engaged), heard: "前進一點"))
         XCTAssertEqual(line1, "先放開")
+        run(ms: 500)
+        XCTAssertNotNil(model.operating.engaged, "the key still holds")
+        XCTAssertEqual(result.outcome, .refused(.engaged), "the line stays while the key holds")
         model.keyEvent(.upper, down: false)
-        XCTAssertEqual(result.outcome, .refused(.engaged), "a hold ending clears nothing")
-        model.keyEvent(.upper, down: true)
-        XCTAssertNotNil(model.operating.engaged)
-        XCTAssertEqual(result, .ready, "the next hold by hand to start clears it")
+        XCTAssertFalse(model.controller.holdsAnything, "nothing is held")
+        XCTAssertEqual(result, .ready, "the key lifted: ready again")
+    }
+
+    /// Only a result that says to let go first returns to ready when nothing is held; any other stays until one of its
+    /// own ends.
+    func testOtherResultsStayWhenNothingIsHeld() {
+        bringUp()
+        speak("網上一點")
+        XCTAssertEqual(result.outcome, .notUnderstood)
+        XCTAssertFalse(model.controller.holdsAnything)
+        run(ms: 500)
+        XCTAssertEqual(result.outcome, .notUnderstood, "nothing held does not clear it")
     }
 
     // MARK: The record (item 13)

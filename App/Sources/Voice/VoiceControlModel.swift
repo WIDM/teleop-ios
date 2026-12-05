@@ -50,8 +50,9 @@ final class VoiceControlModel {
     let available: Bool
     /// The switch in Settings, kept across launches; always false when the feature is not available.
     private(set) var on: Bool
-    /// What the control shows. It stays until the next listen starts, a hold that is not a spoken one starts, the
-    /// mode changes, the screen is left, the control stops being drawn, or the switch goes off (`clear`).
+    /// What the control shows. A result that says to let go first returns to ready once nothing is held
+    /// (`nothingHeld`). Every other result stays until the next listen starts, a hold that is not a spoken one
+    /// starts, the mode changes, the screen is left, the control stops being drawn, or the switch goes off (`clear`).
     private(set) var result = VoiceControlResult.ready
 
     /// The phone's diagnostic record of the switch: an event name and its details (`voice_control <event>`).
@@ -145,6 +146,15 @@ final class VoiceControlModel {
         guard !listening else { return }
         let cleared = pinned ?? .ready
         if result != cleared { result = cleared }
+    }
+
+    /// Nothing is held any more: a result that says to let go first (the press with something held, the door's
+    /// `engaged`) would be stale, and the control is ready again. Other results stay.
+    func nothingHeld() {
+        switch result.outcome {
+        case .held, .refused(.engaged): result = pinned ?? .ready
+        default: break
+        }
     }
 
     /// A press that started nothing: something held (`held` true) or the gate. Shown and felt, never spoken.

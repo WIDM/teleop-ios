@@ -811,10 +811,13 @@ or wants, line 2 (12 pt medium) what it heard; each one line, shrinking to 0.6 b
 | A move that stopped short | `mic.fill`, card | 沒走完 | 聽到「…」 |
 
 The example stays the Chinese phrase in the English interface (recognition is Chinese only); the repeat-back is in the
-app's language. A result stays until the next listen starts, a hold that is not a spoken one starts, the mode changes,
-the screen is left, the control stops being drawn, or the switch goes off; there is no timer. A hold by hand clears
-it as it starts, not while it lasts, so the door's "Let go first." for a command that met a key's hold stays on the
-control (`AppModel.refreshVoiceControl`). Of an accepted hold's
+app's language. A result that says to let go first (the press with something held, and the door's `engaged`) returns
+to ready as soon as nothing is held any more (`VoiceControlModel.nothingHeld`). Every other result stays until the
+next listen starts, a hold that is not a spoken one starts, the mode changes, the screen is left, the control stops
+being drawn, or the switch goes off; there is no timer. A hold by hand clears a result as it starts, not while it
+lasts, so the door's "Let go first." for a command that met a key's hold stays on the control while the key holds
+(`AppModel.refreshVoiceControl`). A lift that lets go of the last thing held brings the screen up to date
+(`OperatingController.touch`). Of an accepted hold's
 endings (`VoiceControlModel.afterEnding`, a switch with no default), `arrived` and `unmeasured` of a move and every jaw
 ending leave the line; a move's `time_limit` and `blocked` show 沒走完 and say nothing new; every other ending returns
 the control to ready, as the state words and cues of those events already say what happened.
