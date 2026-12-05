@@ -756,8 +756,8 @@ pass through); when it turns false a listen in progress is cancelled (`control_g
 
 **The press.** The capsule takes its own touch, so the input rules never see it. The touch going down is reported at
 once; only a touch that ends inside the capsule while it is drawn is a lift. A touch the system cancels, or one left
-when the capsule goes away, starts nothing. Both go through the controller's queue (`voiceControlDown`,
-`voiceControlLift`):
+when the capsule goes away, starts nothing. These rules are `VoiceControlTouch`, which the view only calls, so a unit
+test drives them. Both go through the controller's queue (`voiceControlDown`, `voiceControlLift`):
 
 1. Down during a spoken hold (a move or the jaws) ends it at once with the ending `input`, as a touch on the control
    surface does, and the rest of that press does nothing. A lift while a spoken hold is live does nothing either (a

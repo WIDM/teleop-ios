@@ -260,6 +260,36 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertEqual(ears.starts.count, 1, "the next press listens")
     }
 
+    /// The capsule's own touch rules (`VoiceControlTouch`, which the view calls): the going down reported once however
+    /// often the touch moves; a lift only inside the capsule, its edges included and a point just past them not; a touch
+    /// the system cancels, or one left when the capsule goes away, is no lift, and the next touch going down is reported
+    /// again.
+    func testTheCapsulesTouchRules() {
+        let width = 199.0
+        let height = 44.0
+        var touch = VoiceControlTouch()
+        XCTAssertTrue(touch.changed(), "the touch going down is reported")
+        XCTAssertFalse(touch.changed(), "a move is not a second going down")
+        XCTAssertFalse(touch.changed())
+        XCTAssertTrue(touch.ended(at: CGPoint(x: 100, y: 22), width: width, height: height), "a lift inside")
+        XCTAssertTrue(touch.changed(), "the next touch going down is reported")
+        XCTAssertTrue(touch.ended(at: CGPoint(x: 0, y: 0), width: width, height: height), "the corner counts")
+        for outside in [
+            CGPoint(x: -1, y: 22), CGPoint(x: width, y: 22), CGPoint(x: 100, y: -1), CGPoint(x: 100, y: height),
+            CGPoint(x: 100, y: 200),
+        ] {
+            XCTAssertTrue(touch.changed(), "\(outside): down reported after the last touch ended")
+            XCTAssertFalse(touch.ended(at: outside, width: width, height: height), "\(outside): dragged out, no lift")
+        }
+        // Cancelled by the system, or the capsule went away under the finger: reset, no lift.
+        XCTAssertTrue(touch.changed())
+        touch.reset()
+        XCTAssertFalse(touch.touching)
+        XCTAssertTrue(touch.changed(), "after a cancel the next touch going down is reported again")
+        touch.reset()
+        XCTAssertEqual(touch, VoiceControlTouch(), "back to its start")
+    }
+
     func testASecondPressCancelsAndNothingReachesTheDoor() {
         bringUp()
         press()

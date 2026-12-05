@@ -17,7 +17,7 @@ struct VoiceControlMic: View {
     static let rowTop = 52.0
 
     @GestureState private var pressing = false
-    @State private var touching = false
+    @State private var touch = VoiceControlTouch()
 
     /// Where the capsule is drawn: the left slot of the bottom row, left of Fine controls.
     static func rect(_ surface: SurfaceLayout.Rect) -> SurfaceLayout.Rect {
@@ -58,22 +58,20 @@ struct VoiceControlMic: View {
             DragGesture(minimumDistance: 0)
                 .updating($pressing) { _, state, _ in state = true }
                 .onChanged { _ in
-                    guard !touching else { return }
-                    touching = true
-                    model.voiceControlDown()
+                    if touch.changed() { model.voiceControlDown() }
                 }
                 .onEnded { value in
-                    touching = false
-                    let inside = CGRect(x: 0, y: 0, width: rect.width, height: rect.height).contains(value.location)
-                    if inside { model.voiceControlLift() }
+                    if touch.ended(at: value.location, width: rect.width, height: rect.height) {
+                        model.voiceControlLift()
+                    }
                 }
         )
         // The gesture state also resets when the system cancels the touch: that is no lift, and the next touch going
         // down is reported again.
         .onChange(of: pressing) { _, isPressing in
-            if !isPressing { touching = false }
+            if !isPressing { touch.reset() }
         }
-        .onDisappear { touching = false }
+        .onDisappear { touch.reset() }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(Text(verbatim: first))
@@ -85,4 +83,28 @@ struct VoiceControlMic: View {
         .accessibilityIdentifier("voice_control.mic")
         .place(rect)
     }
+}
+
+/// The capsule's touch rules, apart from the view so a test can drive them: the touch going down is reported once,
+/// however often it moves; only a touch that ends inside the capsule's frame is a lift; a touch the system cancels, or
+/// one left when the capsule goes away, is reset, which is no lift, and the next touch going down is reported again.
+struct VoiceControlTouch: Equatable {
+    /// A touch is down and its going down was reported.
+    private(set) var touching = false
+
+    /// The touch began or moved: true only when this is its going down, to be reported.
+    mutating func changed() -> Bool {
+        guard !touching else { return false }
+        touching = true
+        return true
+    }
+
+    /// The touch ended at `location`, in the capsule's own coordinates: true when it is a lift, inside the frame.
+    mutating func ended(at location: CGPoint, width: Double, height: Double) -> Bool {
+        touching = false
+        return CGRect(x: 0, y: 0, width: width, height: height).contains(location)
+    }
+
+    /// The system cancelled the touch, or the capsule went away: no lift.
+    mutating func reset() { touching = false }
 }
