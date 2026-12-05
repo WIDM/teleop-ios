@@ -481,6 +481,7 @@ final class AppModel {
         voiceControl.record = { [weak self] in self?.voiceControlRecord($0, $1) }
         voiceControl.listenRecord = { [weak self] in self?.voiceListenRecord($0, $1) }
         voiceControl.handOver = { [weak self] in self?.controller.spoken($0) }
+        voiceControl.insideAStep = { [weak self] in self?.controller.runningAStep == true }
         voiceControl.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
         voiceControl.stopRepeatBack = { [weak self] in self?.cues.cancelVoiceCheckSpeech(reason: $0) }
         voiceControl.raise = { [weak self] in self?.raise(.voiceControl($0)) }

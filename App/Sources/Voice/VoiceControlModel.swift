@@ -59,8 +59,14 @@ final class VoiceControlModel {
     /// The record of this feature's listens: an event name and its details (`voice_listen <event>`).
     @ObservationIgnored var listenRecord: (String, [String: Any]) -> Void = { _, _ in }
     /// Hands a command to the spoken door (`OperatingController.spoken`); the door answers through `doorSaid` before
-    /// this returns.
+    /// this returns, as long as no controller step is running (`insideAStep`).
     @ObservationIgnored var handOver: (VoiceCommand) -> Void = { _ in }
+    /// Whether a controller step is running (`OperatingController.runningAStep`). Inside one the door would queue the
+    /// command and answer after the hand-over returned, so the hand-over checks that none runs.
+    @ObservationIgnored var insideAStep: () -> Bool = { false }
+    /// A precondition of the hand-over that did not hold: a debug build stops, as the cue table does for a key with no
+    /// row; a release build goes on, and nothing is handed over. Tests replace it.
+    @ObservationIgnored var preconditionFailed: (String) -> Void = { assertionFailure($0) }
     /// Says the repeat-back sentence on the second speech player.
     @ObservationIgnored var speak: (String) -> Void = { _ in }
     /// Cuts off the repeat-back at any stage, also one the synthesiser holds and has not started; with why.
@@ -189,6 +195,14 @@ final class VoiceControlModel {
                 return finish(listen, .notUnderstood, heard: text, says: .notUnderstood)
             }
             recordEnded(listen, heard: text, parsed: command, facts)
+            // Results arrive on later turns of the main queue, never inside a step. Were one handed over inside a step,
+            // the door would answer after `handing` is gone and the move would run with no line and no sentence.
+            guard !insideAStep() else {
+                preconditionFailed("voice fine control: a command handed over inside a controller step")
+                result = VoiceControlResult(outcome: .notNow, heard: text)
+                listenRecord("outcome", ["n": listen, "result": Self.code(.notNow), "reason": "inside_a_step"])
+                return raise(.notNow)
+            }
             result = VoiceControlResult.ready
             handing = (listen, text, command)
             handOver(command)

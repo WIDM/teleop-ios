@@ -778,7 +778,11 @@ label is the first line and its value the second.
 `heard` whose audio ran to the limit (the ending `limit`, or the flag beside another ending), or whose text is no
 phrase of the table (`VoiceCommand.parse`), is not understood; an empty text is nothing heard. Otherwise the listen is
 over (the recogniser stopped) before `controller.spoken(command)` is called, outside any step, and the door's answer
-arrives through `SpokenEvent` before that call returns (`VoiceControlModel.doorSaid`).
+arrives through `SpokenEvent` before that call returns (`VoiceControlModel.doorSaid`). The hand-over checks that no
+step runs (`OperatingController.runningAStep`): inside one the door would answer after the call returned, and the move
+would run with no line and no sentence. Results arrive on later turns of the main queue, so this never fails; if it
+did, a debug build stops (`assertionFailure`), and a release build hands nothing over, shows "Not now", plays NO and
+writes `outcome result=not_now reason=inside_a_step`.
 
 **Said as it starts.** On `accepted` for a move, and only then, the repeat-back (`VoiceCheckWords.repeatBack`: the
 distance from the profile, never the amount word heard, so 「一點」 and 「一公分」 say the same) goes to the second speech
@@ -842,7 +846,8 @@ Spoken sentences carry no number; the number is on the screen. Listening has no 
 **Record.** Every listen of voice fine control has the listener's number `n`: `voice_listen started`, `cancelled`
 (with the reason), `not_started` (with the failure), `not_now why=held|gate` (no number), `ended` (how, the text
 heard, the parsed command or none, latency, the limit, the failure) and `outcome` (`accepted`, `refused` with the
-refusal's code, `not_understood`, `nothing_heard`, `broke_off`). `not_started`, `ended` and `outcome` are also
+refusal's code, `not_understood`, `nothing_heard`, `broke_off`, and `not_now` with `inside_a_step` should the
+hand-over's check above ever fail). `not_started`, `ended` and `outcome` are also
 telemetry (`AppModel.voiceListenTelemetry`). The door's `voice_move` lines are unchanged; the check's listens keep
 their `voice_check` lines and write none of these (docs/PROTOCOL.md).
 

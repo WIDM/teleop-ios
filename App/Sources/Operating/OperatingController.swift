@@ -257,7 +257,8 @@ final class OperatingController {
         return voiceLift
     }
 
-    /// A step of the queue is running: tests ask it to show that a listen starts outside one.
+    /// A step of the queue is running: voice fine control checks that none runs when it hands a command over, and tests
+    /// ask it to show that a listen starts outside one.
     var runningAStep: Bool { running }
 
     func tick() {

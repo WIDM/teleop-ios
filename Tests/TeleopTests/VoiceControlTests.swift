@@ -387,6 +387,35 @@ final class VoiceControlTests: XCTestCase {
         }
     }
 
+    /// The hand-over's precondition: the door answers before the hand-over returns only outside a controller step. A
+    /// result that arrives inside one (here the door's step, refusing a phrase silently) hands nothing over: the
+    /// precondition reports, the arm stays, and the control says not now, felt only.
+    func testAResultInsideAStepHandsNothingOver() {
+        bringUp()
+        var failed: [String] = []
+        model.voiceControl.preconditionFailed = { failed.append($0) }
+        press()
+        XCTAssertTrue(model.voiceControl.listening)
+        var heard = false
+        model.onSpokenEvent = { [unowned self] kind, details in
+            door.append((kind, details))
+            guard !heard else { return }
+            heard = true
+            XCTAssertTrue(model.controller.runningAStep)
+            ears.hear("前進一點", final: true)
+        }
+        let mark = model.cueLog.count
+        model.controller.spoken(.move(.forward, .centimetres(0)))
+        XCTAssertEqual(failed.count, 1, "the precondition reports")
+        XCTAssertEqual(doorSaid("refused")?["reason"] as? String, "no_distance")
+        XCTAssertNil(doorSaid("accepted"), "nothing reached the door")
+        XCTAssertFalse(model.controller.spokenHoldLive, "the arm stays")
+        XCTAssertEqual(result, VoiceControlResult(outcome: .notNow, heard: "前進一點"))
+        XCTAssertEqual(listen("outcome")?["result"] as? String, "not_now")
+        XCTAssertEqual(listen("outcome")?["reason"] as? String, "inside_a_step")
+        XCTAssertEqual(cues(since: mark), [.voiceControl(.notNow)], "felt, not spoken")
+    }
+
     /// Each cancel ends the listen and nothing reaches the door, also when the old listen's result arrives afterwards.
     func testEachCancelEndsTheListenAndNothingReachesTheDoor() {
         let cancels: [(String, String, (VoiceControlTests) -> Void)] = [
