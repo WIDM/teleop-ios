@@ -332,6 +332,61 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertEqual(line2, "", "another failure names no setting")
     }
 
+    /// The step's own judgement of a lift, asked alone: start with nothing held and the gate holding; something held
+    /// says let go first; a gate that does not hold says not now.
+    func testTheStepAsksTheGateItself() {
+        bringUp()
+        XCTAssertEqual(model.judgeVoiceLift(holding: false), .start)
+        XCTAssertEqual(model.judgeVoiceLift(holding: true), .held)
+        cueSpeech.holds = true
+        model.raise(.refused(.noLink))
+        XCTAssertFalse(model.voiceListenAllowed)
+        XCTAssertEqual(model.judgeVoiceLift(holding: false), .notNow, "the gate inside the step")
+    }
+
+    /// A lift asked from inside a controller step (here the door's step, refusing a phrase silently) is judged by its
+    /// own step later in the same drain and acted on at the next turn of the main queue. What changed in between is
+    /// asked again before a listen starts: the control gone, something held, or the gate, each alone, starts nothing;
+    /// a control still drawn says not now.
+    func testTheDeferredStartAsksAgain() {
+        let changes: [(String, (VoiceControlTests) -> Void)] = [
+            ("the control gone", { $0.model.controlMode = .buttons }),
+            ("a finger on the gear", { $0.touch(.began, id: 1, at: $0.gear) }),
+            (
+                "the gate",
+                {
+                    $0.cueSpeech.holds = true
+                    $0.model.raise(.refused(.noLink))
+                }
+            ),
+        ]
+        for (name, change) in changes {
+            bringUp()
+            var judged: OperatingController.VoiceLift?
+            var lifted = false
+            model.onSpokenEvent = { [unowned self] kind, details in
+                door.append((kind, details))
+                guard !lifted else { return }
+                lifted = true
+                XCTAssertTrue(model.controller.runningAStep, name)
+                // Queued ahead of the lift's own turn, after the lift's step has judged it.
+                DispatchQueue.main.async {
+                    judged = self.model.judgeVoiceLift(holding: self.model.controller.holdsAnything)
+                    change(self)
+                }
+                model.voiceControlLift()
+            }
+            model.controller.spoken(.move(.forward, .centimetres(0)))
+            XCTAssertEqual(doorSaid("refused")?["reason"] as? String, "no_distance", name)
+            waitUntil("the lift acted: \(name)") { self.listen("not_now") != nil || !self.ears.starts.isEmpty }
+            XCTAssertEqual(judged, .start, "\(name): the step's judgement was start")
+            XCTAssertTrue(ears.starts.isEmpty, "\(name): nothing starts")
+            // The control gone shows nothing: it is not drawn.
+            XCTAssertEqual(result.outcome, model.voiceControlDrawn ? .notNow : .ready, name)
+            XCTAssertEqual(listen("not_now")?["why"] as? String, "gate", name)
+        }
+    }
+
     /// Each cancel ends the listen and nothing reaches the door, also when the old listen's result arrives afterwards.
     func testEachCancelEndsTheListenAndNothingReachesTheDoor() {
         let cancels: [(String, String, (VoiceControlTests) -> Void)] = [
