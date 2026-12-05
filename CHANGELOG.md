@@ -14,8 +14,8 @@ version is tagged `vX.Y.Z` on the commit that carries it.
   the Voice page: same header, same STOP band, the way back to the Aids page. Everything moves to it unchanged. The
   Aids page with the new switch no longer fitted above the STOP band on a 667 pt screen.
 - **The voice check now also ends a listen when the camera is interrupted or the scene is reset** (the welcome of a new
-  run included): that listen is not counted, the card says it stopped, and the record writes `listen_cancelled` with
-  `camera_stopped` or `scene_reset`. In 1.7.0 such a listen went on.
+  run included): that listen ends uncounted, the card says it stopped, and the record writes `listen_cancelled` with
+  `camera_stopped` or `scene_reset`.
 - **A switch, "Voice fine control" (語音微調), on the Voice page, directly above the test switch; off by default.** Shown
   only for a robot whose profile has a `voice` section. Its line says what it will do (tap the microphone on the
   operating screen and say a command such as 「前進一點」, in Screen turns or Key turns, recognised on the phone), and
