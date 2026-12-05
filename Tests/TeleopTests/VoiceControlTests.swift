@@ -403,18 +403,27 @@ final class VoiceControlTests: XCTestCase {
     /// asked again before a listen starts: the control gone, something held, or the gate, each alone, starts nothing;
     /// a control still drawn says not now.
     func testTheDeferredStartAsksAgain() {
-        let changes: [(String, (VoiceControlTests) -> Void)] = [
-            ("the control gone", { $0.model.controlMode = .buttons }),
-            ("a finger on the gear", { $0.touch(.began, id: 1, at: $0.gear) }),
-            (
-                "the gate",
-                {
+        struct Case {
+            let name: String
+            let change: (VoiceControlTests) -> Void
+            let drawn: Bool
+            let outcome: VoiceControlResult.Outcome
+        }
+        let cases = [
+            Case(name: "the control gone", change: { $0.model.controlMode = .buttons }, drawn: false, outcome: .ready),
+            Case(
+                name: "a finger on the gear", change: { $0.touch(.began, id: 1, at: $0.gear) }, drawn: true,
+                outcome: .notNow),
+            Case(
+                name: "the gate",
+                change: {
                     $0.cueSpeech.holds = true
                     $0.model.raise(.refused(.noLink))
-                }
-            ),
+                }, drawn: true, outcome: .notNow),
         ]
-        for (name, change) in changes {
+        for c in cases {
+            let name = c.name
+            let change = c.change
             bringUp()
             var judged: OperatingController.VoiceLift?
             var lifted = false
@@ -435,8 +444,8 @@ final class VoiceControlTests: XCTestCase {
             waitUntil("the lift acted: \(name)") { self.listen("not_now") != nil || !self.ears.starts.isEmpty }
             XCTAssertEqual(judged, .start, "\(name): the step's judgement was start")
             XCTAssertTrue(ears.starts.isEmpty, "\(name): nothing starts")
-            // The control gone shows nothing: it is not drawn.
-            XCTAssertEqual(result.outcome, model.voiceControlDrawn ? .notNow : .ready, name)
+            XCTAssertEqual(model.voiceControlDrawn, c.drawn, "\(name): drawn")
+            XCTAssertEqual(result.outcome, c.outcome, name)
             XCTAssertEqual(listen("not_now")?["why"] as? String, "gate", name)
         }
     }
