@@ -856,8 +856,9 @@ final class AppModel {
         _ display: OperatingDisplay, ready: Bool, voiceEntry: Bool, cameraStopped: Bool, panelOpen: Bool
     ) -> Bool {
         guard ready, !voiceEntry, !cameraStopped, !panelOpen, display.mode != .buttons, display.linkUp,
-            !display.precisionPanelOpen, !OperatingWords.offersRelease(display),
-            !OperatingWords.offersReconnect(display)
+            !display.precisionPanelOpen,
+            // The design's rule: no release or reconnect offered. The stopping states below cover both today.
+            !OperatingWords.offersRelease(display), !OperatingWords.offersReconnect(display)
         else { return false }
         switch display.state {
         case .stopped, .simulatorStalled, .simulatorPaused: return false
