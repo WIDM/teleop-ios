@@ -178,10 +178,6 @@ final class OperatingController {
     }
 
     func touch(_ sample: TouchSample, at time: TimeInterval) {
-        // A lift that lets go of the last thing held is shown: the gear's and the pad's own sets change after the step,
-        // so the step's refresh still saw them held.
-        let heldBefore = holdsAnything
-        defer { if heldBefore, !holdsAnything { model.inputsChanged() } }
         // Any new touch, the gear and the bands included, is the operator doing something else.
         if sample.phase == .began { dropAskedPanel() }
         // The finger comes first: a touch on the control surface, the gear or the top band ends a spoken hold and is

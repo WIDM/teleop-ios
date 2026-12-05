@@ -324,7 +324,10 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertEqual(listen("not_now")?["why"] as? String, "held")
         touch(.cancelled, id: 1, at: gear)
         XCTAssertTrue(ears.starts.isEmpty, "what held at the press starts nothing when it no longer holds")
-        XCTAssertEqual(result, .ready, "let go first is stale once nothing is held")
+        // The gear's own set changes after the touch's refresh, which still saw the finger; the app's 30 Hz tick is
+        // the next refresh, so one tick brings the line back.
+        run(ms: 33)
+        XCTAssertEqual(result, .ready, "let go first is stale once nothing is held, at the next tick at the latest")
         press()
         XCTAssertEqual(ears.starts.count, 1)
     }
