@@ -180,30 +180,22 @@ final class AssistSettingsTests: XCTestCase {
     /// The Voice page, opened from the Aids page's last row, in both languages at both heights, with a screenshot each:
     /// the row says which voice switch is on, or Off; the page has its title, its way back to the aids' page, as
     /// VoiceOver says it, and Done; the STOP band is where it is on the form and can be pressed; the way back shows the
-    /// aids' page again. With both switches off, and with voice fine control on in each readiness (pinned for the
-    /// launch), both switches and the line under each are on it, the feature's first, and nothing on the page leaves
-    /// the screen, runs into anything else or reaches the STOP band. With the test switch on and ready its line alone
-    /// is taller than the screen, so the page scrolls, as the aids' page did in 1.7.0: both switches are on the screen
-    /// above the band before any scrolling.
+    /// aids' page again. The voice check's switch is never on the page, also with the check pinned on for the launch.
+    /// With voice fine control off (and with only the check on) the page is its switch and its line, and nothing on it
+    /// leaves the screen, runs into anything else or reaches the STOP band. With voice fine control on in each readiness
+    /// (pinned for the launch) the continuous setting and what the operator can say follow under its line, so the page
+    /// scrolls: the switch and its line are on the screen above the band before any scrolling, and the setting comes
+    /// under them.
     func testTheVoicePageLayoutWithEachSwitchOn() {
         let control = ["en": "Voice fine control", "zh-Hant": "語音微調"]
-        let cases: [(name: String, arguments: [String], on: String?, value: [String: String], scrolls: Bool)] = [
-            ("off", [], nil, ["en": "Off", "zh-Hant": "關"], false),
+        let cases: [(name: String, arguments: [String], controlOn: Bool, value: [String: String])] = [
+            ("off", [], false, ["en": "Off", "zh-Hant": "關"]),
+            ("control-ready", ["-voiceControl", "YES", "-voiceControlReadiness", "ready"], true, control),
+            ("control-refused", ["-voiceControl", "YES", "-voiceControlReadiness", "refused"], true, control),
+            ("control-unsupported", ["-voiceControl", "YES", "-voiceControlReadiness", "unsupported"], true, control),
             (
-                "control-ready", ["-voiceControl", "YES", "-voiceControlReadiness", "ready"], "settings.voice_control",
-                control, false
-            ),
-            (
-                "control-refused", ["-voiceControl", "YES", "-voiceControlReadiness", "refused"],
-                "settings.voice_control", control, false
-            ),
-            (
-                "control-unsupported", ["-voiceControl", "YES", "-voiceControlReadiness", "unsupported"],
-                "settings.voice_control", control, false
-            ),
-            (
-                "check-ready", ["-voiceCheck", "YES", "-voiceCheckReadiness", "ready"], "settings.voice_check",
-                ["en": "Voice fine control (test)", "zh-Hant": "語音微調（測試）"], true
+                "check-ready", ["-voiceCheck", "YES", "-voiceCheckReadiness", "ready"], false,
+                ["en": "Voice fine control (test)", "zh-Hant": "語音微調（測試）"]
             ),
         ]
         let words: [String: (voice: String, back: String)] = [
@@ -222,42 +214,47 @@ final class AssistSettingsTests: XCTestCase {
                     XCTAssertEqual(row.label, words[language]!.voice, "\(what): the row's name")
                     XCTAssertEqual(row.value as? String, one.value[language]!, "\(what): the row says which is on")
                     row.tap()
-                    expect(app, "settings.voice_check")
+                    expect(app, "settings.voice_control")
                     XCTAssertEqual(app.element("settings.voice_title").label, words[language]!.voice, what)
                     XCTAssertEqual(
                         app.element("settings.voice_back").label, words[language]!.back, "\(what): the way back")
                     XCTAssertFalse(app.element("settings.assist").exists, "\(what): the aids' page is not shown")
                     XCTAssertTrue(app.element("settings.done").isHittable, "\(what): Done on the page")
-                    if let on = one.on {
-                        XCTAssertEqual(app.element(on).value as? String, "1", "\(what): the switch pinned on")
-                    }
+                    XCTAssertFalse(app.element("settings.voice_check").exists, "\(what): no test switch on the page")
+                    XCTAssertEqual(
+                        app.element("settings.voice_control").value as? String, one.controlOn ? "1" : "0",
+                        "\(what): the feature's switch")
                     XCTAssertEqual(app.element("stop").frame, band, "\(what): the STOP band as on the form")
                     XCTAssertTrue(app.element("stop").isHittable, "\(what): the STOP band can be pressed")
                     let controlSwitch = app.element("settings.voice_control").frame
-                    let checkSwitch = app.element("settings.voice_check").frame
+                    let controlLine = app.element("settings.voice_control_status").frame
                     XCTAssertGreaterThanOrEqual(
-                        checkSwitch.minY, controlSwitch.maxY - 0.5, "\(what): the feature first")
+                        controlLine.minY, controlSwitch.maxY - 0.5, "\(what): its line under it")
                     attachScreenshot("settings-voice-layout-\(one.name)-\(language)-\(height.name)")
-                    if one.scrolls {
+                    if one.controlOn {
                         let whole = height.frame ?? app.windows.firstMatch.frame
-                        for (id, frame) in [
-                            ("settings.voice_control", controlSwitch), ("settings.voice_check", checkSwitch),
-                        ] {
+                        for (id, frame) in [("settings.voice_control", controlSwitch)] {
                             XCTAssertTrue(
                                 whole.insetBy(dx: -0.5, dy: -0.5).contains(frame),
                                 "\(what): \(id) \(frame) on the screen")
                             XCTAssertLessThanOrEqual(
                                 frame.maxY, band.minY + 0.5, "\(what): \(id) \(frame) above the STOP band \(band)")
                         }
+                        let setting = app.element("settings.voice_continuous")
+                        var swipes = 0
+                        while !setting.exists, swipes < 4 {
+                            app.swipeUp()
+                            swipes += 1
+                        }
+                        XCTAssertTrue(setting.exists, "\(what): the continuous setting")
+                        if swipes == 0 {
+                            XCTAssertGreaterThanOrEqual(
+                                setting.frame.minY, controlLine.maxY - 0.5, "\(what): the setting under the line")
+                        }
                     } else {
-                        let controlLine = app.element("settings.voice_control_status").frame
-                        let checkLine = app.element("settings.voice_check_status").frame
-                        XCTAssertGreaterThanOrEqual(
-                            controlLine.minY, controlSwitch.maxY - 0.5, "\(what): its line under it")
-                        XCTAssertGreaterThanOrEqual(
-                            checkSwitch.minY, controlLine.maxY - 0.5, "\(what): the test switch next")
-                        XCTAssertGreaterThanOrEqual(
-                            checkLine.minY, checkSwitch.maxY - 0.5, "\(what): its line under it")
+                        for id in ["settings.voice_continuous", "settings.voice_phrases.move_little"] {
+                            XCTAssertFalse(app.element(id).exists, "\(what): no \(id) with the feature off")
+                        }
                         checkLayout(app, screen: height.frame ?? app.windows.firstMatch.frame, what: what)
                     }
                     app.element("settings.voice_back").tap()
@@ -269,65 +266,67 @@ final class AssistSettingsTests: XCTestCase {
         }
     }
 
-    /// On a 667 pt screen with the test switch on and a finished check, the Voice page scrolls, in both languages:
-    /// dragging the page up moves it and brings the end of the check's line (taller than the room above the STOP band)
-    /// and then the summary's last line (the gate's) onto the screen above the band, where each can be pressed.
-    func testTheVoicePageScrollsToTheChecksLineAndSummary() {
+    /// On a 667 pt screen the Voice page scrolls, in both languages. With voice fine control on, dragging the page up
+    /// moves it and brings the last row of 「可以說的話」 (the jaws' other words) whole onto the screen above the STOP
+    /// band, where it can be pressed; it took at least one drag. With the check pinned on by `-voiceCheck YES` and
+    /// finished, the summary's last line (the gate's) comes whole onto the screen above the band the same way.
+    func testTheVoicePageScrollsToTheLastPhraseAndTheChecksSummary() {
         let height = Self.heights["667"]!
         let gate: [String: [String]] = ["en": ["Passed: ", "Not passed: "], "zh-Hant": ["通過：", "未通過："]]
         for language in ["en", "zh-Hant"] {
-            let app = openSettings(
-                assist: "YES", lock: "pressPress", language: language,
-                extra: height.arguments + [
-                    "-voiceCheck", "YES", "-voiceCheckReadiness", "ready", "-voiceCheckFinished", "YES",
-                ])
-            let band = app.element("stop").frame
-            app.element("settings.aids").tap()
-            app.element("settings.voice").tap()
-            expect(app, "settings.voice_check")
-            let header = app.element("settings.voice_title").frame.maxY
-            let top = app.element("settings.voice_check").frame.minY
-            let line = app.element("settings.voice_check_status")
-            XCTAssertGreaterThan(line.frame.maxY, band.minY, "\(language): the check's line runs on under the band")
-            let last = app.descendants(matching: .any).matching(identifier: "settings.voice_check_summary").matching(
-                NSPredicate(
-                    format: "label BEGINSWITH %@ OR label BEGINSWITH %@", gate[language]![0], gate[language]![1])
-            ).firstMatch
-            // Each drag runs down the middle of the screen and moves the page by 40 % of the room between the header
-            // and the band, less than that room, so nothing is passed over unseen; both ends lie inside it.
-            let screen = height.frame ?? app.windows.firstMatch.frame
-            let room = band.minY - header
-            let origin = app.coordinate(withNormalizedOffset: .zero)
-            let drag = {
-                origin.withOffset(CGVector(dx: screen.midX, dy: header + room * 0.8)).press(
-                    forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: screen.midX, dy: header + room * 0.4))
-                )
+            for half in ["phrases", "summary"] {
+                let what = "\(half) \(language)"
+                let arguments =
+                    half == "phrases"
+                    ? ["-voiceControl", "YES", "-voiceControlReadiness", "ready"]
+                    : ["-voiceCheck", "YES", "-voiceCheckReadiness", "ready", "-voiceCheckFinished", "YES"]
+                let app = openSettings(
+                    assist: "YES", lock: "pressPress", language: language, extra: height.arguments + arguments)
+                let band = app.element("stop").frame
+                app.element("settings.aids").tap()
+                app.element("settings.voice").tap()
+                expect(app, "settings.voice_control")
+                let header = app.element("settings.voice_title").frame.maxY
+                let top = app.element("settings.voice_control").frame.minY
+                let last =
+                    half == "phrases"
+                    ? app.element("settings.voice_phrases.jaws.others")
+                    : app.descendants(matching: .any).matching(identifier: "settings.voice_check_summary").matching(
+                        NSPredicate(
+                            format: "label BEGINSWITH %@ OR label BEGINSWITH %@", gate[language]![0],
+                            gate[language]![1])
+                    ).firstMatch
+                // Each drag runs down the middle of the screen and moves the page by 40 % of the room between the
+                // header and the band, less than that room, so nothing is passed over unseen.
+                let screen = height.frame ?? app.windows.firstMatch.frame
+                let room = band.minY - header
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                let drag = {
+                    origin.withOffset(CGVector(dx: screen.midX, dy: header + room * 0.8)).press(
+                        forDuration: 0.05,
+                        thenDragTo: origin.withOffset(CGVector(dx: screen.midX, dy: header + room * 0.4)))
+                }
+                let wholeOnScreen = { (element: XCUIElement) -> Bool in
+                    element.exists && element.isHittable && element.frame.maxY <= band.minY + 0.5
+                        && element.frame.minY >= header - 0.5
+                }
+                var drags = 0
+                while !wholeOnScreen(last), drags < 16 {
+                    drag()
+                    drags += 1
+                }
+                XCTAssertTrue(wholeOnScreen(last), "\(what): the last line whole above the band \(band)")
+                if half == "phrases" {
+                    XCTAssertGreaterThan(drags, 0, "\(what): it took a drag")
+                    XCTAssertFalse(
+                        app.element("settings.voice_control").exists
+                            && app.element("settings.voice_control").frame.minY >= top,
+                        "\(what): the page moved")
+                }
+                XCTAssertTrue(app.element("stop").isHittable, "\(what): the STOP band can still be pressed")
+                attachScreenshot("settings-voice-scrolled-\(half)-\(language)-667")
+                app.terminate()
             }
-            let endOnScreen = { (element: XCUIElement) -> Bool in
-                element.exists && element.isHittable && element.frame.maxY <= band.minY + 0.5
-                    && element.frame.maxY > header
-            }
-            var drags = 0
-            while !endOnScreen(line), drags < 8 {
-                drag()
-                drags += 1
-            }
-            XCTAssertTrue(endOnScreen(line), "\(language): the end of the check's line above the band \(band)")
-            let wholeOnScreen = { (element: XCUIElement) -> Bool in
-                endOnScreen(element) && element.frame.minY >= header - 0.5
-            }
-            while !wholeOnScreen(last), drags < 16 {
-                drag()
-                drags += 1
-            }
-            XCTAssertTrue(wholeOnScreen(last), "\(language): the summary's last line whole above the band \(band)")
-            XCTAssertGreaterThan(drags, 0, "\(language): it took a drag")
-            XCTAssertFalse(
-                app.element("settings.voice_check").exists && app.element("settings.voice_check").frame.minY >= top,
-                "\(language): the page moved")
-            XCTAssertTrue(app.element("stop").isHittable, "\(language): the STOP band can still be pressed")
-            attachScreenshot("settings-voice-scrolled-\(language)-667")
-            app.terminate()
         }
     }
 

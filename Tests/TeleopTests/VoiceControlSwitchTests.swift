@@ -375,8 +375,12 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertTrue(afterTest.voiceControl.readyToListen, "ready without reopening")
         XCTAssertEqual(
             VoiceControlWords.status(
-                on: true, readiness: afterTest.voiceControl.readiness, reopen: afterTest.voiceControl.reopen),
-            L10n.string("voice_control.status.ready"))
+                on: true, readiness: afterTest.voiceControl.readiness, reopen: afterTest.voiceControl.reopen,
+                continuous: afterTest.voiceControl.continuous),
+            L10n.string("voice_control.status.ready_tap"))
+        XCTAssertEqual(
+            VoiceControlWords.status(on: true, readiness: .ready, continuous: true),
+            L10n.string("voice_control.status.ready_continuous"), "the other wording, by the setting")
 
         let afterFeature = makeModel(check: false, control: true)
         afterFeature.setVoiceSwitch(.check, on: true, save: false)
@@ -527,5 +531,33 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertEqual(
             VoiceControlWords.status(on: true, readiness: model.voiceControl.readiness),
             L10n.string("voice_check.status.refused"))
+    }
+
+    // MARK: What you can say (design section 6)
+
+    /// The Voice page's rows come from the phrase table, with this arm's distances, in both languages.
+    func testThePhraseRowsSayTheArmsDistances() {
+        var voice = TestProfiles.so101.voice!
+        let rows = VoiceCommand.phraseRows
+        L10n.language = .zhHant
+        let little = VoiceControlWords.phraseRow(rows[0], voice: voice)
+        XCTAssertEqual(little.phrases, "「前進一點」、「後退一點」、「往左一點」、「往右一點」、「往上一點」、「往下一點」")
+        XCTAssertEqual(little.meaning, "往那個方向移動 \(VoiceCheckWords.centimetres(voice.littleM)) 公分")
+        XCTAssertEqual(little.others, "也可以說：往前、向前、往後、向後、向左、向右、向上、向下、一點點")
+        let again = VoiceControlWords.phraseRow(rows[2], voice: voice)
+        XCTAssertEqual(again.meaning, "照上一次的方向再移動 \(VoiceCheckWords.centimetres(voice.againM)) 公分")
+        let jaws = VoiceControlWords.phraseRow(rows[3], voice: voice)
+        XCTAssertEqual(jaws.phrases, "「夾緊」、「張開」")
+        XCTAssertEqual(jaws.others, "也可以說：夾住、打開")
+        L10n.language = .en
+        let centimetres = VoiceControlWords.phraseRow(rows[1], voice: voice)
+        XCTAssertEqual(centimetres.phrases, "「前進一公分」, 「前進兩公分」, 「前進三公分」")
+        XCTAssertEqual(centimetres.meaning, "Moves that many centimetres, in any direction")
+        XCTAssertEqual(centimetres.others, "Also: 1公分, 二公分, 2公分, 3公分")
+        voice.littleM = 0.015
+        voice.againM = 0.02
+        XCTAssertEqual(VoiceControlWords.phraseRow(rows[0], voice: voice).meaning, "Moves 1.5 cm that way")
+        XCTAssertEqual(
+            VoiceControlWords.phraseRow(rows[2], voice: voice).meaning, "2 cm more, the same way as the last move")
     }
 }

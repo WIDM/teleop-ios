@@ -3,8 +3,8 @@ import TeleopCore
 
 /// Settings (§7.3), version 1 rows only, with a STOP band pinned to the bottom edge. The hands-free aids have a page of
 /// their own, opened from the header, which takes the form's place under the same header and above the same band; the
-/// two voice switches have a page of their own in turn, opened from the Aids page's last row, which takes that page's
-/// place the same way.
+/// voice settings have a page of their own in turn, opened from the Aids page's last row, which takes that page's place
+/// the same way.
 struct SettingsScreen: View {
     @Bindable var model: AppModel
     /// Five taps on the version show the developer log.
@@ -274,7 +274,8 @@ struct SettingsScreen: View {
     }
 
     /// The Aids page's last row: the Voice page's name and which of the two voice switches is on, or Off, read as one
-    /// element with that as its value.
+    /// element with that as its value. The check's name shows only while the check is on, which only a launch argument
+    /// does.
     private var voiceRow: some View {
         Section {
             Button {
@@ -308,8 +309,9 @@ struct SettingsScreen: View {
     }
 
     /// The Voice page: voice fine control's switch with its line under it (what it does while off; once on, what it can
-    /// do on this phone now), only with a profile that has a `voice` section; then the voice check's test switch, which
-    /// listens and moves nothing, with its line; last, once a check has finished in this run of the app, its summary.
+    /// do on this phone now), only with a profile that has a `voice` section; while that switch is on, the continuous
+    /// setting with what it does, and what the operator can say, from the phrase table and this arm's distances; last,
+    /// once a check started by launch argument has finished in this run of the app, its summary.
     private var voicePage: some View {
         Form {
             if model.voiceControl.available {
@@ -320,27 +322,52 @@ struct SettingsScreen: View {
                     Text(
                         verbatim: VoiceControlWords.status(
                             on: model.voiceControl.on, readiness: model.voiceControl.readiness,
-                            reopen: model.voiceControl.reopen)
+                            reopen: model.voiceControl.reopen, continuous: model.voiceControl.continuous)
                     )
                     .accessibilityIdentifier("settings.voice_control_status")
                 }
-            }
-            Section {
-                Toggle(isOn: $model.voiceCheckOn) { Text("settings.voice_check") }
-                    .accessibilityIdentifier("settings.voice_check")
-            } footer: {
-                Text(
-                    verbatim: VoiceCheckWords.status(
-                        on: model.voiceCheck.on, readiness: model.voiceCheck.readiness,
-                        reopen: model.voiceCheck.reopen)
-                )
-                .accessibilityIdentifier("settings.voice_check_status")
+                if model.voiceControl.on {
+                    Section {
+                        Toggle(isOn: $model.voiceContinuousOn) { Text("settings.voice_continuous") }
+                            .accessibilityIdentifier("settings.voice_continuous")
+                    } footer: {
+                        Text("settings.voice_continuous_help")
+                            .accessibilityIdentifier("settings.voice_continuous_help")
+                    }
+                    if let voice = model.voiceControl.voice { voicePhrases(voice) }
+                }
             }
             if let summary = model.voiceCheck.lastSummary { voiceCheckSummary(summary) }
         }
     }
 
-    /// The last finished check's summary under the switch, one line per row, then each of round 2's misses as heard on
+    /// 「可以說的話」: one row per meaning of the phrase table (`VoiceCommand.phraseRows`), its phrases, what they do on
+    /// this arm, and the other words that mean the same.
+    private func voicePhrases(_ voice: VoiceProfile) -> some View {
+        Section {
+            ForEach(VoiceCommand.phraseRows, id: \.meaning) { row in
+                let words = VoiceControlWords.phraseRow(row, voice: voice)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: words.phrases)
+                        .accessibilityIdentifier("settings.voice_phrases.\(row.meaning.rawValue)")
+                    Text(verbatim: words.meaning)
+                        .font(.footnote)
+                        .foregroundStyle(TeleopColors.textSecondary)
+                        .accessibilityIdentifier("settings.voice_phrases.\(row.meaning.rawValue).meaning")
+                    if let others = words.others {
+                        Text(verbatim: others)
+                            .font(.footnote)
+                            .foregroundStyle(TeleopColors.textSecondary)
+                            .accessibilityIdentifier("settings.voice_phrases.\(row.meaning.rawValue).others")
+                    }
+                }
+            }
+        } header: {
+            Text("settings.voice_phrases")
+        }
+    }
+
+    /// The last finished check's summary, one line per row, then each of round 2's misses as heard on
     /// a row of its own, however many; the page scrolls.
     @ViewBuilder
     private func voiceCheckSummary(_ summary: VoiceCheck.Summary) -> some View {

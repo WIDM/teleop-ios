@@ -3888,22 +3888,6 @@
         }
       }
     },
-    "voice_control.status.ready": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ready. Tap the microphone on the operating screen, then say one command; each tap listens once. Screen turns and Key turns only; there is no microphone in Buttons.\nWhile the switch is on, the app's sounds and speech may be silent during a phone call: do not operate during a call. STOP itself still stops the arm."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可以用了。在操作畫面按一下麥克風，再說一個指令；每按一次聽一次。只有「螢幕轉腕」和「按鍵轉腕」模式可用，「按鈕」模式沒有麥克風。\n開關開著時，通話中可能聽不到 App 的提示音和語音：通話時不要操作。緊急停止本身仍會讓手臂停下。"
-          }
-        }
-      }
-    },
     "voice_control.status.unsupported": {
       "localizations": {
         "en": {
@@ -5084,6 +5068,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒聽懂「%@」"
+          }
+        }
+      }
+    },
+    "voice_control.status.ready_tap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready. Tap the microphone on the operating screen, then say one command; each tap listens once. Screen turns and Key turns only; there is no microphone in Buttons.\nWhile the switch is on, the app's sounds and speech may be silent during a phone call: do not operate during a call. STOP itself still stops the arm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以用了。在操作畫面按一下麥克風，再說一個指令；每按一次聽一次。只有「螢幕轉腕」和「按鍵轉腕」模式可用，「按鈕」模式沒有麥克風。\n開關開著時，通話中可能聽不到 App 的提示音和語音：通話時不要操作。緊急停止本身仍會讓手臂停下。"
+          }
+        }
+      }
+    },
+    "voice_control.status.ready_continuous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready. Tap the microphone on the operating screen and say one command after another; it keeps listening until you tap it again. Screen turns and Key turns only; there is no microphone in Buttons.\nWhile the switch is on, the app's sounds and speech may be silent during a phone call: do not operate during a call. STOP itself still stops the arm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以用了。在操作畫面按一下麥克風，一句接一句說指令；它會一直聽，再按一次才停。只有「螢幕轉腕」和「按鍵轉腕」模式可用，「按鈕」模式沒有麥克風。\n開關開著時，通話中可能聽不到 App 的提示音和語音：通話時不要操作。緊急停止本身仍會讓手臂停下。"
+          }
+        }
+      }
+    },
+    "settings.voice_continuous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep listening"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連續聆聽"
+          }
+        }
+      }
+    },
+    "settings.voice_continuous_help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On: one tap of the microphone and it keeps listening; tap again to turn it off. It pauses while the app speaks, the arm moves or your hand is on the controls, then listens again by itself. After two minutes with no command and no hand on the controls it turns itself off. Off: each tap listens for one phrase."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開：按一次麥克風後會一直聽，再按一次關掉。App 說話、手臂在動、你的手按著時先暫停，之後自己接著聽。兩分鐘沒有指令也沒有動手，會自己關掉。關：每按一次聽一句。"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you can say"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以說的話"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.phrase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.separator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.move_little": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves %@ cm that way"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往那個方向移動 %@ 公分"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.move_centimetres": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves that many centimetres, in any direction"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何方向都可以，移動說的公分數"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cm more, the same way as the last move"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照上一次的方向再移動 %@ 公分"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.jaws": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes or opens the jaws"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夾爪夾緊或張開"
+          }
+        }
+      }
+    },
+    "settings.voice_phrases.others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "也可以說：%@"
           }
         }
       }

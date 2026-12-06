@@ -4,15 +4,18 @@ import TeleopCore
 /// The words of voice fine control in Settings. A sentence that is word for word the voice check's uses the check's
 /// key; one that would name the test has its own.
 enum VoiceControlWords {
-    /// The Settings row's line under the switch: what it does while off; once on, whether the phone is ready, and
-    /// while the feature waits for the app to be opened again, that line in place of the ready text, or under the
-    /// readiness line.
-    static func status(on: Bool, readiness: VoiceCheckReadiness?, reopen: VoiceCheckModel.Reopen? = nil) -> String {
+    /// The Settings row's line under the switch: what it does while off; once on, whether the phone is ready (ready in
+    /// the words of the continuous setting: one press listens on, or one press listens once), and while the feature
+    /// waits for the app to be opened again, that line in place of the ready text, or under the readiness line.
+    static func status(
+        on: Bool, readiness: VoiceCheckReadiness?, reopen: VoiceCheckModel.Reopen? = nil, continuous: Bool = true
+    ) -> String {
         guard on else { return L10n.string("voice_control.status.off") }
         let line: String
         switch readiness {
         case nil: line = L10n.string("voice_check.status.asking")
-        case .ready: line = L10n.string("voice_control.status.ready")
+        case .ready:
+            line = L10n.string(continuous ? "voice_control.status.ready_continuous" : "voice_control.status.ready_tap")
         case .refused: line = L10n.string("voice_check.status.refused")
         case .unsupported: line = L10n.string("voice_control.status.unsupported")
         }
@@ -25,6 +28,32 @@ enum VoiceControlWords {
 }
 
 extension VoiceControlWords {
+    /// The words of one row of the Voice page's 「可以說的話」: its phrases, each quoted; what they do on this arm, with
+    /// the profile's distances; and the other words that mean the same, nil when there are none.
+    static func phraseRow(_ row: VoicePhraseRow, voice: VoiceProfile) -> (
+        phrases: String, meaning: String, others: String?
+    ) {
+        let separator = L10n.string("settings.voice_phrases.separator")
+        let phrases = row.phrases.map { String(format: L10n.string("settings.voice_phrases.phrase"), $0.text) }
+            .joined(separator: separator)
+        let meaning: String
+        switch row.meaning {
+        case .moveLittle:
+            meaning = String(
+                format: L10n.string("settings.voice_phrases.move_little"), VoiceCheckWords.centimetres(voice.littleM))
+        case .moveCentimetres: meaning = L10n.string("settings.voice_phrases.move_centimetres")
+        case .again:
+            meaning = String(
+                format: L10n.string("settings.voice_phrases.again"), VoiceCheckWords.centimetres(voice.againM))
+        case .jaws: meaning = L10n.string("settings.voice_phrases.jaws")
+        }
+        let others =
+            row.otherWords.isEmpty
+            ? nil
+            : String(format: L10n.string("settings.voice_phrases.others"), row.otherWords.joined(separator: separator))
+        return (phrases, meaning, others)
+    }
+
     /// The control's first line: what the app does or wants. A command's is the repeat-back sentence, with the
     /// distance from the arm's profile, never the amount word heard; a refusal's comes from the typed refusal.
     static func line1(_ result: VoiceControlResult, voice: VoiceProfile?) -> String {
