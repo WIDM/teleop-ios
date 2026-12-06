@@ -8,7 +8,10 @@ private final class AxisRecognitionSpy: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
     var epochs: [Int] = []
     var stops = 0
-    func start(epoch: Int, language: String) { epochs.append(epoch); onEvent?(epoch, .listening) }
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing) {
+        epochs.append(epoch)
+        onEvent?(epoch, .listening)
+    }
     func stop() { stops += 1 }
 }
 

@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import TeleopCore
 
 /// Whether the voice check can listen on this phone.
 enum VoiceCheckReadiness: String, Equatable {
@@ -75,7 +76,7 @@ final class ScriptedVoiceRecognizer: AxisSpeechRecognizing {
 
     init(hears text: String) { self.text = text }
 
-    func start(epoch: Int, language: String) {
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing) {
         self.epoch = epoch
         onEvent?(epoch, .listening)
         let now = ProcessInfo.processInfo.systemUptime

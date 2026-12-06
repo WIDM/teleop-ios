@@ -1,4 +1,5 @@
 import AVFoundation
+import TeleopCore
 import XCTest
 @testable import Teleop
 
@@ -11,7 +12,7 @@ import XCTest
 /// `failsOnStart` fails inside the call that starts a listen, before any audio, as the device's can.
 final class VoiceCheckEars: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
-    var starts: [(epoch: Int, language: String)] = []
+    var starts: [(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing)] = []
     var stops = 0
     var listening: Int?
     /// False: a start does not report that it is listening, as when it fails before taking any audio.
@@ -22,9 +23,9 @@ final class VoiceCheckEars: AxisSpeechRecognizing {
     var failsOnStart: AxisSpeechFailure?
     /// Runs at the start of each `start`, so a test can see where it was called from.
     var onStartCall: (() -> Void)?
-    func start(epoch: Int, language: String) {
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing) {
         onStartCall?()
-        starts.append((epoch, language))
+        starts.append((epoch, language, timing))
         listening = epoch
         if let failure = failsOnStart {
             onEvent?(epoch, .failed(failure))

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TeleopCore
 
 /// Who a listen is for: the voice check behind the test switch, or the voice control behind "Voice fine control".
 enum VoiceListenUser: String {
@@ -157,8 +158,8 @@ final class VoiceListener {
     /// result, unless the listen is cancelled first (`cancel`), which hands back nothing.
     @discardableResult
     func start(
-        for user: VoiceListenUser, language: String, onStart: (Int) -> Void = { _ in },
-        handBack: @escaping (Int, VoiceListenResult) -> Void
+        for user: VoiceListenUser, language: String, timing: VoiceAxisEndpoint.Timing = .tap,
+        onStart: (Int) -> Void = { _ in }, handBack: @escaping (Int, VoiceListenResult) -> Void
     ) -> Int? {
         guard self.user == nil else { return nil }
         number += 1
@@ -171,7 +172,7 @@ final class VoiceListener {
         self.handBack = handBack
         let listen = number
         onStart(listen)
-        recognizer.start(epoch: listen, language: language)
+        recognizer.start(epoch: listen, language: language, timing: timing)
         return listen
     }
 
