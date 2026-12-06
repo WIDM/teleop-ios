@@ -20,6 +20,10 @@ final class SpokenLog {
     var startsAtLastPhrase = 0
     /// The direction of the newest spoken move since the hand last moved the arm: the way "a little more" goes.
     var lastDirection: VoiceDirection?
+    /// The furthest a spoken move down has taken the jaws for each metre said: 1.3 from `SpokenMoveServerTests`, more
+    /// once a phrase of this run went further. With an object held the app steers the arm's own point, and the jaws,
+    /// which reach further out, can travel further than it.
+    var downTravel = 1.3
     /// From the app's own records: `voice_session started`, each `ended` with whether the server had reported the
     /// success by then, each `paused` by its reason, and the listens a session started.
     var sessionStarts = 0
@@ -166,7 +170,8 @@ extension ScriptedOperator {
         }
 
         log.lastDirection = nil
-        guard let gripped = reportedArm("before the lift") else { return }
+        guard let gripped = reportedArm("before the lift"), let grippedJaws = jawsPoint("before the lift")
+        else { return }
         moveArm(to: gripped + lift, "lift 3 cm", maxHolds: 2)
         pump(1.0)
         guard let raised = reportedObject("after the lift") else { return }
@@ -174,7 +179,7 @@ extension ScriptedOperator {
             XCTFail("\(mode): the object was not lifted (rose \((raised.z - object.z) * 100) cm)")
             return
         }
-        moveArm(to: gripped + lift + acrossTheTable(SIMD3(goal.x - raised.x, goal.y - raised.y, 0)), "to the goal")
+        guard carryOverTheGoal(goal) else { return }
         guard let carried = reportedObject("after the carry") else { return }
         guard carried.z - object.z > 0.015 else {
             XCTFail("\(mode): the object left the jaws on the way to the goal (\((carried.z - object.z) * 100) cm up)")
@@ -182,18 +187,22 @@ extension ScriptedOperator {
         }
 
         log.lastDirection = nil
+        // The jaws' height over where they closed, not the object's over where it lay: the jaws can hold the object
+        // higher than it lay, and then they reach the table first.
+        let jawsAbove: () -> Double? = { [self] in
+            jawsPoint("lowering onto the goal").map { frames.height(of: SIMD3<Double>($0 - grippedJaws)) }
+        }
+        let objectAndGoal: () -> (point: SIMD3<Float>, target: SIMD3<Float>)? = { [self] in
+            guard let object = reportedObject("aligning over the goal") else { return nil }
+            return (profile.inBase(world: object), profile.inBase(world: goal))
+        }
+        // Down to a little above the table, aligned there, then the rest of the way down and aligned again: the way
+        // down can take the object sideways.
         guard
-            speakAcross(
-                "align over the goal", within: 0.005,
-                reading: {
-                    guard let object = reportedObject("aligning over the goal") else { return nil }
-                    return (profile.inBase(world: object), profile.inBase(world: goal))
-                }),
-            speakDown(
-                "down onto the goal", until: 0.006, slack: 0,
-                above: {
-                    reportedObject("lowering onto the goal").map { Double($0.z - objectStart.z) }
-                })
+            speakDown("down to above the goal", until: 0.025, slack: 0, above: jawsAbove),
+            speakAcross("align over the goal", within: 0.01, reading: objectAndGoal),
+            speakDown("down onto the goal", until: 0.006, slack: 0, above: jawsAbove),
+            speakAcross("align on the goal", within: 0.01, reading: objectAndGoal)
         else { return }
         countingSuccess = true
         guard spokenStep(.gripper(.open), "open the jaws by voice") else { return }
@@ -324,28 +333,59 @@ extension ScriptedOperator {
     }
 
     /// Spoken moves down until `above` (metres, read anew before each phrase) is at most `until`: the longest phrase
-    /// whose travel, taken 1.3 times over, stays within `slack` below the aim, since `SpokenMoveServerTests` measures up
-    /// to 13 mm for each spoken centimetre. At most six phrases; the run goes on either way. False when the run cannot
-    /// go on.
+    /// whose travel, at the furthest a phrase has gone for each metre said (`SpokenLog.downTravel`), stays within
+    /// `slack` below the aim. At most six phrases; the run goes on either way. False when the run cannot go on.
     private func speakDown(_ name: String, until aim: Float, slack: Float, above: () -> Double?) -> Bool {
         step = name
+        let log = voiceLog
         var said = 0
+        var newest: (from: Double, metres: Double)?
         while true {
             pump(2)
             guard let height = above() else { return false }
+            if let newest { log.downTravel = min(max(log.downTravel, (newest.from - height) / newest.metres), 3) }
             let fitting = movePhrases(.down).sorted { $0.metres > $1.metres }.first {
-                1.3 * $0.metres <= height + Double(slack)
+                log.downTravel * $0.metres <= height + Double(slack)
             }
-            guard height > Double(aim), said < 6, let command = fitting?.command else {
+            guard height > Double(aim), said < 6, let phrase = fitting else {
                 print(
                     String(
                         format: "SPOKEN %@ (%@): %.1f mm above the aim after %d phrases", name, mode.rawValue,
                         height * 1000, said))
                 return true
             }
-            guard spokenStep(command, name) else { return false }
+            guard spokenStep(phrase.command, name) else { return false }
+            newest = (height, phrase.metres)
             said += 1
         }
+    }
+
+    /// By hand, as an operator does by eye: carries the held object to over the goal in up to three moves, looking
+    /// after each. The hand steers the arm's own point, and the jaws, which reach further from the base, take the
+    /// object further across the table than that point goes. So the first move goes half the way, and each later one
+    /// divides what is left by how much further the object went than the arm's point in the move before it. False
+    /// when the run cannot go on.
+    private func carryOverTheGoal(_ goal: SIMD3<Float>) -> Bool {
+        let up = SIMD3<Float>(frames.upVector)
+        var further: Float = 2
+        for move in 1...3 {
+            guard let arm = reportedArm("the carry"), let object = reportedObject("during the carry")
+            else { return false }
+            let left = SIMD3(goal.x - object.x, goal.y - object.y, 0)
+            guard simd_length(left) > 0.01 else { break }
+            moveArm(
+                to: arm + acrossTheTable(left) / further, move == 1 ? "to the goal" : "object over the goal",
+                maxHolds: 1)
+            guard going() else { return false }
+            guard let armNow = reportedArm("the carry"), let objectNow = reportedObject("during the carry")
+            else { return false }
+            let armWent = (armNow - arm) - up * simd_dot(armNow - arm, up)
+            let objectWent = SIMD3(objectNow.x - object.x, objectNow.y - object.y, 0)
+            if simd_length(armWent) > 0.01 {
+                further = min(max(simd_length(objectWent) / simd_length(armWent), 1), 3)
+            }
+        }
+        return true
     }
 
     /// The phrases of the table that move `direction`, with how far each goes on this arm: "a little", two and three
@@ -364,6 +404,14 @@ extension ScriptedOperator {
     private func toolPoint(_ name: String) -> SIMD3<Float>? {
         guard let reported = reportedControlledPoint(name) else { return nil }
         return reported.kind == .tool ? reported.point : reported.point + profile.toolOffset
+    }
+
+    /// The jaws' point the server reports, base frame, whichever point the app steers (the arm's own once an object is
+    /// held); without one, the arm's point and the profile's tool offset.
+    private func jawsPoint(_ name: String) -> SIMD3<Float>? {
+        guard freshState() else { return nil }
+        if let tool = model.serverState?.toolPoint { return SIMD3(Float(tool.x), Float(tool.y), Float(tool.z)) }
+        return reportedArm(name).map { $0 + profile.toolOffset }
     }
 
     private func printPhrase(_ text: String, _ name: String, _ answer: String) {

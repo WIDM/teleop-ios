@@ -419,8 +419,13 @@ and lifting on the capsule where the screen draws it, through the capsule's own 
 From then on it hands a phrase to the recogniser only while the app listens, as the final result of the listen that
 runs, and waits for the session to listen again before the next, as a person waits for the tick. It speaks the
 alignment across the table, the descent and 「夾緊」, each phrase chosen from what the server reports (the tool point
-against the object); lifts and carries by hand while the session pauses and resumes by itself; then speaks the last
-alignment and lowering over the goal and 「張開」. It passes only on the server's report, by the same rule as
+against the object); lifts and carries by hand while the session pauses and resumes by itself; then speaks the
+lowering and the alignment over the goal and 「張開」. With an object held the app steers the arm's own point, and
+the jaws, which reach further from the base, take the object further than that point goes. So the hand carries in up
+to three moves, the first half the way and each later one scaled by how much further the object went than the arm's
+point in the move before; the spoken lowering stops by the jaws' height over where they closed and picks each phrase
+by the furthest a phrase has taken them so far; and the object is aligned over the goal a little above the table and
+again once it is down. It passes only on the server's report, by the same rule as
 `pickAndPlace`. A refusal, a phrase the door never answered or a session that did not listen again fails the run at
 that step with the app's newest voice records: the script does not work around any of them. It also asserts one press,
 one `voice_session started`, no session end before the success, and no phrase handed over while something was held.
