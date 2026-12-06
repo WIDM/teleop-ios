@@ -50,7 +50,7 @@ final class VoiceControlTests: XCTestCase {
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
             profile: profile, voiceCheckRecognizer: ears, voiceCheckAccess: VoiceCheckGate(now: .ready),
             voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false, voiceControlOn: control,
-            sessionRecord: SessionRecord(url: nil))
+            voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
         model.onVoiceListenEvent = { [unowned self] in listens.append(($0, $1)) }
         model.onSpokenEvent = { [unowned self] in door.append(($0, $1)) }
         model.controlMode = .screenTurns
@@ -1071,7 +1071,8 @@ final class VoiceControlTests: XCTestCase {
             repeatBackSpeech: { [unowned self] in sentences }, pose: { TestPose.portrait }, liveLink: false,
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
             voiceCheckRecognizer: ears, voiceCheckAccess: VoiceCheckGate(now: .ready),
-            voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false, voiceControlOn: true, sessionRecord: record)
+            voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false, voiceControlOn: true, voiceContinuous: false,
+            sessionRecord: record)
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
         model.send(.connect)
         waitUntil("the app is quiet") { self.model.voiceListenAllowed }

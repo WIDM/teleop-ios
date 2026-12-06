@@ -340,6 +340,8 @@ final class AppModel {
     ///   - voiceCheckOn, voiceControlOn: the two voice switches in place of the saved ones; giving them writes nothing.
     ///     Both on: the voice control is kept and the check is off (with both read from the saved settings, not from
     ///     launch arguments, the saved test switch is written off). With a profile that has no `voice` section the voice control counts as off.
+    ///   - voiceContinuous: voice fine control's continuous setting in place of the saved one (nil reads it, on by
+    ///     default; `-voiceContinuous YES|NO` pins it for one launch); giving it writes nothing.
     init(
         start: Route = .s2,
         haptics: HapticsPlaying? = nil,
@@ -363,6 +365,7 @@ final class AppModel {
         voiceCheckAudio: VoiceCheckAudioSession? = nil,
         voiceCheckOn: Bool? = nil,
         voiceControlOn: Bool? = nil,
+        voiceContinuous: Bool? = nil,
         sessionRecord: SessionRecord = .shared,
         experimentTiming: ExperimentTiming? = nil
     ) {
@@ -395,7 +398,9 @@ final class AppModel {
             audio: voiceCheckAudio ?? (audible ? CueAudioCategory() : QuietCueAudio()))
         voiceCheck = VoiceCheckModel(on: checkOn, voice: profile.voice, listener: voiceListener)
         voiceControl = VoiceControlModel(
-            on: controlOn, available: offersVoiceControl, voice: profile.voice, listener: voiceListener)
+            on: controlOn,
+            continuous: voiceContinuous ?? Self.savedBool(VoiceControlModel.continuousKey, default: true),
+            available: offersVoiceControl, voice: profile.voice, listener: voiceListener)
         if let shown = UserDefaults.standard.string(forKey: "voiceControlShows") { voiceControl.showForUITests(shown) }
         if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
@@ -793,6 +798,16 @@ final class AppModel {
     var voiceControlOn: Bool {
         get { voiceControl.on }
         set { setVoiceSwitch(.control, on: newValue) }
+    }
+
+    /// Settings → Aids → Voice → 「連續聆聽」, kept across launches. On by default; it counts only while voice fine control
+    /// is on.
+    var voiceContinuousOn: Bool {
+        get { voiceControl.continuous }
+        set {
+            voiceControl.setContinuous(newValue)
+            recordSettings()
+        }
     }
 
     /// Turns one of the two voice switches. Only one can be on: turning one on first turns the other off (its listen

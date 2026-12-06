@@ -11,6 +11,8 @@ struct VoiceStandIns {
     var audio: VoiceCheckAudioSession
     var repeatBackSpeech: () -> SpeechPlaying
     var controlOn: Bool
+    /// The continuous setting: off, so a press listens once, unless a test asks for a session.
+    var continuous = false
 }
 
 /// A hand that operates the app through its raw inputs only, the way a person can: volume keys down and up, touches
@@ -92,7 +94,8 @@ final class ScriptedOperator {
             pose: { [unowned self] in camera }, liveLink: true,
             makeTransport: makeTransport ?? { WebSocketTransport(url: $0) }, profile: profile,
             voiceCheckRecognizer: voice?.recognizer, voiceCheckAccess: voice?.access, voiceCheckAudio: voice?.audio,
-            voiceCheckOn: voice.map { _ in false }, voiceControlOn: voice?.controlOn)
+            voiceCheckOn: voice.map { _ in false }, voiceControlOn: voice?.controlOn,
+            voiceContinuous: voice?.continuous)
         model.session.state.serverAddress = address
         model.session.state.setSmoothing(smoothing)
         model.controlMode = mode

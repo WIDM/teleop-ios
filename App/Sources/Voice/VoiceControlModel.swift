@@ -44,12 +44,17 @@ struct VoiceControlResult: Equatable {
 @Observable
 final class VoiceControlModel {
     static let key = "voiceControl"
+    /// Settings' 「連續聆聽」 under the switch, kept as `voiceContinuous`, on by default: a press starts a session that
+    /// listens again by itself until it ends. Off: each press listens once, as in 1.8.0.
+    static let continuousKey = "voiceContinuous"
 
     /// Whether the robot profile has a `voice` section; without one the door refuses every phrase, so there is no row
     /// and no control.
     let available: Bool
     /// The switch in Settings, kept across launches; always false when the feature is not available.
     private(set) var on: Bool
+    /// The continuous setting, kept across launches; it counts only while the switch is on and the feature available.
+    private(set) var continuous: Bool
     /// What the control shows. A result that says to let go first returns to ready once nothing is held
     /// (`nothingHeld`). Every other result stays until the next listen starts, a hold that is not a spoken one
     /// starts, the mode changes, the screen is left, the control stops being drawn, or the switch goes off (`clear`).
@@ -86,10 +91,12 @@ final class VoiceControlModel {
     @ObservationIgnored private var pinned: VoiceControlResult?
 
     /// - Parameter on: the stored switch; counts as off when `available` is false.
+    /// - Parameter continuous: the stored continuous setting.
     /// - Parameter voice: the arm's spoken-move numbers, for the repeat-back and the largest step.
-    init(on: Bool, available: Bool, voice: VoiceProfile?, listener: VoiceListener) {
+    init(on: Bool, continuous: Bool, available: Bool, voice: VoiceProfile?, listener: VoiceListener) {
         self.available = available
         self.on = on && available
+        self.continuous = continuous
         self.voice = voice
         self.listener = listener
         if self.on { listener.switched(.control, on: true) }
@@ -124,6 +131,14 @@ final class VoiceControlModel {
             clear()
         }
         listener.switched(.control, on: value)
+    }
+
+    /// Turns the continuous setting. `save` false only for tests.
+    func setContinuous(_ value: Bool, save: Bool = true) {
+        guard value != continuous else { return }
+        continuous = value
+        if save { UserDefaults.standard.set(value, forKey: Self.continuousKey) }
+        record("continuous", ["on": value])
     }
 
     /// The listener found the readiness changed while this switch is on: a permission answer, or a reading on return

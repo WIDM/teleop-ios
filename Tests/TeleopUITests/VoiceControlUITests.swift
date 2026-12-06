@@ -65,7 +65,7 @@ final class VoiceControlUITests: XCTestCase {
     /// One flow in practice: a press, a scripted phrase, and the accepted line with what was heard.
     func testAPressOfTheMicMovesTheArmAndSaysItBack() {
         for language in ["en", "zh-Hant"] {
-            let app = launch(["-voiceControlHears", "往前一公分"], language: language)
+            let app = launch(["-voiceControlHears", "往前一公分", "-voiceContinuous", "NO"], language: language)
             expect(app, "voice_control.mic")
             let mic = app.element("voice_control.mic")
             mic.tap()

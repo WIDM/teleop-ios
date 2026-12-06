@@ -45,7 +45,7 @@ final class VoiceControlSwitchTests: XCTestCase {
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
             repeatBackSpeech: { SpySpeech() }, pose: { TestPose.portrait }, liveLink: false, profile: profile,
             voiceCheckRecognizer: ears, voiceCheckAccess: gate, voiceCheckAudio: category, voiceCheckOn: check,
-            voiceControlOn: control, sessionRecord: record)
+            voiceControlOn: control, voiceContinuous: false, sessionRecord: record)
         let recordCheck = model.voiceCheck.record
         model.voiceCheck.record = { [unowned self] kind, details in
             checkEvents.append((kind, details))
@@ -86,7 +86,8 @@ final class VoiceControlSwitchTests: XCTestCase {
         withSaved([VoiceControlModel.key, VoiceCheckModel.key]) {
             let fresh = AppModel(
                 start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-                voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+                voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
+                sessionRecord: SessionRecord(url: nil))
             XCTAssertFalse(fresh.voiceControlOn)
             XCTAssertFalse(fresh.voiceControl.readyToListen)
             XCTAssertTrue(fresh.voiceControl.available)
@@ -94,7 +95,8 @@ final class VoiceControlSwitchTests: XCTestCase {
             UserDefaults.standard.set(true, forKey: VoiceCheckModel.key)
             let testOnly = AppModel(
                 start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-                voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+                voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
+                sessionRecord: SessionRecord(url: nil))
             XCTAssertFalse(testOnly.voiceControlOn, "the stored test switch is not taken as its value")
             XCTAssertTrue(testOnly.voiceCheckOn)
             XCTAssertNil(UserDefaults.standard.object(forKey: VoiceControlModel.key), "nothing written for it")
@@ -106,7 +108,8 @@ final class VoiceControlSwitchTests: XCTestCase {
             func launch() -> AppModel {
                 AppModel(
                     start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-                    voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+                    voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
+                    sessionRecord: SessionRecord(url: nil))
             }
             let first = launch()
             XCTAssertFalse(first.voiceControlOn)
@@ -233,7 +236,7 @@ final class VoiceControlSwitchTests: XCTestCase {
             let model = AppModel(
                 start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
                 voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: launchCategory,
-                sessionRecord: SessionRecord(url: nil))
+                voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
             XCTAssertTrue(model.voiceControlOn)
             XCTAssertFalse(model.voiceCheckOn)
             XCTAssertEqual(UserDefaults.standard.object(forKey: VoiceCheckModel.key) as? Bool, false, "written off")
@@ -435,7 +438,7 @@ final class VoiceControlSwitchTests: XCTestCase {
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
             repeatBackSpeech: { SpySpeech() }, pose: { TestPose.portrait }, liveLink: false,
             voiceCheckRecognizer: ears, voiceCheckAccess: gate, voiceCheckAudio: CueAudioCategory(),
-            voiceCheckOn: false, voiceControlOn: true, sessionRecord: SessionRecord(url: nil))
+            voiceCheckOn: false, voiceControlOn: true, voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
         CueAudioSession.activate()
         model.onSpokenEvent = { _, _ in doorEvents += 1 }
         let launched = expectation(description: "the launch's calls are made")

@@ -100,7 +100,7 @@ final class SpokenMoveTests: XCTestCase {
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
             profile: profile, assistOn: aids, lockChoice: lock, voiceCheckRecognizer: ears,
             voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false,
-            voiceControlOn: voice, sessionRecord: record)
+            voiceControlOn: voice, voiceContinuous: false, sessionRecord: record)
         model.onSpokenEvent = { [unowned self] in events.append(($0, $1)) }
         model.controlMode = mode
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
