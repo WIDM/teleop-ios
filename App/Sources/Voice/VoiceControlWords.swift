@@ -33,7 +33,7 @@ extension VoiceControlWords {
         case .listening: return L10n.string("voice_control.listening")
         case .accepted(let command): return VoiceCheckWords.repeatBack(command, voice: voice)
         case .refused(let refusal): return refusalLine(refusal, largestStepM: voice?.maxStepM)
-        case .notUnderstood, .listeningAfterMiss: return L10n.string("voice_control.not_understood")
+        case .notUnderstood, .listeningAfterMiss: return notUnderstood(heard: result.heard)
         case .paused: return L10n.string("voice_control.paused")
         case .nothingHeard: return L10n.string("voice_control.nothing_heard")
         case .brokeOff: return L10n.string("voice_control.say_again")
@@ -44,18 +44,34 @@ extension VoiceControlWords {
         }
     }
 
-    /// The control's second line: what it heard, or an example of what to say.
-    static func line2(_ result: VoiceControlResult) -> String {
+    /// The most characters of a text heard that the not-understood line shows; a longer one is cut and ends in 「…」.
+    static let heardShownMax = 8
+
+    /// 「沒聽懂「<heard>」」, the text cut to `heardShownMax` characters and 「…」; 「沒聽懂」 alone with no text heard.
+    static func notUnderstood(heard: String?) -> String {
+        guard let heard, !heard.isEmpty else { return L10n.string("voice_control.not_understood") }
+        let shown = heard.count > heardShownMax ? String(heard.prefix(heardShownMax)) + "…" : heard
+        return String(format: L10n.string("voice_control.not_understood_heard"), shown)
+    }
+
+    /// The control's second line: what it heard, or `example`, the phrase to try, while the control waits for one.
+    static func line2(_ result: VoiceControlResult, example: VoiceCommand) -> String {
         switch result.outcome {
-        case .ready, .nothingHeard: return L10n.string("voice_control.example")
-        case .accepted, .refused, .notUnderstood, .stoppedShort:
+        case .ready, .nothingHeard, .listening, .notUnderstood, .listeningAfterMiss:
+            return String(format: L10n.string("voice_control.example"), example.canonicalPhrase)
+        case .accepted, .refused, .stoppedShort:
             return String(format: L10n.string("voice_control.heard"), result.heard ?? "")
-        case .listeningAfterMiss:
-            // A listen that broke off has no text to show.
-            return result.heard.map { String(format: L10n.string("voice_control.heard"), $0) } ?? ""
         case .couldNotStart(let failure):
             return failure == .unavailable ? L10n.string("voice_control.siri_dictation") : ""
-        case .listening, .brokeOff, .held, .notNow, .paused: return ""
+        case .brokeOff, .held, .notNow, .paused: return ""
+        }
+    }
+
+    /// Whether the second line names an example for this outcome: what the example's rotation counts.
+    static func showsExample(_ outcome: VoiceControlResult.Outcome) -> Bool {
+        switch outcome {
+        case .ready, .nothingHeard, .listening, .notUnderstood, .listeningAfterMiss: return true
+        case .accepted, .refused, .stoppedShort, .couldNotStart, .brokeOff, .held, .notNow, .paused: return false
         }
     }
 

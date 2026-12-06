@@ -27,8 +27,11 @@ final class VoiceControlUITests: XCTestCase {
         for (language, short) in [("en", false), ("zh-Hant", false), ("en", true), ("zh-Hant", true)] {
             let what = "\(language) \(short ? 667 : 874)"
             let app = launch(
-                ["-assist", "YES", "-lockVariant", "off", "-operatingFixture", "ready_aids"], language: language,
-                short: short)
+                [
+                    "-assist", "YES", "-lockVariant", "off", "-operatingFixture", "ready_aids", "-voiceControlExample",
+                    "0",
+                ],
+                language: language, short: short)
             expect(app, "voice_control.mic")
             let mic = app.element("voice_control.mic")
             XCTAssertEqual(mic.label, language == "en" ? "Tap to speak" : "按一下說話", what)
@@ -85,15 +88,19 @@ final class VoiceControlUITests: XCTestCase {
     func testTheResultsAsTheyLook() {
         let results: [(String, (String, String), (String, String))] = [
             ("ready", ("Tap to speak", "For example 「前進一點」"), ("按一下說話", "例如「前進一點」")),
-            ("listening", ("Speak now", ""), ("請說", "")),
+            ("listening", ("Speak now", "For example 「前進一點」"), ("請說", "例如「前進一點」")),
             ("accepted", ("Forward 1 cm.", "Heard 「前進一點」"), ("前進 1 公分。", "聽到「前進一點」")),
             ("refused", ("Too far from the target", "Heard 「前進一點」"), ("離目標太遠", "聽到「前進一點」")),
-            ("not_understood", ("Not understood", "Heard 「網上一點」"), ("沒聽懂", "聽到「網上一點」")),
+            (
+                "not_understood", ("Not understood 「網上一點」", "For example 「前進一點」"),
+                ("沒聽懂「網上一點」", "例如「前進一點」")
+            ),
         ]
         for (name, english, chinese) in results {
             for (language, short) in [("en", false), ("zh-Hant", false), ("en", true), ("zh-Hant", true)] {
                 let what = "\(name) \(language) \(short ? 667 : 874)"
-                let app = launch(["-voiceControlShows", name], language: language, short: short)
+                let app = launch(
+                    ["-voiceControlShows", name, "-voiceControlExample", "0"], language: language, short: short)
                 expect(app, "voice_control.mic")
                 let mic = app.element("voice_control.mic")
                 let lines = language == "en" ? english : chinese
@@ -112,5 +119,33 @@ final class VoiceControlUITests: XCTestCase {
         let app = launch(["-voiceEntry", "YES"])
         expect(app, "voice.axis")
         XCTAssertFalse(app.element("voice_control.mic").exists)
+    }
+
+    /// A session's own lines, pinned: paused, drawn as ready with nothing under it, and listening after a miss, drawn
+    /// as listening, with what was heard and an example; in both languages and at both heights.
+    func testThePausedAndAfterMissLinesAsTheyLook() {
+        let results: [(String, (String, String), (String, String))] = [
+            ("paused", ("Paused", ""), ("暫停聆聽", "")),
+            (
+                "listening_after_miss", ("Not understood 「網上一點」", "For example 「再一點」"),
+                ("沒聽懂「網上一點」", "例如「再一點」")
+            ),
+        ]
+        for (name, english, chinese) in results {
+            for (language, short) in [("en", false), ("zh-Hant", false), ("en", true), ("zh-Hant", true)] {
+                let what = "\(name) \(language) \(short ? 667 : 874)"
+                let app = launch(
+                    ["-voiceControlShows", name, "-voiceControlExample", "2"], language: language, short: short)
+                expect(app, "voice_control.mic")
+                let mic = app.element("voice_control.mic")
+                let lines = language == "en" ? english : chinese
+                XCTAssertEqual(mic.label, lines.0, what)
+                XCTAssertEqual((mic.value as? String) ?? "", lines.1, what)
+                let screen = short ? CGRect(x: 0, y: 0, width: 375, height: 667) : app.windows.firstMatch.frame
+                XCTAssertTrue(screen.insetBy(dx: -0.5, dy: -0.5).contains(mic.frame), what)
+                attachScreenshot("voice-control-\(name)-\(language)-\(short ? 667 : 874)")
+                app.terminate()
+            }
+        }
     }
 }

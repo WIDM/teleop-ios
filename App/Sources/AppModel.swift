@@ -405,6 +405,10 @@ final class AppModel {
             continuous: voiceContinuous ?? Self.savedBool(VoiceControlModel.continuousKey, default: true),
             available: offersVoiceControl, voice: profile.voice, listener: voiceListener)
         if let shown = UserDefaults.standard.string(forKey: "voiceControlShows") { voiceControl.showForUITests(shown) }
+        let pinnedExample =
+            UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[
+                "voiceControlExample"] as? String
+        if let index = pinnedExample.flatMap(Int.init) { voiceControl.pinExample(index) }
         if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
         state.liveLink = liveLink
@@ -913,6 +917,7 @@ final class AppModel {
         let handHoldStarted = handHold && !handHoldEngaged
         handHoldEngaged = handHold
         guard voiceControl.on else { return }
+        voiceControl.rotateExample()
         if !voiceControlDrawn {
             voiceControl.cancel(reason: "control_gone")
             voiceControl.clear()

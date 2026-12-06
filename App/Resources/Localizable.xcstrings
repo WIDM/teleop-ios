@@ -4837,13 +4837,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For example 「前進一點」"
+            "value": "For example 「%@」"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "例如「前進一點」"
+            "value": "例如「%@」"
           }
         }
       }
@@ -5068,6 +5068,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已經夾住了"
+          }
+        }
+      }
+    },
+    "voice_control.not_understood_heard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not understood 「%@」"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒聽懂「%@」"
           }
         }
       }

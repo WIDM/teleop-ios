@@ -29,7 +29,7 @@ struct VoiceControlMic: View {
         let rect = Self.rect(surface)
         let result = control.result
         let first = VoiceControlWords.line1(result, voice: control.voice)
-        let second = VoiceControlWords.line2(result)
+        let second = VoiceControlWords.line2(result, example: control.example)
         let listening = result.outcome == .listening || result.outcome == .listeningAfterMiss
         HStack(spacing: 8) {
             Image(systemName: listening ? "waveform" : "mic.fill")

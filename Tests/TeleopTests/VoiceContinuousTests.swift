@@ -431,7 +431,7 @@ final class VoiceContinuousTests: XCTestCase {
         XCTAssertFalse(control.sessionOn)
         XCTAssertEqual(session("ended").last?["why"] as? String, "no_audio")
         XCTAssertEqual(result, VoiceControlResult(outcome: .couldNotStart(nil), heard: nil))
-        XCTAssertEqual(VoiceControlWords.line2(result), "")
+        XCTAssertEqual(VoiceControlWords.line2(result, example: control.example), "")
         XCTAssertEqual(cues(since: mark), [.voiceControl(.notNow)])
     }
 
@@ -625,7 +625,7 @@ final class VoiceContinuousTests: XCTestCase {
         model.controller.tick()
         XCTAssertEqual(result.outcome, .paused)
         XCTAssertEqual(VoiceControlWords.line1(result, voice: nil), "暫停聆聽")
-        XCTAssertEqual(VoiceControlWords.line2(result), "")
+        XCTAssertEqual(VoiceControlWords.line2(result, example: control.example), "")
         run(ms: 500)
         XCTAssertEqual(session("paused").map { $0["why"] as? String }, ["held"], "once, with its first reason")
         touch(.cancelled, id: 1, at: gear)
@@ -799,5 +799,85 @@ final class VoiceContinuousTests: XCTestCase {
         XCTAssertEqual(ears.starts.count, 1)
         XCTAssertEqual(result.outcome, .nothingHeard)
         XCTAssertTrue(sessions.isEmpty)
+    }
+
+    // MARK: The control's words (design section 5)
+
+    private var line1: String { VoiceControlWords.line1(result, voice: model.profile.voice) }
+    private var line2: String { VoiceControlWords.line2(result, example: control.example) }
+
+    /// The five examples are the table's own wordings of five commands.
+    func testTheExamplesAreTheTablesWordings() {
+        XCTAssertEqual(VoiceControlModel.examples.map(\.canonicalPhrase), ["前進一點", "往左兩公分", "再一點", "夾緊", "張開"])
+        for command in VoiceControlModel.examples {
+            XCTAssertEqual(VoiceCommand.parse(command.canonicalPhrase), command)
+        }
+    }
+
+    /// Shown for four seconds on the model's clock, the example moves on, and at each listen's start; in both modes.
+    func testTheExampleMovesOnAfterFourSecondsAndAtEachListenStart() {
+        for continuous in [false, true] {
+            bringUp(continuous: continuous)
+            let first = control.exampleIndex
+            XCTAssertEqual(line2, "例如「\(VoiceControlModel.examples[first].canonicalPhrase)」")
+            run(ms: 3900)
+            XCTAssertEqual(control.exampleIndex, first, "\(continuous): not before four seconds")
+            run(ms: 200)
+            let second = (first + 1) % VoiceControlModel.examples.count
+            XCTAssertEqual(control.exampleIndex, second, "\(continuous): after four seconds")
+            press()
+            let third = (second + 1) % VoiceControlModel.examples.count
+            XCTAssertEqual(control.exampleIndex, third, "\(continuous): a listen's start moves it on")
+            XCTAssertEqual(result.outcome, .listening)
+            XCTAssertEqual(line1, "請說")
+            XCTAssertEqual(line2, "例如「\(VoiceControlModel.examples[third].canonicalPhrase)」", "\(continuous)")
+        }
+    }
+
+    /// A pinned example stays, through the clock and listens; an index past the end is taken round the list.
+    func testAPinnedExampleStays() {
+        bringUp()
+        control.pinExample(7)
+        XCTAssertEqual(control.example, VoiceControlModel.examples[2])
+        run(ms: 9000)
+        press()
+        ears.send(.ended(.noSpeech))
+        XCTAssertTrue(untilTheNextListen())
+        XCTAssertEqual(control.example, .again)
+        XCTAssertEqual(line2, "例如「再一點」")
+    }
+
+    /// In a session a miss shows the text heard in the first line and an example in the second while it listens
+    /// again; a listen that broke off has no text, so 「沒聽懂」 alone.
+    func testAMissInASessionShowsWhatWasHeardAndAnExample() {
+        bringUp()
+        control.pinExample(0)
+        press()
+        XCTAssertEqual(line2, "例如「前進一點」", "listening, with an example")
+        run(ms: 2000)
+        ears.hear("網上一點", final: true)
+        XCTAssertEqual(result.outcome, .listeningAfterMiss)
+        XCTAssertEqual(line1, "沒聽懂「網上一點」")
+        XCTAssertEqual(line2, "例如「前進一點」")
+        XCTAssertTrue(untilTheNextListen())
+        ears.send(.ended(.cancelled))
+        XCTAssertEqual(result, VoiceControlResult(outcome: .listeningAfterMiss, heard: nil))
+        XCTAssertEqual(line1, "沒聽懂")
+        XCTAssertEqual(line2, "例如「前進一點」")
+        L10n.language = .en
+        XCTAssertEqual(line1, "Not understood")
+        XCTAssertEqual(line2, "For example 「前進一點」")
+    }
+
+    /// A text heard longer than eight characters is cut to its first eight and 「…」; eight or fewer are whole.
+    func testTheNotUnderstoodLineCutsALongTextAtEightCharacters() {
+        XCTAssertEqual(VoiceControlWords.notUnderstood(heard: "一二三四五六七八"), "沒聽懂「一二三四五六七八」")
+        XCTAssertEqual(VoiceControlWords.notUnderstood(heard: "一二三四五六七八九"), "沒聽懂「一二三四五六七八…」")
+        XCTAssertEqual(VoiceControlWords.notUnderstood(heard: ""), "沒聽懂")
+        XCTAssertEqual(VoiceControlWords.notUnderstood(heard: nil), "沒聽懂")
+        L10n.language = .en
+        XCTAssertEqual(VoiceControlWords.notUnderstood(heard: "網上一點"), "Not understood 「網上一點」")
+        let shown = VoiceControlResult(outcome: .notUnderstood, heard: "請把手臂往前移動一點")
+        XCTAssertEqual(VoiceControlWords.line1(shown, voice: nil), "Not understood 「請把手臂往前移動…」")
     }
 }

@@ -110,6 +110,19 @@ final class VoiceControlModel {
     /// UI tests only (`-voiceControlShows`): the result the control shows in place of ready.
     @ObservationIgnored private var pinned: VoiceControlResult?
 
+    /// The examples the control's second line names in turn, as commands: their wording is the phrase table's.
+    static let examples: [VoiceCommand] = [
+        .move(.forward, .little), .move(.left, .centimetres(2)), .again, .gripper(.close), .gripper(.open),
+    ]
+    /// One example is shown this long before the next, on the app model's clock.
+    static let exampleShownMs = 4000
+    /// Which example the second line names now.
+    private(set) var exampleIndex = 0
+    /// UI tests (`-voiceControlExample`) and unit tests: the example stays where it was put.
+    @ObservationIgnored private var examplePinned = false
+    /// When the control began to show the current example; nil while it shows none.
+    @ObservationIgnored private var exampleSinceMs: Int?
+
     /// - Parameter on: the stored switch; counts as off when `available` is false.
     /// - Parameter continuous: the stored continuous setting.
     /// - Parameter voice: the arm's spoken-move numbers, for the repeat-back and the largest step.
@@ -120,6 +133,36 @@ final class VoiceControlModel {
         self.voice = voice
         self.listener = listener
         if self.on { listener.switched(.control, on: true) }
+    }
+
+    /// The example the control's second line names now.
+    var example: VoiceCommand { Self.examples[exampleIndex] }
+
+    /// The example stays at `index` (taken round the list) and never moves on.
+    func pinExample(_ index: Int) {
+        let count = Self.examples.count
+        exampleIndex = (index % count + count) % count
+        examplePinned = true
+    }
+
+    /// Asked at every refresh: once the control has shown one example for `exampleShownMs`, the next.
+    func rotateExample() {
+        guard VoiceControlWords.showsExample(result.outcome) else {
+            exampleSinceMs = nil
+            return
+        }
+        guard let since = exampleSinceMs else {
+            exampleSinceMs = clockMs()
+            return
+        }
+        if clockMs() - since >= Self.exampleShownMs { nextExample() }
+    }
+
+    /// The next example, at a listen's start and when one has been shown long enough.
+    private func nextExample() {
+        exampleSinceMs = clockMs()
+        guard !examplePinned else { return }
+        exampleIndex = (exampleIndex + 1) % Self.examples.count
     }
 
     /// Nil while the switch is off or a permission prompt is open.
@@ -250,6 +293,7 @@ final class VoiceControlModel {
     }
 
     private func started(_ number: Int, session: Bool) {
+        nextExample()
         if session, sessionOn {
             if pauseReason != nil { sessionRecord("resumed", ["after_ms": clockMs() - pausedAtMs]) }
             pauseReason = nil
@@ -668,7 +712,7 @@ final class VoiceControlModel {
 
     /// UI tests only (`-voiceControlShows <name>`): the control shows a named result in place of ready, as practice
     /// cannot be too far from a target and a real listen ends by itself: `ready`, `listening`, `accepted`, `refused`
-    /// (too far from the target), `not_understood`, `paused`. Nothing is recorded.
+    /// (too far from the target), `not_understood`, `paused`, `listening_after_miss`. Nothing is recorded.
     func showForUITests(_ name: String) {
         let forward = VoiceCommand.move(.forward, .little)
         switch name {
@@ -678,6 +722,7 @@ final class VoiceControlModel {
             pinned = VoiceControlResult(outcome: .refused(.tooFarFromTarget), heard: forward.canonicalPhrase)
         case "not_understood": pinned = VoiceControlResult(outcome: .notUnderstood, heard: "網上一點")
         case "paused": pinned = VoiceControlResult(outcome: .paused, heard: nil)
+        case "listening_after_miss": pinned = VoiceControlResult(outcome: .listeningAfterMiss, heard: "網上一點")
         default: pinned = nil
         }
         result = pinned ?? .ready
