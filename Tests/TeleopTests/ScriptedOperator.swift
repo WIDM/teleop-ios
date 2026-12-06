@@ -44,7 +44,7 @@ final class ScriptedOperator {
     /// A `state` said `task_success` after the jaws let go on the goal. The server latches a success only with the
     /// jaws open, so one from before that is left over from an earlier run.
     private(set) var successSeen = false
-    private var countingSuccess = false
+    var countingSuccess = false
     /// The newest `episode` a `state` named; nil on a server that does not count episodes. Printed, never taken as a
     /// success: the server also starts a new episode when the object falls off the table or on a manual reset.
     private(set) var newestEpisode: Int?
@@ -133,7 +133,7 @@ final class ScriptedOperator {
     /// False once the run cannot go on: the link went down, an emergency stop latched (on the phone, or in a `state`
     /// from either connection before the control one brings it), or the server's states stopped (`freshState`). Each
     /// fails the test once, loudly, at the step where it happened.
-    private func going() -> Bool {
+    func going() -> Bool {
         guard linkIsUp(), haltedDuring == nil else { return false }
         guard !model.session.state.emergencyStop, model.serverState?.estop != true else {
             halt("an emergency stop latched", during: step)
@@ -147,7 +147,7 @@ final class ScriptedOperator {
     /// the app sent after it, so both connections still worked then. False, after failing the run, when none comes
     /// while the link stays up: steering from an old arm position, or judging the run on an old object position, would
     /// be a guess. The wait outlasts the link's 3 s limit, so a stall of the path ends in a fresh state or a lost link.
-    private func freshState(arrivedAfter since: Date? = nil) -> Bool {
+    func freshState(arrivedAfter since: Date? = nil) -> Bool {
         guard going() else { return false }
         let after = since ?? Date().addingTimeInterval(-1)
         let fresh = wait(5) {
@@ -165,7 +165,7 @@ final class ScriptedOperator {
         return fresh
     }
 
-    private func halt(_ what: String, during: String) {
+    func halt(_ what: String, during: String) {
         guard haltedDuring == nil else { return }
         haltedDuring = during
         let log = model.debugLog.suffix(12).joined(separator: "\n")
@@ -485,11 +485,7 @@ final class ScriptedOperator {
     /// recording session, against the session's file.
     func pickAndPlace(warmUpHolds: Int) throws {
         let started = Date()
-        // Only what the server says during this run counts.
-        successSeen = false
-        countingSuccess = false
-        holdsEndedByServer = 0
-        let episodeBefore = newestEpisode
+        let episodeBefore = beginRun()
         var inGoal = false
         var verdict = "FAIL"
         defer {
@@ -565,21 +561,8 @@ final class ScriptedOperator {
             moveArm(to: overGoal + lift, "lift away", maxHolds: 1)
             guard going() else { return }
         }
-        step = "waiting for the server after the release"
-        pump(4)
-        // Judged on a state that arrives after the wait, not on whatever state the app kept last, and only once the
-        // control connection has echoed a probe sent after the wait: a link that went down in the wait is caught.
-        // A recording server shows the success while it saves the take, in its simulation loop; states and echoes come
-        // from its socket side. A silence that outlasts this 5 s wait is a lost link at 3 s first, so a save needs no
-        // longer wait.
-        guard freshState(arrivedAfter: Date()), let end = model.serverState else { return }
-        if let at = end.object {
-            inGoal =
-                end.gripper == .open
-                && Self.restsInGoal(
-                    SIMD3(Float(at.x), Float(at.y), Float(at.z)), goal: goal, restingHeight: objectStart.z,
-                    halfWidth: profile.goalSize / 2)
-        }
+        guard let rests = restsInGoalAfterTheRelease(goal: goal, objectStart: objectStart) else { return }
+        inGoal = rests
         guard inGoal || successSeen else {
             XCTFail("\(mode): the server reported neither the object in the goal nor a success")
             return
@@ -587,14 +570,41 @@ final class ScriptedOperator {
         verdict = "PASS"
     }
 
+    /// Forgets what the server said before a run, since only what it says during the run counts, and returns the
+    /// newest episode before it.
+    func beginRun() -> Int? {
+        successSeen = false
+        countingSuccess = false
+        holdsEndedByServer = 0
+        return newestEpisode
+    }
+
+    /// After the jaws let go on the goal: whether the object rests in the goal with the jaws open, in a state that
+    /// arrives after a wait. Nil, after failing the run, when no such state came.
+    func restsInGoalAfterTheRelease(goal: SIMD3<Float>, objectStart: SIMD3<Float>) -> Bool? {
+        step = "waiting for the server after the release"
+        pump(4)
+        // Judged on a state that arrives after the wait, not on whatever state the app kept last, and only once the
+        // control connection has echoed a probe sent after the wait: a link that went down in the wait is caught.
+        // A recording server shows the success while it saves the take, in its simulation loop; states and echoes come
+        // from its socket side. A silence that outlasts this 5 s wait is a lost link at 3 s first, so a save needs no
+        // longer wait.
+        guard freshState(arrivedAfter: Date()), let end = model.serverState else { return nil }
+        guard let at = end.object else { return false }
+        return end.gripper == .open
+            && Self.restsInGoal(
+                SIMD3(Float(at.x), Float(at.y), Float(at.z)), goal: goal, restingHeight: objectStart.z,
+                halfWidth: profile.goalSize / 2)
+    }
+
     /// A move across the table in the world frame (the server reports the object and the goal there), in the base frame.
-    private func acrossTheTable(_ world: SIMD3<Float>) -> SIMD3<Float> {
+    func acrossTheTable(_ world: SIMD3<Float>) -> SIMD3<Float> {
         SIMD3<Float>(frames.base(fromWorldDirection: SIMD3<Double>(world)))
     }
 
     /// Where the server reports the task object now, in the newest `state` from either connection; nil, after failing
     /// the run, when that cannot be known.
-    private func reportedObject(_ when: String) -> SIMD3<Float>? {
+    func reportedObject(_ when: String) -> SIMD3<Float>? {
         guard freshState() else { return nil }
         guard let object = model.serverState?.object else {
             XCTFail("\(mode): the server's newest state has no object position \(when)")
@@ -613,12 +623,12 @@ final class ScriptedOperator {
             && abs(object.z - restingHeight) < 0.015
     }
 
-    private static func text(_ episode: Int?) -> String { episode.map(String.init) ?? "not counted" }
+    static func text(_ episode: Int?) -> String { episode.map(String.init) ?? "not counted" }
 
     /// What the app's own model holds for the recorder now, as the operating screen's REC line is built from it: the
     /// recorder's state and the saved count (`operating.recorder`), with the recording session's name, which the model
     /// keeps only in its newest state. "none" when the server records nothing, "not reported" when it does not say.
-    private var recorderHeld: String {
+    var recorderHeld: String {
         let recorder = model.operating.recorder
         switch recorder.mode {
         case .unknown: return "not reported"
