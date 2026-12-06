@@ -98,7 +98,7 @@ final class VoiceControlSwitchTests: XCTestCase {
                 voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
                 sessionRecord: SessionRecord(url: nil))
             XCTAssertFalse(testOnly.voiceControlOn, "the stored test switch is not taken as its value")
-            XCTAssertTrue(testOnly.voiceCheckOn)
+            XCTAssertFalse(testOnly.voiceCheckOn, "a stored check is no longer read")
             XCTAssertNil(UserDefaults.standard.object(forKey: VoiceControlModel.key), "nothing written for it")
         }
     }
@@ -226,8 +226,8 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertFalse(controlEvents.contains { $0.0 == "readiness" })
     }
 
-    /// A launch that finds both stored on keeps the feature and writes the test switch off, before either model is
-    /// made; with the switches handed in, nothing is written.
+    /// A launch that finds both stored on keeps the feature; the stored check is not read, so the feature alone asks for
+    /// recording, and nothing is written for the check; with the switches handed in, nothing is written either.
     func testALaunchWithBothStoredKeepsTheFeature() {
         withSaved([VoiceControlModel.key, VoiceCheckModel.key]) {
             UserDefaults.standard.set(true, forKey: VoiceControlModel.key)
@@ -239,7 +239,9 @@ final class VoiceControlSwitchTests: XCTestCase {
                 voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
             XCTAssertTrue(model.voiceControlOn)
             XCTAssertFalse(model.voiceCheckOn)
-            XCTAssertEqual(UserDefaults.standard.object(forKey: VoiceCheckModel.key) as? Bool, false, "written off")
+            XCTAssertEqual(
+                UserDefaults.standard.object(forKey: VoiceCheckModel.key) as? Bool, true,
+                "nothing written for the check")
             XCTAssertEqual(launchCategory.asked, 1, "one ask for recording")
             XCTAssertTrue(model.voiceControl.readyToListen)
 

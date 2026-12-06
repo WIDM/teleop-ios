@@ -321,6 +321,12 @@ final class AppModel {
         defaults.object(forKey: key) == nil ? value : defaults.bool(forKey: key)
     }
 
+    /// Whether the voice check is on at launch: only when handed in, or pinned for this launch by `-voiceCheck YES`.
+    /// Its switch is no longer on the Voice page, so a stored value is not read.
+    static func voiceCheckOnAtLaunch(handed: Bool?, arguments: [String: Any]) -> Bool {
+        handed ?? (arguments[VoiceCheckModel.key] as? String == "YES")
+    }
+
     /// - Parameters:
     ///   - haptics, sounds, speech: nil plays them on the device, except in the unit-test host and under the UI tests'
     ///     `-quietCues YES`, which stay silent.
@@ -337,9 +343,10 @@ final class AppModel {
     ///     made and the recording answer is taken as set), or under the UI tests' `-voiceCheckReadiness` (or
     ///     `-voiceControlReadiness`) and `-voiceCheckHears` stand-ins; `-voiceCheckFinished YES` starts with the
     ///     check done.
-    ///   - voiceCheckOn, voiceControlOn: the two voice switches in place of the saved ones; giving them writes nothing.
-    ///     Both on: the voice control is kept and the check is off (with both read from the saved settings, not from
-    ///     launch arguments, the saved test switch is written off). With a profile that has no `voice` section the voice control counts as off.
+    ///   - voiceCheckOn, voiceControlOn: the two voice switches in place of the saved one and the launch argument;
+    ///     giving them writes nothing. The check is never read from the saved settings, only from `-voiceCheck YES`.
+    ///     Both on: the voice control is kept and the check is off, and nothing is written. With a profile that has no
+    ///     `voice` section the voice control counts as off.
     ///   - voiceContinuous: voice fine control's continuous setting in place of the saved one (nil reads it, on by
     ///     default; `-voiceContinuous YES|NO` pins it for one launch); giving it writes nothing.
     ///   - voiceLater: runs a continuous-listening session's delayed looks, `(seconds, work) -> cancel`; nil: the main
@@ -378,21 +385,12 @@ final class AppModel {
         self.axisRecognizer = axisRecognizer ?? AxisSpeechRecognizer()
         let audible = playsCues ?? Self.playsCuesOnTheDevice()
         // One switch at a time, settled before either model is made. Without a `voice` section the stored voice
-        // control counts as off, first, so it neither asks for recording nor turns the stored test switch off.
+        // control counts as off, first, so it neither asks for recording nor turns the check off.
         let offersVoiceControl = profile.voice != nil
         let controlOn = offersVoiceControl && (voiceControlOn ?? Self.savedBool(VoiceControlModel.key, default: false))
-        var checkOn = voiceCheckOn ?? Self.savedBool(VoiceCheckModel.key, default: false)
-        if controlOn, checkOn {
-            checkOn = false
-            // Only what was read from the saved settings is written back: a switch handed in, or pinned for one launch
-            // by a launch argument (as the UI tests do), leaves them as they are.
-            let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-            if voiceControlOn == nil, voiceCheckOn == nil, arguments[VoiceControlModel.key] == nil,
-                arguments[VoiceCheckModel.key] == nil
-            {
-                UserDefaults.standard.set(false, forKey: VoiceCheckModel.key)
-            }
-        }
+        let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        // With voice fine control also on, the feature wins for this launch; nothing is written back for the check.
+        let checkOn = Self.voiceCheckOnAtLaunch(handed: voiceCheckOn, arguments: arguments) && !controlOn
         // Made before the players: with either switch stored on, their first `activate` sets the recording category.
         voiceListener = VoiceListener(
             recordsAtLaunch: controlOn || checkOn,
@@ -405,10 +403,9 @@ final class AppModel {
             continuous: voiceContinuous ?? Self.savedBool(VoiceControlModel.continuousKey, default: true),
             available: offersVoiceControl, voice: profile.voice, listener: voiceListener)
         if let shown = UserDefaults.standard.string(forKey: "voiceControlShows") { voiceControl.showForUITests(shown) }
-        let pinnedExample =
-            UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[
-                "voiceControlExample"] as? String
-        if let index = pinnedExample.flatMap(Int.init) { voiceControl.pinExample(index) }
+        if let index = (arguments["voiceControlExample"] as? String).flatMap(Int.init) {
+            voiceControl.pinExample(index)
+        }
         if UserDefaults.standard.bool(forKey: "voiceCheckFinished") { voiceCheck.finishForUITests() }
         var state = FakeTeleopState()
         state.liveLink = liveLink
