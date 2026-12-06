@@ -12,8 +12,9 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 ## 1.8.0 (2026-12-06)
 
 Voice fine control: with its switch on, say a short command such as 「前進一點」 on the operating screen and the arm moves
-1 cm. The voice switches move to a page of their own; with the switch off, that page, the two permission texts and
-when the voice check's listen ends are what differ from 1.7.0.
+1 cm. The voice switches move to a page of their own; with the switch off, that page, the Aids page (no test switch,
+one row that opens the Voice page), the two permission texts and when the voice check's listen ends are what differ
+from 1.7.0.
 
 - **The voice switches move to a page of their own, Voice (語音).** The Aids page loses the test switch, its line and
   the check's summary, and gains one row at its end, Voice, which says which voice switch is on, or Off, and opens
@@ -32,7 +33,9 @@ when the voice check's listen ends are what differ from 1.7.0.
   microphone and speech-recognition permission texts now say what they are for: a short spoken command heard after a
   tap on the operating screen, which moves the arm only while "Voice fine control" is on. With the switch off,
   everything but the Voice page, the Aids page's row that opens it, these two texts and the check's listen ending on a
-  camera interruption or a scene reset is as in 1.7.0.
+  camera interruption or a scene reset is as in 1.7.0. While either voice switch is on, the app's sounds and speech
+  may be silent during a phone call (the STOP sentence and the link-lost tones included): do not operate during a
+  call. STOP itself still stops the arm. This follows from Apple's documents and has not been measured on a phone yet.
 - **With "Voice fine control" on, a microphone on the operating screen.** In Screen turns and Key turns, left of Fine
   controls, with two lines: what the app does or wants, and what it heard. A tap listens once; say a command such as
   「前進一點」 and the arm moves, while the app says what it is doing (「前進 1 公分。」: the distance is the arm's, so
@@ -43,15 +46,17 @@ when the voice check's listen ends are what differ from 1.7.0.
   microphone with the fine panel open, in Buttons, without a link, while stopped, or while the camera is interrupted.
 - **A spoken command is refused while the camera is interrupted**, as the volume keys that end a spoken move only
   reach the app while the camera runs.
-- **Known limits of voice fine control.** A spoken move can stop short: the app says it stopped and does not carry on
-  by itself, so say the command again. "A little more" (0.5 cm) may end up to 2 mm short of it, and "a little more"
-  down, said after a move down, may hardly move and end at the time limit; finish that one by hand. For maintainers:
-  on a simulated SO-101 arm (physics simulation), on 2026-12-06, 59 of 60 moves of "a little" (1 cm), ten in each
-  direction, settled at 8.1 to 9.9 mm and ended arrived, none at the time limit; the sixtieth, a "back", stopped after
-  4.4 mm because the server refused one of the short holds a spoken move is made of. "Back" from the start pose takes
-  2.5 to 2.9 s of its 3 s time limit, the nearest of the six. "A little more" stopped at 3.4 to 5.0 mm; down after down
-  travelled 1.4 mm (0.5 mm in an earlier trial run). Not yet tried on a real iPhone: whether haptics are felt while the
-  microphone is on, and whether the first sentence said back after opening the app comes late or not at all.
+- **Known limits of voice fine control.** A spoken move can end early when the server refuses it: the app says "Stopped
+  here. The server refused that move." with the LET GO haptic, the microphone goes back to "Tap to speak", and the app
+  does not carry on by itself, so say the command again. "A little more" (0.5 cm) may end up to 2 mm short of it, and "a
+  little more" down, said after a move down, may hardly move and end at the time limit; finish that one by hand. For
+  maintainers: on a simulated SO-101 arm (physics simulation), on 2026-12-06, with each command given to the recogniser
+  as text and no real voice, 59 of 60 moves of "a little" (1 cm), ten in each direction, settled at 8.1 to 9.9 mm and
+  ended arrived, none at the time limit; the sixtieth, a "back", stopped after 4.4 mm because the server refused one of
+  the short holds a spoken move is made of. "Back" from the start pose takes 2.5 to 2.9 s of its 3 s time limit, the
+  nearest of the six. "A little more" stopped at 3.4 to 5.0 mm; down after down travelled 1.4 mm (0.5 mm in an earlier
+  trial run). Not yet tried on a real iPhone: the real microphone, the recognition rate, whether haptics are felt while
+  the microphone is on, and whether the first sentence said back after opening the app comes late or not at all.
 
 ## 1.7.0 (2026-12-04)
 

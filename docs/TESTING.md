@@ -100,7 +100,9 @@ live ones by name (`OperatorLiveTests` has 4, `ServerMotionTests` 8), so it runs
 The counts are the `func test...` methods in `Packages/TeleopCore/Tests`, `Tests/TeleopTests` and
 `Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 1023 (907 app and 117 UI
 tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 907 and `swift test`
-1205 (more than the 1192 methods, because test classes that other test classes inherit run again in each).
+1205 (more than the 1192 methods, because test classes that other test classes inherit run again in each). The 1205 is
+the number of `Test Case … passed` lines; XCTest's last summary line counts only the `TeleopCoreTests` target (1087 at
+1.8.0, without the 118 of `TeleopServerModelTests`), so do not check against that line.
 
 Two more checks sit beside the tests:
 

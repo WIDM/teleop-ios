@@ -69,9 +69,10 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   not understood, nothing heard or a listen that broke off is shown on the microphone's two lines and said. Every
   listen writes `voice_listen` lines, three of them as telemetry. The tests feed the recogniser text, in practice, on
   a scripted link and against the server model. On a simulated SO-101 arm (physics simulation), on 2026-12-06, "a
-  little" (the profile's 1 cm) was said ten times in each of the six directions: 59 of the 60 moves were measured,
-  settled at 8.1 to 9.9 mm and all ended arrived, none at the time limit; the sixtieth stopped short (Known not to
-  work). Aligning by spoken phrases and then picking and placing passed twice in that run, a third try was void when
+  little" (the profile's 1 cm) was given to the recogniser as text, with no real voice, ten times in each of the six
+  directions: 59 of the 60 moves were measured, settled at 8.1 to 9.9 mm and all ended arrived, none at the time
+  limit; the sixtieth ended early when the server refused it (Known not to work). Aligning by spoken phrases and
+  then picking and placing passed twice in that run, a third try was void when
   the network connection dropped, and an earlier trial run passed once more. The real microphone, the recognition
   rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
   the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
@@ -240,10 +241,12 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   has come on that connection.
 - The install code is kept in the app's settings, so a phone restored from another phone's backup has that phone's
   code, and the server's log cannot tell the two apart.
-- A spoken move can stop short. On the simulated SO-101 arm on 2026-12-06, one move of "a little" in 60, a "back",
-  stopped after 4.4 mm: the server refused one of the short holds a spoken move is made of, and the app ended the move
-  and said so, as for any move the server ends. The app does not carry on by itself; the operator says the command
-  again. "Back" from the start pose is the move nearest its time limit: 2.5 to 2.9 s of the 3 s allowed. "A little
+- A spoken move can end early. On the simulated SO-101 arm on 2026-12-06, one move of "a little" in 60, a "back",
+  stopped after 4.4 mm: the server refused one of the short holds a spoken move is made of. The app then says
+  "Stopped here. The server refused that move." (「停在這裡。伺服器拒絕了這個動作。」) with the LET GO haptic, and the
+  microphone goes back to "Tap to speak" (「按一下說話」), not to "Did not get all the way" (「沒走完」), which is only
+  for the time limit and a blocked move. The app does not carry on by itself; the operator says the command again.
+  "Back" from the start pose is the move nearest its time limit: 2.5 to 2.9 s of the 3 s allowed. "A little
   more" (5 mm) stopped at 3.4 to 5.0 mm, which counts as arrived since the arrive tolerance is 2 mm; "a little
   more" down, said after a move down, travelled only 1.4 mm (0.5 mm in an earlier trial run) and ended at the time
   limit both times it was tried.
