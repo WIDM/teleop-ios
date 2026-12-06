@@ -504,7 +504,10 @@ final class AppModel {
         voiceControl.sessionRecord = { [weak self] in self?.voiceSessionRecord($0, $1) }
         voiceControl.clockMs = nowMs
         voiceControl.later = voiceLater ?? Self.mainQueueLater
-        voiceControl.blocker = { [weak self] in self?.voiceSessionBlocker() ?? .gone }
+        voiceControl.blocker = { [weak self] in
+            guard let self else { return .gone }
+            return voiceSessionBlocker()
+        }
         voiceControl.dropListenAgain = { [weak self] in self?.cues.dropListenAgain() }
         voiceControl.forgetSpokenDirection = { [weak self] in self?.controller?.forgetSpokenDirection() }
         cues.currentHold = { [weak self] in self?.currentHold }
