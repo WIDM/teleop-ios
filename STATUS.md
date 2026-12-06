@@ -74,7 +74,9 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   work). Aligning by spoken phrases and then picking and placing passed twice in that run, a third try was void when
   the network connection dropped, and an earlier trial run passed once more. The real microphone, the recognition
   rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
-  the app comes late or not at all have not been tried on a real iPhone. No Figma frame has the microphone yet.
+  the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
+  ready, listening and with a command accepted (frames O19, O19a, O19b), every result in a table beside them, and the
+  Voice page (S7, S7a); the aids' page's Voice row is not drawn yet (docs/parity.md).
 - A voice check behind a test switch, "Voice fine control (test)", on the Voice page that the aids' page's last row
   opens, off by default; the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this
