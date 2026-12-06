@@ -1380,6 +1380,22 @@
           }
         }
       }
+    },
+    "say.voice_control.session_ended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice listening is off."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音聆聽關了。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

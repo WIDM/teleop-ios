@@ -19,8 +19,8 @@ final class CueTableTests: XCTestCase {
             XCTAssertFalse(keys.isEmpty, "\(kind)")
             for key in keys { XCTAssertEqual(key.kind, kind, "\(key)") }
         }
-        // The grasp hints: four single ways, eight pairs, and four other hints. Voice fine control: seven.
-        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10 + 16 + 7)
+        // The grasp hints: four single ways, eight pairs, and four other hints. Voice fine control: ten.
+        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10 + 16 + 10)
     }
 
     func testEveryEventIsFeltOrHeard() {
@@ -79,13 +79,16 @@ final class CueTableTests: XCTestCase {
         XCTAssertEqual(CueTable.phrases(for: .takeSaved(count: 13)), [Phrase(.savedN, number: 13)])
     }
 
-    /// Voice fine control: each spoken sentence with NO, queued behind speech in progress; "not now" felt alone.
+    /// Voice fine control: each spoken sentence with NO, queued behind speech in progress; "not now" felt alone. In a
+    /// continuous-listening session a miss is NO alone, the tick that says the app listens again is GO alone, and a
+    /// session that ended by itself is said at P2 with no haptic.
     func testVoiceControlRows() {
         let spoken: [VoiceFeedback: SpeechKey] = [
             .nothingHeard: .voiceNothingHeard, .notUnderstood: .voiceNotUnderstood, .sayAgain: .voiceSayAgain,
             .sayDirectionFirst: .voiceDirectionFirst, .tooLong: .voiceTooLong, .tooFar: .voiceTooFar,
         ]
-        for feedback in VoiceFeedback.allCases {
+        let session: [VoiceFeedback] = [.quietMiss, .listenAgain, .sessionIdleEnded]
+        for feedback in VoiceFeedback.allCases where !session.contains(feedback) {
             let row = CueTable.row(for: .voiceControl(feedback))
             XCTAssertEqual(row.haptic, .no, "\(feedback)")
             XCTAssertNil(row.sound, "\(feedback)")
@@ -98,6 +101,19 @@ final class CueTableTests: XCTestCase {
                 XCTAssertNil(row.level)
             }
         }
+        let quiet = CueTable.row(for: .voiceControl(.quietMiss))
+        XCTAssertEqual(quiet.haptic, .no)
+        XCTAssertTrue(quiet.speech.isEmpty)
+        XCTAssertNil(quiet.sound)
+        let again = CueTable.row(for: .voiceControl(.listenAgain))
+        XCTAssertEqual(again.haptic, .go)
+        XCTAssertTrue(again.speech.isEmpty)
+        XCTAssertNil(again.sound)
+        let ended = CueTable.row(for: .voiceControl(.sessionIdleEnded))
+        XCTAssertNil(ended.haptic)
+        XCTAssertNil(ended.sound)
+        XCTAssertEqual(ended.speech, [.voiceSessionEnded])
+        XCTAssertEqual(ended.level, .p2)
         XCTAssertFalse(SpeechKey.voiceTooLong.takesNumber, "the number is on the screen")
     }
 

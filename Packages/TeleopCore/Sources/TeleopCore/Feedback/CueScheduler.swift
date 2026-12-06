@@ -8,6 +8,9 @@ public enum CueOutput: Equatable, Sendable {
     /// Speak these phrases as one utterance, named `id` so its end can be reported. `interrupt`: stop current
     /// speech first.
     case speak([Phrase], interrupt: Bool, id: Int)
+    /// What became of voice fine control's "you can speak" tick (`.voiceControl(.listenAgain)`): played, right after
+    /// its GO, or forgotten by `stopHaptics`.
+    case listenAgainSettled(played: Bool)
 }
 
 /// One cue as it was decided, for the developer log and for tests (§5.9).
@@ -41,6 +44,9 @@ public struct CueScheduler {
     private var playing: (haptic: Haptic, startedMs: Int)?
     private var lastStarted: [Haptic: Int] = [:]
     private var waitingGo: (hold: Int, sinceMs: Int)?
+    /// Voice fine control's tick waiting for the channel, since when. It has no hold, and it never takes the path that
+    /// drops a lower pattern: like GO, it plays when the channel is free or after `goWaitMaxMs`.
+    private var waitingListenAgain: Int?
     private struct PendingSpeech {
         let event: CueKey
         let phrases: [Phrase]
@@ -57,7 +63,9 @@ public struct CueScheduler {
     public init() {}
 
     /// True while time alone can still produce output, so the owner should keep calling `tick`.
-    public var needsTicks: Bool { waitingGo != nil || speaking != nil || !queued.isEmpty }
+    public var needsTicks: Bool {
+        waitingGo != nil || waitingListenAgain != nil || speaking != nil || !queued.isEmpty
+    }
 
     public mutating func updateReadiness(_ ready: Bool, at now: Int) -> [CueOutput] {
         self.ready = ready
@@ -154,6 +162,10 @@ public struct CueScheduler {
                 outputs.append(play(.go, at: now))
             }
         }
+        if let since = waitingListenAgain, goIsFree(at: now) || now - since >= Self.goWaitMaxMs {
+            waitingListenAgain = nil
+            outputs += [play(.go, at: now), .listenAgainSettled(played: true)]
+        }
         if let current = speaking, now - current.sinceMs >= Self.speechTimeoutMs {
             speaking = nil
             outputs.append(.stopSpeech(id: current.id))
@@ -188,7 +200,14 @@ public struct CueScheduler {
     public mutating func stopHaptics() -> [CueOutput] {
         playing = nil
         waitingGo = nil
-        return [.stopHaptics]
+        let forgotten = waitingListenAgain != nil
+        waitingListenAgain = nil
+        return forgotten ? [.stopHaptics, .listenAgainSettled(played: false)] : [.stopHaptics]
+    }
+
+    /// Forgets a waiting `.voiceControl(.listenAgain)` with no output: the session it was for ended or paused.
+    public mutating func dropListenAgain() {
+        waitingListenAgain = nil
     }
 
     // MARK: Haptics
@@ -204,6 +223,13 @@ public struct CueScheduler {
                 return ([], false)
             }
             return ([play(.go, at: now)], false)
+        }
+        if case .voiceControl(.listenAgain) = event {
+            guard goIsFree(at: now) else {
+                waitingListenAgain = now
+                return ([], false)
+            }
+            return ([play(.go, at: now), .listenAgainSettled(played: true)], false)
         }
         if let last = lastStarted[haptic], now - last < Self.repeatMs { return ([], true) }
         if let current = playing, haptic.priority <= current.haptic.priority { return ([], true) }

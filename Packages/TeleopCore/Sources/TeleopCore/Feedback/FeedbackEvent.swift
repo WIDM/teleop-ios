@@ -179,6 +179,14 @@ public enum VoiceFeedback: String, CaseIterable, Sendable {
     case tooFar
     /// A press that started nothing, or a refusal the screen alone explains: felt, never spoken.
     case notNow
+    /// In a continuous-listening session, a phrase not understood or a listen that broke off: felt, never spoken, so
+    /// it cannot repeat as speech while the app listens again.
+    case quietMiss
+    /// In a session, the app listens again after it was paused: "you can speak", the tick that means the input is
+    /// live. It waits for a free haptic channel, as the hold's GO does.
+    case listenAgain
+    /// A session ended by itself after two minutes with no accepted command and no hand on the controls.
+    case sessionIdleEnded
 }
 
 /// Everything the operator can perceive in version 1. Each one is felt, heard or both, as `CueTable` says.
