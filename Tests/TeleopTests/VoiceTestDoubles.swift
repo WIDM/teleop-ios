@@ -117,25 +117,29 @@ final class VoiceCheckCategory: VoiceCheckAudioSession {
     /// What the launch answers: whether recording was set.
     var sets = true
     var answersLate = false
-    private var pending: ((Bool) -> Void)?
-    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+    private var pending: ((LaunchAudio) -> Void)?
+    func recordAtLaunch(_ answer: @escaping (LaunchAudio) -> Void) {
         asked += 1
-        if answersLate { pending = answer } else { answer(sets) }
+        if answersLate { pending = answer } else { answer(LaunchAudio(recording: sets, hapticsWhileRecording: sets)) }
     }
     /// The late answer: whether recording was set.
     func answer(_ set: Bool) {
-        pending?(set)
+        pending?(LaunchAudio(recording: set, hapticsWhileRecording: set))
         pending = nil
     }
 }
 
 /// The audio session as `CueAudioSession` sets it, scripted: keeps each call, with playback's options, and can fail the
-/// recording category's `setCategory` or its `setActive`, as during a call. Used on the session's queue; read on the
-/// main queue after `CueAudioSession.afterPendingChanges`.
+/// recording category's `setCategory` or its `setActive`, as during a call. The haptics option is noted apart from
+/// `calls` (`hapticsCalls`), and can throw (`hapticsFails`). Used on the session's queue; read on the main queue after
+/// `CueAudioSession.afterPendingChanges`.
 final class ScriptedAudioSession: CueSessionSetting {
     enum Failure { case category, active }
     var calls: [String] = []
     var fails: Failure?
+    /// Each call of the haptics option, with the category set when it came.
+    var hapticsCalls: [(allow: Bool, recording: Bool)] = []
+    var hapticsFails = false
     private var recording = false
     func setCategory(
         _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
@@ -148,6 +152,10 @@ final class ScriptedAudioSession: CueSessionSetting {
     func setActive(_ active: Bool) throws {
         calls.append("active")
         if recording, fails == .active { throw NSError(domain: "test", code: 2) }
+    }
+    func setAllowHapticsAndSystemSoundsDuringRecording(_ allow: Bool) throws {
+        hapticsCalls.append((allow, recording))
+        if hapticsFails { throw NSError(domain: "test", code: 3) }
     }
 }
 

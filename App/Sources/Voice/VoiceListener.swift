@@ -49,6 +49,10 @@ final class VoiceListener {
     let recordingAsked: Bool
     /// Whether the launch set the recording category: nil when it did not ask, or until the session answers.
     private(set) var recordingAtLaunch: Bool?
+    /// Whether the launch let haptics play while recording: nil when it did not ask for recording, or until the
+    /// session answers.
+    @ObservationIgnored private(set) var hapticsWhileRecording: Bool?
+    @ObservationIgnored private var hapticsAnswered: ((Bool) -> Void)?
     /// Nil while both switches are off or a permission prompt is open.
     private(set) var readiness: VoiceCheckReadiness?
     /// The user whose listen is in progress; nil when none is.
@@ -89,11 +93,26 @@ final class VoiceListener {
         recordingAsked = recordsAtLaunch
         self.recognizer = recognizer
         self.access = access
-        if recordsAtLaunch { audio.recordAtLaunch { [weak self] in self?.recordingAtLaunch = $0 } }
+        if recordsAtLaunch {
+            audio.recordAtLaunch { [weak self] answer in
+                guard let self else { return }
+                recordingAtLaunch = answer.recording
+                hapticsWhileRecording = answer.hapticsWhileRecording
+                hapticsAnswered?(answer.hapticsWhileRecording)
+                hapticsAnswered = nil
+            }
+        }
         recognizer.onEvent = { [weak self] epoch, event in self?.recognition(epoch: epoch, event: event) }
     }
 
     deinit { recognizer.stop() }
+
+    /// `record` gets whether the launch let haptics play while recording, once the session has answered: at once if it
+    /// has, else when it does. Never when the launch did not ask for recording.
+    func whenHapticsAnswered(_ record: @escaping (Bool) -> Void) {
+        if let hapticsWhileRecording { return record(hapticsWhileRecording) }
+        hapticsAnswered = record
+    }
 
     /// A user whose switch is on may listen only when the launch asked for the recording category and got it, and the
     /// phone is ready.

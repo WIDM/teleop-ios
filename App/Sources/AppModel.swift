@@ -475,6 +475,9 @@ final class AppModel {
         cues.onAudioSettled = { [weak self] in self?.resumeVoiceListening() }
         self.axisRecognizer.onEvent = { [weak self] epoch, event in self?.voiceRecognition(epoch: epoch, event: event) }
         voiceListener.mayListen = { [weak self] in self?.voiceListenAllowed == true }
+        voiceListener.whenHapticsAnswered { [weak sessionRecord] in
+            sessionRecord?.note("audio haptics_while_recording ok=\($0)")
+        }
         voiceListener.onReadiness = { [weak self] found in
             guard let self else { return }
             if voiceCheck.on { voiceCheck.readinessFound(found) }
