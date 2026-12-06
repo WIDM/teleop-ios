@@ -493,13 +493,11 @@ The voice check (`AppModel.voiceCheckOn`, 語音微調（測試）) is a check o
 turned on for one launch only by `-voiceCheck YES` (or a switch a test hands in): its switch is not on the Voice page,
 and the stored `voiceCheck` value is no longer read (it is left as it is). It moves nothing. On, `VoiceCheckModel` asks
 `VoiceCheckAccessing` for the microphone and speech permissions not yet answered and for whether the phone recognises
-`zh-TW` on the device; the row under the switch says ready, refused (and where to allow it) or unsupported, and only
-ready shows the mic. There is no network fallback: the request requires on-device recognition. The permissions are
+`zh-TW` on the device; only a phone that is ready shows the mic. Nothing on the Voice page says which of ready,
+refused or unsupported was found: the row that did, with how to run the check (`VoiceCheckWords.status`), left the
+page with the switch. There is no network fallback: the request requires on-device recognition. The permissions are
 read again whenever the app is active again (`appBecameActive`), so allowing them in the iPhone's Settings shows the
-mic without turning the switch. Ready, the row also tells the person testing how: a phone mode, every listen counts
-(redo only for a false start), their own words in round 2, a smaller guide while the switch is on, that the switch
-takes effect the next time the app is opened, and what each summary line means (`VoiceCheckWords.status`, no longer
-shown since the switch left the page). The `settings` line of `session.log` always carries `voiceCheck=`. Once a check
+mic without opening the app again. The `settings` line of `session.log` always carries `voiceCheck=`. Once a check
 has finished in this run of the app, a section of the Voice page shows its summary (`VoiceCheckModel.lastSummary`, kept in memory only) and, in a section of its own, every
 round 2 heard text that was not understood, one per row; the page scrolls.
 
@@ -555,9 +553,10 @@ voice check's recogniser is made with `preparesAudio: false`; the hidden axis co
 each of its listens, as before. So with the switch on at launch, the app's own cues and the repeat-back play in the
 recording category, which is what the owner's loudness and volume-key check measures. The mic shows, and a listen can
 start, only while the switch is on now, the launch asked for recording (`VoiceListener.recordingAsked`: either voice
-switch was stored on), recording was set and the phone is ready (`showsMic`). Otherwise `VoiceCheckModel.reopen` says why, and the row under the switch asks the person to close the
-app from the app switcher and open it again: the switch was turned on after the app was opened, or the microphone was
-not available at launch (for example during a call). Turning the switch off hides the mic at once, ends a listen
+switch was stored on), recording was set and the phone is ready (`showsMic`). Otherwise `VoiceCheckModel.reopen`
+holds why (the check was turned on after the app was opened, or the microphone was not available at launch, for
+example during a call); the row that asked the person to close the app and open it again left the page with the
+switch. Turning the switch off hides the mic at once, ends a listen
 uncounted and cuts a repeat-back; the session stays as it is until the app is next opened. A cue that starts during a listen
 (`cueStarting`, from `onAudioWillPlay`) stops the recogniser at once.
 
@@ -880,9 +879,10 @@ by default, `VoiceControlModel.continuous`) sits under voice fine control's swit
 is on. It counts only while voice fine control is on and available. On, a press of the microphone starts a
 **session**: the app listens, hands each phrase to the door as above, and starts the next listen by itself until the
 session ends. Off, each press listens once, as described above. Both modes use the same audio category, so the
-setting needs no reopening; `-voiceContinuous YES|NO` pins it for one launch and writes nothing. The `settings` line
-of `session.log` carries `voiceContinuous=` after `voiceControl=`, and a change writes `voice_control continuous
-on=<bool>`.
+setting needs no reopening; `-voiceContinuous YES|NO` pins it for one launch and the launch writes nothing (a change
+made in the app during that launch is stored as usual, and the argument still wins at the next launch that carries
+it). The `settings` line of `session.log` carries `voiceContinuous=` after `voiceControl=`, and a change writes
+`voice_control continuous on=<bool>`.
 
 **Starting and ending by tap.** The first press follows the press rules above (「先放開」, 「現在不行」); a lift that
 starts a listen with the setting on starts the session too. With a session on, the controller's `.voiceLift` step is
