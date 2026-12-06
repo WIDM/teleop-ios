@@ -607,6 +607,34 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(paused, ["held"], "recorded once")
     }
 
+    /// The link lost ends a continuous-listening session, listening or paused: nothing listens until a press.
+    func testTheLinkLostEndsASession() {
+        for paused in [false, true] {
+            let what = paused ? "paused" : "listening"
+            bringUp(voice: true, continuous: true)
+            var ends: [String] = []
+            model.onVoiceSessionEvent = { kind, details in
+                if kind == "ended" { ends.append(details["why"] as? String ?? "") }
+            }
+            model.voiceControlDown()
+            model.voiceControlLift()
+            XCTAssertTrue(model.voiceControl.listening, what)
+            if paused {
+                model.keyEvent(.upper, down: true)
+                idle(ms: 66)
+                XCTAssertNotNil(model.voiceControl.pauseReason, what)
+            }
+            wire.onClose?()
+            idle(ms: 66)
+            XCTAssertFalse(model.voiceControl.sessionOn, what)
+            XCTAssertFalse(model.voiceControl.listening, what)
+            XCTAssertEqual(ends, ["control_gone"], what)
+            if paused { model.keyEvent(.upper, down: false) }
+            tickInRealTime(1.5)
+            XCTAssertEqual(ears!.starts.count, 1, "\(what): nothing listens until a press")
+        }
+    }
+
     /// Ticks both timers while the main queue runs for `seconds` of wall time, for a session's looks on their own delays.
     private func tickInRealTime(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)

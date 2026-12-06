@@ -261,21 +261,31 @@ final class VoiceContinuousTests: XCTestCase {
     // MARK: 4. What ends a session
 
     func testEachEndingEndsTheSessionListeningOrPaused() {
-        let endings: [(String, (VoiceContinuousTests) -> Void)] = [
-            ("control_gone", { $0.model.controlMode = .buttons }),
-            ("left_screen", { $0.model.operatingScreenLeft() }),
-            ("app_inactive", { $0.model.activeChanged(false) }),
-            ("scene_reset", { $0.model.controller.sceneReset() }),
-            ("camera_stopped", { $0.model.controller.cameraInterrupted(true) }),
-            ("switch_off", { $0.model.setVoiceSwitch(.control, on: false, save: false) }),
-            ("setting_off", { $0.control.setContinuous(false, save: false) }),
-            ("tapped_again", { $0.press() }),
+        let endings: [(String, String, (VoiceContinuousTests) -> Void)] = [
+            ("buttons mode", "control_gone", { $0.model.controlMode = .buttons }),
+            (
+                "the emergency stop", "control_gone",
+                {
+                    $0.model.send(.stop); $0.run(ms: 33)
+                }
+            ),
+            ("left_screen", "left_screen", { $0.model.operatingScreenLeft() }),
+            ("app_inactive", "app_inactive", { $0.model.activeChanged(false) }),
+            ("scene_reset", "scene_reset", { $0.model.controller.sceneReset() }),
+            ("camera_stopped", "camera_stopped", { $0.model.controller.cameraInterrupted(true) }),
+            ("switch_off", "switch_off", { $0.model.setVoiceSwitch(.control, on: false, save: false) }),
+            ("setting_off", "setting_off", { $0.control.setContinuous(false, save: false) }),
+            ("tapped_again", "tapped_again", { $0.press() }),
         ]
-        for (why, end) in endings {
+        for (name, why, end) in endings {
             for paused in [false, true] {
-                let what = "\(why), \(paused ? "paused" : "listening")"
+                let what = "\(name), \(paused ? "paused" : "listening")"
                 bringUp()
                 press()
+                ears.hear("前進一點", final: true)
+                finishTheHold()
+                XCTAssertTrue(untilTheNextListen(), what)
+                XCTAssertEqual(model.controller.rememberedDirection, .forward, what)
                 if paused {
                     touch(.began, id: 5, at: gear)
                     run(ms: 66)
@@ -284,13 +294,48 @@ final class VoiceContinuousTests: XCTestCase {
                 end(self)
                 XCTAssertFalse(control.sessionOn, what)
                 XCTAssertEqual(session("ended").last?["why"] as? String, why, what)
+                XCTAssertFalse(control.listening, what)
+                XCTAssertNil(model.controller.rememberedDirection, "\(what): the direction is forgotten")
                 if paused { touch(.cancelled, id: 5, at: gear) }
                 let starts = ears.starts.count
+                let raised = ticks
                 run(ms: 3000)
                 letTheCueTimerRun()
                 run(ms: 500)
                 XCTAssertEqual(ears.starts.count, starts, "\(what): nothing listens until a press")
+                XCTAssertEqual(ticks, raised, "\(what): no tick either")
             }
+        }
+    }
+
+    /// The recogniser fails inside the start of a listen the session began by itself: the session ends, and says so on
+    /// the control.
+    func testAListenThatCannotStartEndsTheSessionListeningOrPaused() {
+        for paused in [false, true] {
+            let what = paused ? "paused" : "listening"
+            bringUp()
+            press()
+            if paused {
+                touch(.began, id: 5, at: gear)
+                run(ms: 66)
+                XCTAssertEqual(result.outcome, .paused, what)
+            }
+            ears.failsOnStart = .audio
+            if paused { touch(.cancelled, id: 5, at: gear) } else { ears.send(.ended(.noSpeech)) }
+            XCTAssertTrue(untilTheNextListen(), "\(what): the session asks for its next listen")
+            XCTAssertFalse(control.sessionOn, what)
+            XCTAssertFalse(control.listening, what)
+            XCTAssertEqual(session("ended").last?["why"] as? String, "could_not_start", what)
+            XCTAssertEqual(listen("not_started")?["failure"] as? String, "audio", what)
+            XCTAssertEqual(result.outcome, .couldNotStart(.audio), what)
+            ears.failsOnStart = nil
+            let starts = ears.starts.count
+            let raised = ticks
+            run(ms: 3000)
+            letTheCueTimerRun()
+            run(ms: 500)
+            XCTAssertEqual(ears.starts.count, starts, "\(what): nothing listens until a press")
+            XCTAssertEqual(ticks, raised, "\(what): no tick either")
         }
     }
 
