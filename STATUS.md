@@ -61,14 +61,19 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   taps do nothing". The app's unit tests pass unedited in a test plan that turns it off. The Settings form itself has
   no row for the aids.
 - Voice fine control (語音微調), a switch on the Voice page that the aids' page's last row opens, off by default and
-  offered only for a robot whose profile has a `voice` section; only one of it and the voice check's test switch can
-  be on. On and ready, a phone mode draws a microphone in the bottom row's left slot (not with the fine panel open,
-  the camera interrupted, the link down, stopped or with the simulator stalled or paused). A press listens once on the
-  phone; a phrase of the table goes to the spoken door, a move it accepts is said back as it starts (「前進 1 公分。」,
+  offered only for a robot whose profile has a `voice` section; only one of it and the voice check can be on. On and
+  ready, a phone mode draws a microphone in the bottom row's left slot (not with the fine panel open, the camera
+  interrupted, the link down, stopped or with the simulator stalled or paused). With 「連續聆聽」 (on by default, under
+  the switch) a press starts a session that listens again by itself after each phrase until the next press, pauses
+  while the app speaks, the arm moves or a hand is on the controls, ticks (GO) when it listens again after a pause,
+  and ends by itself after two minutes with no accepted command and no hand on the controls; with it off a press
+  listens once. Under the setting the page lists what can be said, from the phrase table, with this arm's distances.
+  The microphone's second line gives a changing example. Each listen is on the phone; a phrase of the table goes to the spoken door, a move it accepts is said back as it starts (「前進 1 公分。」,
   the distance from the profile) and its sentence is cut by any ending but arrived and unmeasured; a refusal, a phrase
   not understood, nothing heard or a listen that broke off is shown on the microphone's two lines and said. Every
   listen writes `voice_listen` lines, three of them as telemetry. The tests feed the recogniser text, in practice, on
-  a scripted link and against the server model. On a simulated SO-101 arm (physics simulation), on 2026-12-06, "a
+  a scripted link and against the server model; continuous listening is tested in practice on the test's clock, and
+  has not been run on a simulated arm or a real iPhone yet. On a simulated SO-101 arm (physics simulation), on 2026-12-06, "a
   little" (the profile's 1 cm) was given to the recogniser as text, with no real voice, ten times in each of the six
   directions: 59 of the 60 moves were measured, settled at 8.1 to 9.9 mm and all ended arrived, none at the time
   limit; the sixtieth ended early when the server refused it (Known not to work). Aligning by spoken phrases and
@@ -77,16 +82,12 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
   the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
   ready, listening and with a command accepted (frames O19, O19a, O19b), every result in a table beside them, and the
-  Voice page (S7, S7a); the aids' page's Voice row is not drawn yet (docs/parity.md).
-- A voice check behind a test switch, "Voice fine control (test)", on the Voice page that the aids' page's last row
-  opens, off by default; the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
-  recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this
-  iPhone cannot recognise Taiwan Mandarin on the device (it never falls back to the network). Ready, the row tells
-  the person testing, in short lines, to use a phone mode, that every listen counts unless it is stopped (redo only for
-  a false start), to use their own
-  words in round 2, that the guide is smaller while the switch is on, that the switch takes effect the next time the
-  app is opened, that the app's sounds may be silent during a phone call (do not operate during one), and what each
-  summary line means. The
+  Voice page (S7, S7a); the aids' page's Voice row, the Voice page's continuous setting and phrase list, the examples
+  and the two session states are not drawn yet (docs/parity.md).
+- A voice check, "Voice fine control (test)", turned on for one launch only by the launch argument `-voiceCheck YES`
+  (its switch is no longer on the Voice page, and a stored value is not read); the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
+  recognition; it never falls back to the network. The line that said whether it was ready and how to test left the
+  page with the switch. The
   operating screen in the phone modes, practice included, then shows a mic button with redo and restart beside Fine
   controls and a card with the prompt above them. Each tap listens once, only while no input is held, nothing moves
   and no cue plays, for one of 21 fixed phrases: round 1 reads them three times each (63 tries), round 2 asks each
@@ -96,10 +97,9 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   how it ended comes from the recogniser, and the latency runs from the last change of the partial text before the
   final result to the final result. The sentence the later feature will say back ("前進 1 公分。") is spoken, on a
   speech player of its own, so cutting it never cuts a cue sentence. The audio
-  session's category is chosen once, when the app is opened: with the switch stored on, the recording category, so the
-  app's cues play in it, or playback if that cannot be set (then the check cannot be used in that run); stored off,
-  playback as in 1.6.0. Nothing changes it later: turned on after opening, the row says to close the app and open it
-  again; turned off, the mic goes at once. Tries, listens that could not start, redos,
+  session's category is chosen once, when the app is opened: with the check pinned on, the recording category, so the
+  app's cues play in it, or playback if that cannot be set (then the check cannot be used in that run); off,
+  playback as in 1.6.0. Nothing changes it later. Tries, listens that could not start, redos,
   restarts and the summary are written to `session.log` and sent as telemetry (`voice_check_try`, `_not_started`,
   `_redo`, `_restart`, `_summary`). The summary at the end names the gate: wrong command 0 over both rounds, round 1's misses
   at most a tenth of round 1, with redone wrong commands beside it; the Voice page shows the last summary and every
