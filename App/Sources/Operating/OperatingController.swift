@@ -316,7 +316,7 @@ final class OperatingController {
         }
         model.disableVoiceAxis(reason: "camera_interrupted")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
-        model.cancelVoiceListen(reason: "camera_stopped")
+        model.cancelVoiceListen(reason: .cameraStopped)
         markSetAt = now()
         if !cameraStopped {
             cameraStopped = true
@@ -353,7 +353,7 @@ final class OperatingController {
     func sceneReset() {
         model.disableVoiceAxis(reason: "scene_reset")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.sceneReset`).
-        model.cancelVoiceListen(reason: "scene_reset")
+        model.cancelVoiceListen(reason: .sceneReset)
         rememberedDirection = nil
         closePanel()
         enqueue(.endSpokenHold(.sceneReset))

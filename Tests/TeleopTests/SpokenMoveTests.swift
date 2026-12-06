@@ -594,7 +594,7 @@ final class SpokenMoveTests: XCTestCase {
         tickInRealTime(1.5)
         XCTAssertEqual(ears!.starts.count, 1, "the stop is not answered")
         XCTAssertEqual(model.voiceControl.blocker(), .stopUnanswered)
-        XCTAssertEqual(model.voiceControl.pauseReason, "held", "the pause keeps its first reason, the move")
+        XCTAssertEqual(model.voiceControl.pauseReason, .held, "the pause keeps its first reason, the move")
         let start = wire.messages("pose_start").last!["seq"] as! Int
         wire.server("ack", seq: start, ["seq": start, "status": "ok", "reason": "pose_stopped"])
         tickInRealTime(1.5)

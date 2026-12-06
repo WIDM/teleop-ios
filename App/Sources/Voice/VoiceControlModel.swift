@@ -188,7 +188,7 @@ final class VoiceControlModel {
         if save { UserDefaults.standard.set(value, forKey: Self.key) }
         record("switch", ["on": value])
         if !value {
-            cancel(reason: "switch_off")
+            cancel(reason: .switchOff)
             stopRepeatBack("switch_off")
             ownHold = nil
             clear()
@@ -214,17 +214,19 @@ final class VoiceControlModel {
     /// Ends a listen of this feature in progress, handing back nothing: a cue, a volume key, an input, the screen or
     /// the app left, a scene reset, the camera stopped, the switch, a second press, the control gone.
     ///
-    /// With a session on the same reasons, with or without a listen to cancel, end it (`SessionEnd`), or pause it:
-    /// `cue_audio`, `volume_key`, `input`, `press`.
-    func cancel(reason: String) {
+    /// With a session on the same reasons, with or without a listen to cancel, pause it or end it
+    /// (`CancelReason.inSession`).
+    func cancel(reason: CancelReason) {
         let listen = listener.number
         if listener.cancel(.control) {
             show(pinned ?? .ready)
-            listenRecord("cancelled", ["n": listen, "reason": reason])
+            listenRecord("cancelled", ["n": listen, "reason": reason.rawValue])
         }
         guard sessionOn else { return }
-        if let end = SessionEnd(rawValue: reason) { return endSession(end) }
-        markPause(reason)
+        switch reason.inSession {
+        case .pauses(let pause): markPause(pause)
+        case .ends(let end): endSession(end)
+        }
     }
 
     /// The control shows nothing again, unless a listen is in progress.
@@ -447,6 +449,61 @@ final class VoiceControlModel {
     enum Blocker: String {
         case gone, held, audio, gate, press
         case stopUnanswered = "stop_unanswered"
+
+        var pause: Pause? {
+            switch self {
+            case .gone: return nil
+            case .held: return .held
+            case .audio: return .audio
+            case .gate: return .gate
+            case .press: return .press
+            case .stopUnanswered: return .stopUnanswered
+            }
+        }
+    }
+
+    /// Why a session is paused, as recorded: what kept it from listening (`Blocker`), or the cancel of its listen.
+    enum Pause: String {
+        case held, audio, gate, press, input
+        case stopUnanswered = "stop_unanswered"
+        case cueAudio = "cue_audio"
+        case volumeKey = "volume_key"
+    }
+
+    /// Why a listen of this feature is cancelled, as recorded. Each reason says what it does to a session, so a reason
+    /// added later cannot leave the microphone on by default.
+    enum CancelReason: String {
+        case cueAudio = "cue_audio"
+        case volumeKey = "volume_key"
+        case input, press
+        case tappedAgain = "tapped_again"
+        case controlGone = "control_gone"
+        case leftScreen = "left_screen"
+        case appInactive = "app_inactive"
+        case sceneReset = "scene_reset"
+        case cameraStopped = "camera_stopped"
+        case switchOff = "switch_off"
+
+        enum InSession {
+            case pauses(Pause)
+            case ends(SessionEnd)
+        }
+
+        var inSession: InSession {
+            switch self {
+            case .cueAudio: return .pauses(.cueAudio)
+            case .volumeKey: return .pauses(.volumeKey)
+            case .input: return .pauses(.input)
+            case .press: return .pauses(.press)
+            case .tappedAgain: return .ends(.tappedAgain)
+            case .controlGone: return .ends(.controlGone)
+            case .leftScreen: return .ends(.leftScreen)
+            case .appInactive: return .ends(.appInactive)
+            case .sceneReset: return .ends(.sceneReset)
+            case .cameraStopped: return .ends(.cameraStopped)
+            case .switchOff: return .ends(.switchOff)
+            }
+        }
     }
 
     /// Why a session ended, as recorded. The first seven are also the reasons of the cancel that ends it.
@@ -487,7 +544,7 @@ final class VoiceControlModel {
     /// A press of the microphone is in progress: its touch went down and has not ended.
     @ObservationIgnored private(set) var pressInProgress = false
     /// Why the session is paused, its first reason, until the next listen starts; nil when it is not.
-    @ObservationIgnored private(set) var pauseReason: String?
+    @ObservationIgnored private(set) var pauseReason: Pause?
     @ObservationIgnored private var pausedAtMs = 0
     /// The session was paused since its last listen started: the resume plays the tick.
     @ObservationIgnored private var pausedSinceListen = false
@@ -543,12 +600,12 @@ final class VoiceControlModel {
 
     /// The session may not listen now, for `reason`: recorded once, with its first reason, until the next listen
     /// starts. A tick still waiting is dropped with the start that waited for it.
-    private func markPause(_ reason: String) {
+    private func markPause(_ reason: Pause) {
         guard sessionOn else { return }
         if pauseReason == nil {
             pauseReason = reason
             pausedAtMs = clockMs()
-            sessionRecord("paused", ["why": reason])
+            sessionRecord("paused", ["why": reason.rawValue])
         }
         pausedSinceListen = true
         if waitingTick {
@@ -565,7 +622,7 @@ final class VoiceControlModel {
     func resumeIfDue() {
         guard sessionOn, !listening else { return }
         if let block = blocker() {
-            if block != .gone { markPause(block.rawValue) }
+            if let pause = block.pause { markPause(pause) }
             return
         }
         guard scheduledLook == nil, !waitingTick else { return }
@@ -590,7 +647,7 @@ final class VoiceControlModel {
     private func looks() -> Bool {
         guard sessionOn, !listening else { return false }
         if let block = blocker() {
-            if block != .gone { markPause(block.rawValue) }
+            if let pause = block.pause { markPause(pause) }
             return false
         }
         return !insideAStep()
@@ -621,7 +678,7 @@ final class VoiceControlModel {
     /// listening, and its lift ends the session.
     func pressBegan() {
         pressInProgress = true
-        if sessionOn { cancel(reason: "press") }
+        if sessionOn { cancel(reason: .press) }
     }
 
     /// The touch of a press ended, however: lifted on the control, off it, cancelled by the system, or the control

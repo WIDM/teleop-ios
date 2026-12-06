@@ -474,7 +474,7 @@ final class AppModel {
         cues.onAudioWillPlay = { [weak self] in
             self?.suspendVoiceListening()
             self?.voiceCheck.cueStarting()
-            self?.voiceControl.cancel(reason: "cue_audio")
+            self?.voiceControl.cancel(reason: .cueAudio)
         }
         cues.onAudioSettled = { [weak self] in
             self?.resumeVoiceListening()
@@ -858,8 +858,8 @@ final class AppModel {
 
     /// Ends the listen in progress, whichever user it is for, uncounted and handing back nothing: also from the
     /// controller, for a camera stop and a scene reset, beside the hidden axis control's own stop for them.
-    func cancelVoiceListen(reason: String) {
-        voiceCheck.cancel(reason: reason)
+    func cancelVoiceListen(reason: VoiceControlModel.CancelReason) {
+        voiceCheck.cancel(reason: reason.rawValue)
         voiceControl.cancel(reason: reason)
     }
 
@@ -869,7 +869,7 @@ final class AppModel {
     func operatingScreenLeft() {
         controller.screenLeft()
         voiceCheck.leave(reason: "left_screen")
-        voiceControl.cancel(reason: "left_screen")
+        voiceControl.cancel(reason: .leftScreen)
         voiceControl.clear()
     }
 
@@ -916,7 +916,7 @@ final class AppModel {
         guard voiceControl.on else { return }
         voiceControl.rotateExample()
         if !voiceControlDrawn {
-            voiceControl.cancel(reason: "control_gone")
+            voiceControl.cancel(reason: .controlGone)
             voiceControl.clear()
         } else if handHoldStarted {
             voiceControl.clear()
@@ -928,7 +928,7 @@ final class AppModel {
         if held || !voiceInputIdle { voiceControl.handActive() }
         if voiceControl.idleLimitReached { return voiceControl.endSession(.idle) }
         // In a session a finger resting on the gear or the top band also ends a listen, not only an input.
-        if held, voiceControl.listening { voiceControl.cancel(reason: "input") }
+        if held, voiceControl.listening { voiceControl.cancel(reason: .input) }
         voiceControl.resumeIfDue()
     }
 
@@ -997,7 +997,7 @@ final class AppModel {
     private func voiceControlLifted(_ lift: OperatingController.VoiceLift) {
         switch lift {
         case .nothing: return
-        case .cancel: voiceControl.cancel(reason: "tapped_again")
+        case .cancel: voiceControl.cancel(reason: .tappedAgain)
         case .held: voiceControl.refusePress(.held)
         case .notNow: voiceControl.refusePress(.gate)
         case .start:
@@ -1194,7 +1194,7 @@ final class AppModel {
         experimentTiming.event(kind: "key_edge", details: ["key": String(describing: key), "down": down])
         if down {
             suspendVoiceListening()
-            cancelVoiceListen(reason: "volume_key")
+            cancelVoiceListen(reason: .volumeKey)
         }
         controller.key(key, down: down)
         if !down { resumeVoiceListening() }
@@ -1217,7 +1217,7 @@ final class AppModel {
             voiceListener.appBecameActive()
         } else {
             voiceCheck.leave(reason: "app_inactive")
-            voiceControl.cancel(reason: "app_inactive")
+            voiceControl.cancel(reason: .appInactive)
         }
         cues.refreshReadiness()
         if !active { recordedTouches.removeAll() }
@@ -1326,7 +1326,7 @@ final class AppModel {
     func inputsChanged() {
         refreshOperating()
         resumeVoiceListening()
-        if voiceListener.user != nil, !voiceInputIdle { cancelVoiceListen(reason: "input") }
+        if voiceListener.user != nil, !voiceInputIdle { cancelVoiceListen(reason: .input) }
     }
 
     /// Starts the session's arm hold with its motion from `source`. `send(.holdArmStart)` alone starts a phone hold,

@@ -345,10 +345,10 @@ final class VoiceControlSwitchTests: XCTestCase {
         let model = makeModel(check: false, control: true)
         var listens: [(String, [String: Any])] = []
         model.onVoiceListenEvent = { listens.append(($0, $1)) }
-        model.voiceControl.cancel(reason: "input")
+        model.voiceControl.cancel(reason: .input)
         XCTAssertTrue(listens.isEmpty, "no listen, nothing recorded")
         let listen = model.voiceListener.start(for: .control, language: "zh-TW") { _, _ in }
-        model.voiceControl.cancel(reason: "volume_key")
+        model.voiceControl.cancel(reason: .volumeKey)
         XCTAssertEqual(listens.map(\.0), ["cancelled"])
         XCTAssertEqual(listens.first?.1["reason"] as? String, "volume_key")
         XCTAssertEqual(listens.first?.1["n"] as? Int, listen)
