@@ -9,6 +9,12 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+## 1.8.0 (2026-12-06)
+
+Voice fine control: with its switch on, say a short command such as 「前進一點」 on the operating screen and the arm moves
+1 cm. The voice switches move to a page of their own; with the switch off, that page, the two permission texts and
+when the voice check's listen ends are what differ from 1.7.0.
+
 - **The voice switches move to a page of their own, Voice (語音).** The Aids page loses the test switch, its line and
   the check's summary, and gains one row at its end, Voice, which says which voice switch is on, or Off, and opens
   the Voice page: same header, same STOP band, the way back to the Aids page. Everything moves to it unchanged. The
