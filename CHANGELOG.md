@@ -37,6 +37,15 @@ version is tagged `vX.Y.Z` on the commit that carries it.
   microphone with the fine panel open, in Buttons, without a link, while stopped, or while the camera is interrupted.
 - **A spoken command is refused while the camera is interrupted**, as the volume keys that end a spoken move only
   reach the app while the camera runs.
+- **Known limits of voice fine control.** A spoken move can stop short: the app says it stopped and does not carry on
+  by itself, so say the command again. "A little more" (0.5 cm) may end up to 2 mm short of it, and "a little more"
+  down, said after a move down, may hardly move and end at the time limit; finish that one by hand. For maintainers:
+  on a simulated SO-101 arm (physics simulation), on 2026-12-06, 59 of 60 moves of "a little" (1 cm), ten in each
+  direction, settled at 8.1 to 9.9 mm and ended arrived, none at the time limit; the sixtieth, a "back", stopped after
+  4.4 mm because the server refused one of the short holds a spoken move is made of. "Back" from the start pose takes
+  2.5 to 2.9 s of its 3 s time limit, the nearest of the six. "A little more" stopped at 3.4 to 5.0 mm; down after down
+  travelled 1.4 mm (0.5 mm in an earlier trial run). Not yet tried on a real iPhone: whether haptics are felt while the
+  microphone is on, and whether the first sentence said back after opening the app comes late or not at all.
 
 ## 1.7.0 (2026-12-04)
 
