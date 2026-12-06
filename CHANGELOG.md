@@ -9,6 +9,8 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+## 1.9.0 (2026-12-07)
+
 Voice fine control listens continuously, and the Voice page shows what you can say. The voice check's test switch
 leaves the page.
 
