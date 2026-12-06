@@ -69,6 +69,10 @@ final class ScriptedOperator {
     var frames: Frames { profile.frames }
     var jaw: GripperProfile { profile.gripper }
     var motion: MotionProfile { profile.motion }
+    /// The recogniser the hand speaks into: the stand-in it was given in `voice`, if any.
+    let ears: VoiceCheckEars?
+    /// What the hand pressed and said in a spoken run, and what the app recorded of its listening.
+    let voiceLog = SpokenLog()
 
     /// - Parameters:
     ///   - profile: the arm the app drives, given to the app model and read by the hand; the SO-101's unless a test
@@ -88,6 +92,7 @@ final class ScriptedOperator {
         self.profile = profile
         self.mode = mode
         self.pace = pace
+        ears = voice?.recognizer as? VoiceCheckEars
         savedMode = UserDefaults.standard.string(forKey: AppModel.controlModeKey)
         model = AppModel(
             start: .s1, haptics: haptics, repeatBackSpeech: voice?.repeatBackSpeech,
