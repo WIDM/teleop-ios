@@ -68,7 +68,7 @@ final class SpokenMoveTests: XCTestCase {
         _ mode: ControlMode = .screenTurns, aids: Bool = false, tool calibrated: Bool = false,
         coordinated: Bool = false, profile: RobotProfile = TestProfiles.so101, live: Bool = true,
         listening: Bool = true, positions: Bool = true, lock: LockChoice = .off,
-        record: SessionRecord = .shared, telemetry: Bool = false, voice: Bool = false
+        record: SessionRecord = .shared, telemetry: Bool = false, voice: Bool = false, continuous: Bool = false
     ) {
         clock = 10_000
         events = []
@@ -100,7 +100,7 @@ final class SpokenMoveTests: XCTestCase {
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
             profile: profile, assistOn: aids, lockChoice: lock, voiceCheckRecognizer: ears,
             voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false,
-            voiceControlOn: voice, voiceContinuous: false, sessionRecord: record)
+            voiceControlOn: voice, voiceContinuous: continuous, sessionRecord: record)
         model.onSpokenEvent = { [unowned self] in events.append(($0, $1)) }
         model.controlMode = mode
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
@@ -570,6 +570,49 @@ final class SpokenMoveTests: XCTestCase {
             wire.server("state", statePayload())
             say(little(.left))
             XCTAssertNotNil(accepted(), "panel \(panel)")
+        }
+    }
+
+    /// A continuous-listening session after a spoken move listens again only once the last stop is answered and a
+    /// position heard since: until then it is paused, `stop_unanswered`.
+    func testASessionListensAgainOnlyOnceTheLastStopIsAnsweredAndAPositionHeard() {
+        bringUp(voice: true, continuous: true)
+        var paused: [String] = []
+        model.onVoiceSessionEvent = { kind, details in
+            if kind == "paused" { paused.append(details["why"] as? String ?? "") }
+        }
+        model.voiceControlDown()
+        model.voiceControlLift()
+        XCTAssertTrue(model.voiceControl.sessionOn)
+        ears!.hear("前進一點", final: true)
+        XCTAssertNotNil(accepted())
+        let along = model.profile.frames.baseVector(OperatorDirection(.forward))
+        run(ms: 4_000, follow: along, step: 0.002, until: { !self.model.controller.spokenHoldLive })
+        XCTAssertEqual(ended()?["verdict"] as? String, "arrived")
+        if !sentences!.waiting.isEmpty { sentences!.startNext() }
+        sentences!.finishSpeaking()
+        tickInRealTime(1.5)
+        XCTAssertEqual(ears!.starts.count, 1, "the stop is not answered")
+        XCTAssertEqual(model.voiceControl.blocker(), .stopUnanswered)
+        XCTAssertEqual(model.voiceControl.pauseReason, "held", "the pause keeps its first reason, the move")
+        let start = wire.messages("pose_start").last!["seq"] as! Int
+        wire.server("ack", seq: start, ["seq": start, "status": "ok", "reason": "pose_stopped"])
+        tickInRealTime(1.5)
+        XCTAssertEqual(ears!.starts.count, 1, "no position since the answer")
+        XCTAssertEqual(model.voiceControl.blocker(), .stopUnanswered)
+        wire.server("state", statePayload())
+        tickInRealTime(1.5)
+        XCTAssertEqual(ears!.starts.count, 2, "listening again")
+        XCTAssertTrue(model.voiceControl.listening)
+        XCTAssertEqual(paused, ["held"], "recorded once")
+    }
+
+    /// Ticks both timers while the main queue runs for `seconds` of wall time, for a session's looks on their own delays.
+    private func tickInRealTime(_ seconds: TimeInterval) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            idle(ms: 33)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
     }
 
