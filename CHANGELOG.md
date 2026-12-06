@@ -9,6 +9,14 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+Voice fine control listens continuously: one press of the microphone starts a session that listens again by itself
+after each phrase, pauses while a hand is on the controls, a cue is playing or the last stop is not yet answered, and
+plays a short tick when it resumes after a pause. A phrase not understood is felt, not said; silence is neither said
+nor felt. The session ends with another press, when the control goes away, after two minutes with no accepted command
+and no hand on the controls (said once), or after three listens that broke off or ten quick silences in a row. A
+session's listen waits up to 50 s for a first word. Haptics may play while recording. The setting is on by default;
+`-voiceContinuous NO` gives one listen per press, as in 1.8.0.
+
 ## 1.8.0 (2026-12-06)
 
 Voice fine control: with its switch on, say a short command such as 「前進一點」 on the operating screen and the arm moves
