@@ -54,8 +54,20 @@ on and ready, with the line about the phone call; S7a has both switches off. Not
 
 - the aids' page: its last row, Voice (語音), which says which of the two voice switches is on, or Off, and opens the
   Voice page;
-- the Voice page once a check has finished: the check's summary and round 2's phrasings that were not understood,
-  under the test switch.
+- the Voice page once a check has finished: the check's summary and round 2's phrasings that were not understood.
+
+What the frames show differs from the app since continuous listening (`docs/ARCHITECTURE.md`, "Continuous
+listening"):
+
+- "Voice fine control (test)" and its line are no longer on the page; the check is turned on only by launch argument,
+  and the aids' page's Voice row names it only then.
+- With voice fine control on, the page goes on under its line: the setting 「連續聆聽」 ("Keep listening", on by
+  default) with what it does under it, then the section 「可以說的話」 ("What you can say"), one row per meaning of the
+  phrase table (the six directions with 「一點」 and this arm's distance, the first direction with one, two and three
+  centimetres, 「再一點」 with its distance, and the jaws), each with the other words that mean the same. The page
+  scrolls on a 667 pt screen.
+- The ready line has two wordings: with 「連續聆聽」 on, one tap and it keeps listening until the next tap; off, each
+  tap listens once (the wording S7 draws).
 
 ## Voice fine control's microphone
 
@@ -74,6 +86,18 @@ Chinese: ready, listening and accepted as above; a command refused, its reason, 
 heard; not understood, 「沒聽懂」 over what was heard; nothing heard, 「沒聽到」 over the example; broke off, 「再說一次」;
 could not start, 「語音不能用」, over 「請開啟 Siri 與聽寫」 when Siri and Dictation are off; something held, 「先放開」;
 the gate, 「現在不行」; a move that stopped short, 「沒走完」 over what was heard.
+
+Not drawn yet, since continuous listening:
+
+- the second line names an example in more states, and the example changes: 「例如「<example>」」 under ready,
+  nothing heard, listening and not understood, one of 「前進一點」, 「往左兩公分」, 「再一點」, 「夾緊」 and 「張開」 in
+  turn, the next after 4 s or at a listen's start (O19a's listening line 2 is no longer empty);
+- not understood is 「沒聽懂「<heard>」」 over the example (a heard text longer than 8 characters is cut and ends in
+  「…」), no longer 「沒聽懂」 over what was heard;
+- two states of a session: paused, 「暫停聆聽」 alone, drawn as ready (`mic.fill` on the card colour), while the app
+  speaks, the arm moves or a hand is on the controls; and listening after a miss, drawn as listening (`waveform` on
+  amber) with the not-understood line over the example;
+- the GO tick has a second use: in a session it is felt when the app listens again after a pause.
 
 `docs/figma-map.md` maps the file's older Mockup v2 frames, which show the screens the app had before 1.0.0.
 
