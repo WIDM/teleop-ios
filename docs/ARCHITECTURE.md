@@ -497,7 +497,8 @@ and the stored `voiceCheck` value is no longer read (it is left as it is). It mo
 refused or unsupported was found: the row that did, with how to run the check (`VoiceCheckWords.status`), left the
 page with the switch. There is no network fallback: the request requires on-device recognition. The permissions are
 read again whenever the app is active again (`appBecameActive`), so allowing them in the iPhone's Settings shows the
-mic without opening the app again. The `settings` line of `session.log` always carries `voiceCheck=`. Once a check
+mic on coming back to the app, with no need to quit and start it again. The `settings` line of `session.log`
+always carries `voiceCheck=`. Once a check
 has finished in this run of the app, a section of the Voice page shows its summary (`VoiceCheckModel.lastSummary`, kept in memory only) and, in a section of its own, every
 round 2 heard text that was not understood, one per row; the page scrolls.
 
