@@ -599,7 +599,8 @@ final class VoiceControlModel {
     }
 
     /// The session may not listen now, for `reason`: recorded once, with its first reason, until the next listen
-    /// starts. A tick still waiting is dropped with the start that waited for it.
+    /// starts. A start still scheduled and a tick still waiting are dropped, so the resume asks again from the first
+    /// look and waits its `resumeAfterPause`.
     private func markPause(_ reason: Pause) {
         guard sessionOn else { return }
         if pauseReason == nil {
@@ -608,11 +609,11 @@ final class VoiceControlModel {
             sessionRecord("paused", ["why": reason.rawValue])
         }
         pausedSinceListen = true
+        scheduledLook?()
+        scheduledLook = nil
         if waitingTick {
             waitingTick = false
             dropListenAgain()
-            scheduledLook?()
-            scheduledLook = nil
         }
         show(result)
     }

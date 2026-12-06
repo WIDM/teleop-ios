@@ -294,6 +294,26 @@ final class VoiceContinuousTests: XCTestCase {
         }
     }
 
+    /// A start already scheduled (here after a miss) does not outlive a pause: the resume waits its own delay and
+    /// plays its tick, however late in the first wait the pause ended.
+    func testAPauseDropsAStartAlreadyScheduledAndTheResumeWaitsItsOwnDelay() {
+        bringUp()
+        press()
+        ears.hear("網上一點", final: true)
+        run(ms: 33)
+        XCTAssertEqual(later.pending, 1, "the next listen is scheduled")
+        touch(.began, id: 4, at: gear)
+        run(ms: 900)
+        XCTAssertEqual(later.pending, 0, "the pause drops it")
+        touch(.cancelled, id: 4, at: gear)
+        let released = clock
+        let played = goes
+        XCTAssertTrue(untilTheNextListen())
+        let waited = Int((VoiceControlModel.resumeAfterPause + VoiceControlModel.listenAfterTick) * 1000)
+        XCTAssertGreaterThanOrEqual(clock - released, waited, "the pause's delay and the tick, from the release")
+        XCTAssertEqual(goes, played + 1, "the tick is felt")
+    }
+
     // MARK: 5. The press
 
     func testAPressWithTheSessionOnEndsIt() {
