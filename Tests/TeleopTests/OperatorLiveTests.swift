@@ -2,7 +2,8 @@ import TeleopCore
 import XCTest
 @testable import Teleop
 
-/// The raw-input pick-and-place of `LocalPickAndPlaceTests`, one test per mode, against a real server on this Mac
+/// The raw-input pick-and-place of `LocalPickAndPlaceTests`, one test per mode, and its spoken pick and place in one
+/// listening session, against a real server on this Mac
 /// (port 8765: Isaac Sim behind the relay; `TEST_RUNNER_TELEOP_ADDRESS` names another address). It moves the
 /// simulated arm, so it runs only in the Live test plan and only when asked, as `ServerMotionTests` does:
 ///
@@ -21,12 +22,14 @@ import XCTest
 final class OperatorLiveTests: XCTestCase {
     private var hand: ScriptedOperator!
 
-    private func start(_ mode: ControlMode, profile: RobotProfile = TestProfiles.so101) throws {
+    private func start(
+        _ mode: ControlMode, profile: RobotProfile = TestProfiles.so101, voice: VoiceStandIns? = nil
+    ) throws {
         guard ProcessInfo.processInfo.environment["TELEOP_MOTION"] != nil else {
             throw XCTSkip("set TEST_RUNNER_TELEOP_MOTION=1 to drive the server")
         }
         let address = ScriptedOperator.liveServerAddress
-        hand = ScriptedOperator(address: address, mode: mode, smoothing: 0.3, profile: profile)
+        hand = ScriptedOperator(address: address, mode: mode, smoothing: 0.3, profile: profile, voice: voice)
         guard hand.connect(within: 4) else { throw XCTSkip("no server on \(address)") }
         let model = hand.model!
         hand.step = "the reset before the run"
@@ -57,6 +60,15 @@ final class OperatorLiveTests: XCTestCase {
     func testPickAndPlaceButtons() throws {
         try start(.buttons)
         try hand.pickAndPlace(warmUpHolds: 0)
+    }
+
+    /// The approach by hand, one press of the microphone, then the alignment, the descent and the close spoken, the
+    /// lift and the carry by hand, the last lowering and the open spoken, all in one listening session
+    /// (`ScriptedOperator.spokenPickAndPlace`). Besides the `PICK RUN` facts its `SPOKEN PICK RUN` line counts the
+    /// phrases said, accepted and refused, the listens the session started and its pauses by reason.
+    func testSpokenPickAndPlaceInOneSessionSchemeA() throws {
+        try start(.screenTurns, voice: ScriptedOperator.speakingStandIns())
+        try hand.spokenPickAndPlace()
     }
 
     /// The direction check (`DirectionCheck`) against the real server: six 1 cm moves, each read back from the server's
