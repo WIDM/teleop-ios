@@ -568,7 +568,7 @@ final class VoiceContinuousTests: XCTestCase {
         ears.hear("前進一點", final: true)
         finishTheHold()
         XCTAssertTrue(untilTheNextListen())
-        XCTAssertEqual(ticks, 2, "after a move")
+        XCTAssertEqual(goes, 3, "after a move: the move's own GO, and the tick")
     }
 
     /// A tick behind a pattern still playing waits and plays; the listen starts after it, and not at all if the third
