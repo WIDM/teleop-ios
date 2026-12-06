@@ -250,13 +250,13 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
 
 - A screen to choose or import a robot profile, and a server that sends its own: one build drives one arm, chosen when
   the build is made.
-- Voice commands that move the arm. Choosing the movement axis by voice is an unfinished experiment, shown only when
-  the app is launched with `-voiceEntry YES` (the voice check's mic is not shown then); the voice check above listens
-  only. The rules of a spoken move and a spoken jaw hold are in the code with their tests, behind a door nothing on
-  the screen calls yet (docs/ARCHITECTURE.md, "The spoken door"): no button, string or sound of its own, so a person
-  using the app sees what 1.7.0 shows. On the in-app server model sixty spoken moves of "a little" each travelled
-  9.2 to 10.0 mm; on a simulated SO-101 arm (physics simulation) 59 of 60 settled at 8.1 to 9.9 mm (Voice fine
-  control, above).
+- Voice beyond voice fine control's fixed phrases (above). There is no spoken stop: a spoken move is ended by a touch,
+  a key, the microphone or STOP. The wrist has no spoken command; the phrases move the arm in the six directions, ask
+  for "a little more" and close or open the jaws. The phrases are a fixed Taiwan Mandarin table recognised on the
+  phone: there are no English commands, and a phrase inside a longer sentence is not taken. A tap listens once;
+  nothing listens all the time. There is no microphone in Buttons or with Fine controls open. Choosing the movement
+  axis by voice is an unfinished experiment, shown only when the app is launched with `-voiceEntry YES`; neither the
+  voice check's microphone nor voice fine control's is shown then, and the spoken door refuses every phrase.
 - Wrist buttons in buttons mode. They exist only on the Wrist page of Fine controls in the phone modes.
 - Distribution through TestFlight is handled in App Store Connect, outside the repository. The repository has what an
   upload needs (the privacy manifest `App/PrivacyInfo.xcprivacy`, which declares the install code as a device
