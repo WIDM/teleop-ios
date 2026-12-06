@@ -148,4 +148,24 @@ final class VoiceControlUITests: XCTestCase {
             }
         }
     }
+
+    /// With continuous listening on, a press starts a session: the control listens, with an example under it, and
+    /// goes on listening (the stand-in hears nothing until stopped); a second press ends it and the control is ready.
+    func testAPressWithContinuousOnListensUntilASecondPress() {
+        for language in ["en", "zh-Hant"] {
+            let app = launch(
+                ["-voiceControlSilent", "YES", "-voiceContinuous", "YES", "-voiceControlExample", "0"],
+                language: language)
+            expect(app, "voice_control.mic")
+            let mic = app.element("voice_control.mic")
+            mic.tap()
+            expectLabel(mic, language == "en" ? "Speak now" : "請說", timeout: 5)
+            XCTAssertEqual(mic.value as? String, language == "en" ? "For example 「前進一點」" : "例如「前進一點」", language)
+            attachScreenshot("voice-control-session-listening-\(language)")
+            mic.tap()
+            expectLabel(mic, language == "en" ? "Tap to speak" : "按一下說話", timeout: 5)
+            XCTAssertEqual(mic.value as? String, language == "en" ? "For example 「前進一點」" : "例如「前進一點」", language)
+            app.terminate()
+        }
+    }
 }

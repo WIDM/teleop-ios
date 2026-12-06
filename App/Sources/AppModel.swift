@@ -1158,12 +1158,16 @@ final class AppModel {
     }
 
     /// The device's recogniser for the table's phrases, or under `-voiceCheckHears <text>` or `-voiceControlHears
-    /// <text>` a stand-in that hears it (the two share one listener, so one recogniser).
+    /// <text>` a stand-in that hears it (the two share one listener, so one recogniser), or under
+    /// `-voiceControlSilent YES` a stand-in that listens and hears nothing until it is stopped.
     /// It prepares no audio: the launch set the category. `system`: tests stand in for the system's steps of a listen.
     static func voiceCheckRecognizer(system: AxisSpeechSystem = .device) -> AxisSpeechRecognizing {
         let defaults = UserDefaults.standard
         if let text = defaults.string(forKey: "voiceCheckHears") ?? defaults.string(forKey: "voiceControlHears") {
             return ScriptedVoiceRecognizer(hears: text)
+        }
+        if defaults.volatileDomain(forName: UserDefaults.argumentDomain)["voiceControlSilent"] as? String == "YES" {
+            return ScriptedVoiceRecognizer(hears: nil)
         }
         return AxisSpeechRecognizer(vocabulary: .voiceCommands, preparesAudio: false, system: system)
     }
