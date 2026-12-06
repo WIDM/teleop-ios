@@ -1,6 +1,6 @@
 # Status
 
-What the app does at version 1.7.0 (40), what is known not to work, and what version 1 leaves out. How each part works
+What the app does at version 1.8.0 (42), what is known not to work, and what version 1 leaves out. How each part works
 is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 
 ## Works, and the default tests cover it
@@ -68,9 +68,16 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   the distance from the profile) and its sentence is cut by any ending but arrived and unmeasured; a refusal, a phrase
   not understood, nothing heard or a listen that broke off is shown on the microphone's two lines and said. Every
   listen writes `voice_listen` lines, three of them as telemetry. The tests feed the recogniser text, in practice, on
-  a scripted link and against the server model; the real microphone, the recognition rate, travel on the lab's
-  simulator, haptics felt while the microphone is on and the first sentence after opening the app need a phone and
-  step 4's script. No Figma frame has the microphone yet.
+  a scripted link and against the server model. On a simulated SO-101 arm (physics simulation), on 2026-12-06, "a
+  little" (the profile's 1 cm) was given to the recogniser as text, with no real voice, ten times in each of the six
+  directions: 59 of the 60 moves were measured, settled at 8.1 to 9.9 mm and all ended arrived, none at the time
+  limit; the sixtieth ended early when the server refused it (Known not to work). Aligning by spoken phrases and
+  then picking and placing passed twice in that run, a third try was void when
+  the network connection dropped, and an earlier trial run passed once more. The real microphone, the recognition
+  rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
+  the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
+  ready, listening and with a command accepted (frames O19, O19a, O19b), every result in a table beside them, and the
+  Voice page (S7, S7a); the aids' page's Voice row is not drawn yet (docs/parity.md).
 - A voice check behind a test switch, "Voice fine control (test)", on the Voice page that the aids' page's last row
   opens, off by default; the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition, and the row says it is ready, that a permission was refused and where to allow it, or that this
@@ -234,17 +241,27 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   has come on that connection.
 - The install code is kept in the app's settings, so a phone restored from another phone's backup has that phone's
   code, and the server's log cannot tell the two apart.
+- A spoken move can end early. On the simulated SO-101 arm on 2026-12-06, one move of "a little" in 60, a "back",
+  stopped after 4.4 mm: the server refused one of the short holds a spoken move is made of. The app then says
+  "Stopped here. The server refused that move." (「停在這裡。伺服器拒絕了這個動作。」) with the LET GO haptic, and the
+  microphone goes back to "Tap to speak" (「按一下說話」), not to "Did not get all the way" (「沒走完」), which is only
+  for the time limit and a blocked move. The app does not carry on by itself; the operator says the command again.
+  "Back" from the start pose is the move nearest its time limit: 2.5 to 2.9 s of the 3 s allowed. "A little
+  more" (5 mm) stopped at 3.4 to 5.0 mm, which counts as arrived since the arrive tolerance is 2 mm; "a little
+  more" down, said after a move down, travelled only 1.4 mm (0.5 mm in an earlier trial run) and ended at the time
+  limit both times it was tried.
 
 ## Left out of version 1
 
 - A screen to choose or import a robot profile, and a server that sends its own: one build drives one arm, chosen when
   the build is made.
-- Voice commands that move the arm. Choosing the movement axis by voice is an unfinished experiment, shown only when
-  the app is launched with `-voiceEntry YES` (the voice check's mic is not shown then); the voice check above listens
-  only. The rules of a spoken move and a spoken jaw hold are in the code with their tests, behind a door nothing on
-  the screen calls yet (docs/ARCHITECTURE.md, "The spoken door"): no button, string or sound of its own, so a person
-  using the app sees what 1.7.0 shows. On the in-app server model sixty spoken moves of "a little" each travelled
-  9.2 to 10.0 mm; the lab's simulator has not measured them.
+- Voice beyond voice fine control's fixed phrases (above). There is no spoken stop: a spoken move is ended by a touch,
+  a key, the microphone or STOP. The wrist has no spoken command; the phrases move the arm in the six directions, ask
+  for "a little more" and close or open the jaws. The phrases are a fixed Taiwan Mandarin table recognised on the
+  phone: there are no English commands, and a phrase inside a longer sentence is not taken. A tap listens once;
+  nothing listens all the time. There is no microphone in Buttons or with Fine controls open. Choosing the movement
+  axis by voice is an unfinished experiment, shown only when the app is launched with `-voiceEntry YES`; neither the
+  voice check's microphone nor voice fine control's is shown then, and the spoken door refuses every phrase.
 - Wrist buttons in buttons mode. They exist only on the Wrist page of Fine controls in the phone modes.
 - Distribution through TestFlight is handled in App Store Connect, outside the repository. The repository has what an
   upload needs (the privacy manifest `App/PrivacyInfo.xcprivacy`, which declares the install code as a device

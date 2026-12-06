@@ -31,6 +31,9 @@ O17b	Buttons · stopped · left hand	320:479	320:548	320:617
 O17c	Buttons · practice	320:686	320:788	320:892
 O18	Fine controls · Move	355:227	355:296	355:365
 O18a	Fine controls · Wrist	355:434	355:515	355:596
+O19	Voice · mic ready	415:340	415:396	415:452
+O19a	Voice · listening	415:508	415:564	415:620
+O19b	Voice · command accepted	415:676	415:732	415:788
 S2	Permissions	321:107	321:125	-
 T1	Tutorial 1 of 3	321:143	321:159	-
 T2	Tutorial 2 of 3	321:175	321:190	-
@@ -51,13 +54,14 @@ S6	Settings · practice	322:391	322:485	-
 S6a	Settings · practice, lower rows	322:579	322:650	-
 S6b	Settings · connected, lower rows	322:721	322:789	-
 S6c	Settings · robot stopped	322:857	322:928	-
+S7	Voice · fine control on	414:336	414:423	-
+S7a	Voice · both off	414:510	414:597	-
 # Not drawn yet, so no frame and no node: what version 1.1.0 adds (docs/parity.md, "Not drawn yet").
 # the Aids button in the Settings header and the aids' page it opens; Locked on; Going; the line after an ending;
 # the two refusals of a tap; the guide's arrows, shadow, lowest line, outside-the-work-area line and white cross;
 # the tutorial's new lines.
-# Not drawn yet either: the Voice row last on the aids' page, which says which voice switch is on, or Off, and the
-# Voice page it opens, with voice fine control's switch and its line, the test switch and its line, and the check's
-# summary (docs/parity.md, "Not drawn yet: the Voice page").
-# Not drawn yet either: voice fine control's microphone in the bottom row's left slot of a phone mode, and its
-# results: ready, listening, accepted, refused, not understood, nothing heard, broke off, could not start, something
-# held, not now, stopped short (docs/parity.md, "Not drawn yet: voice fine control's microphone").
+# Not drawn yet either: the Voice row last on the aids' page, which says which voice switch is on, or Off; and on the
+# Voice page, the check's summary under the test switch (docs/parity.md, "The Voice page").
+# Not frames, so not listed above: the table of every result of voice fine control's microphone, 413:248; the note
+# on what 1.8.0 adds, 413:454; the microphone capsule's local component, 412:258 (docs/parity.md, "Voice fine
+# control's microphone").
