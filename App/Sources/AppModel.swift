@@ -342,6 +342,8 @@ final class AppModel {
     ///     launch arguments, the saved test switch is written off). With a profile that has no `voice` section the voice control counts as off.
     ///   - voiceContinuous: voice fine control's continuous setting in place of the saved one (nil reads it, on by
     ///     default; `-voiceContinuous YES|NO` pins it for one launch); giving it writes nothing.
+    ///   - voiceLater: runs a continuous-listening session's delayed looks, `(seconds, work) -> cancel`; nil: the main
+    ///     queue. Tests run them by hand.
     init(
         start: Route = .s2,
         haptics: HapticsPlaying? = nil,
@@ -366,6 +368,7 @@ final class AppModel {
         voiceCheckOn: Bool? = nil,
         voiceControlOn: Bool? = nil,
         voiceContinuous: Bool? = nil,
+        voiceLater: ((TimeInterval, @escaping () -> Void) -> () -> Void)? = nil,
         sessionRecord: SessionRecord = .shared,
         experimentTiming: ExperimentTiming? = nil
     ) {
@@ -472,7 +475,11 @@ final class AppModel {
             self?.voiceCheck.cueStarting()
             self?.voiceControl.cancel(reason: "cue_audio")
         }
-        cues.onAudioSettled = { [weak self] in self?.resumeVoiceListening() }
+        cues.onAudioSettled = { [weak self] in
+            self?.resumeVoiceListening()
+            self?.voiceControl.resumeIfDue()
+        }
+        cues.onListenAgainSettled = { [weak self] in self?.voiceControl.listenAgainSettled(played: $0) }
         self.axisRecognizer.onEvent = { [weak self] epoch, event in self?.voiceRecognition(epoch: epoch, event: event) }
         voiceListener.mayListen = { [weak self] in self?.voiceListenAllowed == true }
         voiceListener.whenHapticsAnswered { [weak sessionRecord] in
@@ -493,6 +500,13 @@ final class AppModel {
         voiceControl.speak = { [weak self] in self?.cues.sayVoiceCheck($0) }
         voiceControl.stopRepeatBack = { [weak self] in self?.cues.cancelVoiceCheckSpeech(reason: $0) }
         voiceControl.raise = { [weak self] in self?.raise(.voiceControl($0)) }
+        voiceControl.listenRecordLocal = { [weak self] in self?.voiceListenRecord($0, $1, telemetry: false) }
+        voiceControl.sessionRecord = { [weak self] in self?.voiceSessionRecord($0, $1) }
+        voiceControl.clockMs = nowMs
+        voiceControl.later = voiceLater ?? Self.mainQueueLater
+        voiceControl.blocker = { [weak self] in self?.voiceSessionBlocker() ?? .gone }
+        voiceControl.dropListenAgain = { [weak self] in self?.cues.dropListenAgain() }
+        voiceControl.forgetSpokenDirection = { [weak self] in self?.controller?.forgetSpokenDirection() }
         cues.currentHold = { [weak self] in self?.currentHold }
         cues.isReady = { [weak self] in self?.readyToAnnounce == true }
         cues.onLog = { [weak self] in self?.log("~ \($0)") }
@@ -904,19 +918,64 @@ final class AppModel {
         } else if controller?.holdsAnything == false {
             voiceControl.nothingHeld()
         }
+        guard voiceControl.sessionOn, let controller else { return }
+        let held = controller.holdsAnything
+        if held || !voiceInputIdle { voiceControl.handActive() }
+        if voiceControl.idleLimitReached { return voiceControl.endSession(.idle) }
+        // In a session a finger resting on the gear or the top band also ends a listen, not only an input.
+        if held, voiceControl.listening { voiceControl.cancel(reason: "input") }
+        voiceControl.resumeIfDue()
     }
+
+    /// What keeps a continuous-listening session from listening now, in the order the design asks: the control gone
+    /// (no pause: the refresh ends the session), something held, the app's own audio, the rest of the gate, a press in
+    /// progress, the last stop unanswered (the door's own barrier).
+    private func voiceSessionBlocker() -> VoiceControlModel.Blocker? {
+        guard voiceControlDrawn, let controller else { return .gone }
+        if controller.holdsAnything { return .held }
+        if cues.hasAudio { return .audio }
+        if !voiceListenAllowed { return .gate }
+        if voiceControl.pressInProgress { return .press }
+        if session.state.liveLink,
+            !link.lastStopAnswered || (link.positionsReported && !link.armHeardAfterLastStop)
+        {
+            return .stopUnanswered
+        }
+        return nil
+    }
+
+    /// Runs `work` on the main queue after `seconds`; the returned closure cancels it.
+    static func mainQueueLater(_ seconds: TimeInterval, _ work: @escaping () -> Void) -> () -> Void {
+        let item = DispatchWorkItem(block: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+        return { item.cancel() }
+    }
+
+    /// A continuous-listening session is on: the controller's step makes any lift of the microphone end it.
+    var voiceSessionOn: Bool { voiceControl.sessionOn }
 
     /// The touch went down on voice fine control's microphone.
     func voiceControlDown() {
         guard voiceControlDrawn else { return }
         controller.voiceControlDown()
+        voiceControl.pressBegan()
     }
 
     /// The touch ended inside voice fine control's microphone while it is drawn. A control that vanished under the
     /// finger starts nothing.
     func voiceControlLift() {
-        guard voiceControlDrawn else { return }
-        controller.voiceControlLift { [weak self] in self?.voiceControlLifted($0) }
+        guard voiceControlDrawn else { return voiceControl.pressEnded() }
+        controller.voiceControlLift { [weak self] in
+            self?.voiceControl.pressEnded()
+            self?.voiceControlLifted($0)
+        }
+    }
+
+    /// The touch on voice fine control's microphone ended some other way: off the control, cancelled by the system, or
+    /// with the control gone. A session goes on and listens again; outside one nothing changes.
+    func voiceControlTouchEnded() {
+        voiceControl.pressEnded()
+        voiceControl.resumeIfDue()
     }
 
     /// The controller's step judges a lift: a listen in progress is cancelled, something held says let go first, a
@@ -980,10 +1039,10 @@ final class AppModel {
 
     /// Each listen event of voice fine control goes to the phone's diagnostic record as `voice_listen <event> k=v...`;
     /// a listen that could not start, each ending and each outcome also go out as telemetry.
-    private func voiceListenRecord(_ kind: String, _ details: [String: Any]) {
+    private func voiceListenRecord(_ kind: String, _ details: [String: Any], telemetry: Bool = true) {
         sessionRecord.note(
             "voice_listen " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
-        if Self.voiceListenTelemetry.contains(kind) {
+        if telemetry, Self.voiceListenTelemetry.contains(kind) {
             experimentTiming.event(kind: "voice_listen_" + kind, details: details)
         }
         onVoiceListenEvent?(kind, details)
@@ -991,6 +1050,24 @@ final class AppModel {
 
     /// Tests: every listen event of voice fine control, as recorded.
     @ObservationIgnored var onVoiceListenEvent: ((String, [String: Any]) -> Void)?
+
+    /// The session events that also go out as telemetry, kind `voice_session_<event>`, when the link's telemetry is on;
+    /// a set of their own, apart from the listens'.
+    static let voiceSessionTelemetry: Set<String> = ["started", "ended"]
+
+    /// Each continuous-listening session event goes to the phone's diagnostic record as `voice_session <event> k=v...`;
+    /// its start and end also go out as telemetry.
+    private func voiceSessionRecord(_ kind: String, _ details: [String: Any]) {
+        sessionRecord.note(
+            (["voice_session", kind] + details.map { "\($0.key)=\($0.value)" }.sorted()).joined(separator: " "))
+        if Self.voiceSessionTelemetry.contains(kind) {
+            experimentTiming.event(kind: "voice_session_" + kind, details: details)
+        }
+        onVoiceSessionEvent?(kind, details)
+    }
+
+    /// Tests: every session event of voice fine control, as recorded.
+    @ObservationIgnored var onVoiceSessionEvent: ((String, [String: Any]) -> Void)?
 
     // MARK: Spoken moves
 
@@ -2172,9 +2249,10 @@ final class AppModel {
         let language = language.rawValue
         let voiceCheck = voiceCheck.on
         let voiceControl = voiceControl.on
+        let voiceContinuous = self.voiceControl.continuous
         sessionRecord.noteLater {
             "settings mode=\(mode) hand=\(hand) taskAid=\(taskAid) assist=\(assist) lock=\(lock) language=\(language)"
-                + " voiceCheck=\(voiceCheck) voiceControl=\(voiceControl)"
+                + " voiceCheck=\(voiceCheck) voiceControl=\(voiceControl) voiceContinuous=\(voiceContinuous)"
         }
     }
 

@@ -519,7 +519,11 @@ final class OperatingController {
                 voicePressEndedHold = spokenHoldLive
                 if spokenHoldLive { endSpokenHolds(.input) }
             case .voiceLift:
-                if voicePressEndedHold || spokenHoldLive {
+                if model.voiceSessionOn {
+                    // With a session on, any lift ends it: also one whose touch going down ended a spoken hold.
+                    voicePressEndedHold = false
+                    voiceLift = .cancel
+                } else if voicePressEndedHold || spokenHoldLive {
                     voicePressEndedHold = false
                     voiceLift = .nothing
                 } else {

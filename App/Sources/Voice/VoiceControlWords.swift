@@ -33,7 +33,8 @@ extension VoiceControlWords {
         case .listening: return L10n.string("voice_control.listening")
         case .accepted(let command): return VoiceCheckWords.repeatBack(command, voice: voice)
         case .refused(let refusal): return refusalLine(refusal, largestStepM: voice?.maxStepM)
-        case .notUnderstood: return L10n.string("voice_control.not_understood")
+        case .notUnderstood, .listeningAfterMiss: return L10n.string("voice_control.not_understood")
+        case .paused: return L10n.string("voice_control.paused")
         case .nothingHeard: return L10n.string("voice_control.nothing_heard")
         case .brokeOff: return L10n.string("voice_control.say_again")
         case .couldNotStart: return L10n.string("voice_control.could_not_start")
@@ -49,9 +50,12 @@ extension VoiceControlWords {
         case .ready, .nothingHeard: return L10n.string("voice_control.example")
         case .accepted, .refused, .notUnderstood, .stoppedShort:
             return String(format: L10n.string("voice_control.heard"), result.heard ?? "")
+        case .listeningAfterMiss:
+            // A listen that broke off has no text to show.
+            return result.heard.map { String(format: L10n.string("voice_control.heard"), $0) } ?? ""
         case .couldNotStart(let failure):
             return failure == .unavailable ? L10n.string("voice_control.siri_dictation") : ""
-        case .listening, .brokeOff, .held, .notNow: return ""
+        case .listening, .brokeOff, .held, .notNow, .paused: return ""
         }
     }
 

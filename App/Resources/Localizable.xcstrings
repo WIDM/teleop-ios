@@ -4864,6 +4864,22 @@
         }
       }
     },
+    "voice_control.paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停聆聽"
+          }
+        }
+      }
+    },
     "voice_control.heard": {
       "localizations": {
         "en": {
