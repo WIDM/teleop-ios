@@ -1047,12 +1047,16 @@ final class AppModel {
             "voice_listen " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         if telemetry, Self.voiceListenTelemetry.contains(kind) {
             experimentTiming.event(kind: "voice_listen_" + kind, details: details)
+            onVoiceListenTelemetry?(kind, details)
         }
         onVoiceListenEvent?(kind, details)
     }
 
     /// Tests: every listen event of voice fine control, as recorded.
     @ObservationIgnored var onVoiceListenEvent: ((String, [String: Any]) -> Void)?
+
+    /// Tests: every listen event of voice fine control that goes out as telemetry when the link's telemetry is on.
+    @ObservationIgnored var onVoiceListenTelemetry: ((String, [String: Any]) -> Void)?
 
     /// The session events that also go out as telemetry, kind `voice_session_<event>`, when the link's telemetry is on;
     /// a set of their own, apart from the listens'.
