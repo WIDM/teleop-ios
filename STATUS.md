@@ -263,10 +263,9 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   for "a little more" and close or open the jaws. The phrases are a fixed Taiwan Mandarin table recognised on the
   phone: there are no English commands, and a phrase inside a longer sentence is not taken. There is no wake word:
   voice fine control and the voice check start listening only with a press of the microphone. There is no microphone
-  in Buttons or with Fine controls open.
-  Choosing the movement axis by voice is an unfinished experiment, shown only when the app is launched with
-  `-voiceEntry YES`; neither the voice check's microphone nor voice fine control's is shown then, and the spoken door
-  refuses every phrase.
+  in Buttons or with Fine controls open. Choosing the movement axis by voice is an unfinished experiment, shown only
+  when the app is launched with `-voiceEntry YES`; neither the voice check's microphone nor voice fine control's is
+  shown then, and the spoken door refuses every phrase.
 - Wrist buttons in buttons mode. They exist only on the Wrist page of Fine controls in the phone modes.
 - Distribution through TestFlight is handled in App Store Connect, outside the repository. The repository has what an
   upload needs (the privacy manifest `App/PrivacyInfo.xcprivacy`, which declares the install code as a device
