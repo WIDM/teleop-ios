@@ -80,13 +80,14 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   picking and placing passed twice in that run, a third try was void when the network connection dropped, and an
   earlier trial run passed once more. On the same simulated arm, on 2026-12-07, a scripted operator pressed the
   microphone once, made the coarse moves by hand and gave the rest to the recogniser as text: the server counted the
-  pick and place in four runs in a row, each with 9 to 13 phrases, all accepted. A run before the script's last change
-  released the object 4 cm beside the goal; the app refused no phrase in it. The real microphone, the recognition
-  rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
-  the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
-  ready, listening, paused, listening after a miss and with a command accepted (frames O19 to O19d), every result in
-  a table beside them, and the Voice page (S7, S7a, S7b); the aids' page's Voice row is not drawn yet
-  (docs/parity.md).
+  pick and place in four runs in a row, each with 9 to 13 phrases, all accepted. With the object held, the app steers
+  the arm's own point and the jaws travel further than the phrase says; each passing run had a phrase that ended at
+  its time limit. A run before the script's last change released the object 4 cm beside the goal; the app refused no
+  phrase in it. The real microphone, the recognition rate, whether haptics are felt while the microphone is on, and
+  whether the first sentence said back after opening the app comes late or not at all have not been tried on a real
+  iPhone. Figma's Mockup v3 draws the microphone ready, listening, paused, listening after a miss and with a command
+  accepted (frames O19 to O19d), every result in a table beside them, and the Voice page (S7, S7a, S7b); the aids'
+  page's Voice row is not drawn yet (docs/parity.md).
 - A voice check, "Voice fine control (test)", turned on for one launch only by the launch argument `-voiceCheck YES`
   (its switch is no longer on the Voice page, and a stored value is not read); the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition; it never falls back to the network. The line that said whether it was ready and how to test left the
