@@ -7,8 +7,15 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
-## Unreleased
+## 1.10.0 (2026-12-08)
 
+A sentence that repeats is said once, and a spoken move the server stops for a contact or a joint limit is followed by a
+1 cm lift.
+
+- **A repeated sentence is said once.** A server refusal is held back for 3 s like the app's own refusals, by its kind
+  (touching something, a joint limit, out of reach), so presses refused one after another no longer queue the same
+  reason for many seconds after they stop. A sentence that is being said or already waits is not queued again, so two
+  equal sentences in a row come out once.
 - **A spoken move the server stops for touching something or for a joint limit is followed by a 1 cm lift.** When the
   server ends a voice move for a path that touched something (for example `tool_measured_corridor`) or a joint at its
   limit (`tool_joint_limit`), at the start or midway, the app lifts the arm 1 cm on the body's path, the one the server
