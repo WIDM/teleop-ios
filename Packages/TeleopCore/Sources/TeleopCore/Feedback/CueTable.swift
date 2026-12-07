@@ -124,6 +124,8 @@ public enum SpeechKey: String, CaseIterable, Sendable {
     case voiceDirectionFirst = "say.voice_control.direction_first"
     case voiceTooLong = "say.voice_control.too_long"
     case voiceTooFar = "say.voice_control.too_far"
+    /// A continuous-listening session ended by itself.
+    case voiceSessionEnded = "say.voice_control.session_ended"
 
     /// The phrase has one `%d`, filled from the event's numbers in order.
     public var takesNumber: Bool {
@@ -320,6 +322,12 @@ public enum CueTable {
         CueRow(.voiceControl(.tooLong), .no, say: [.voiceTooLong], .p2),
         CueRow(.voiceControl(.tooFar), .no, say: [.voiceTooFar], .p2),
         CueRow(.voiceControl(.notNow), .no),
+        // A continuous-listening session: a miss is felt and not spoken, so it cannot repeat as speech; the tick that
+        // says the app listens again is GO, which already means "your input is live"; a session that ended by itself
+        // is said, as the person may be looking at the arm.
+        CueRow(.voiceControl(.quietMiss), .no),
+        CueRow(.voiceControl(.listenAgain), .go),
+        CueRow(.voiceControl(.sessionIdleEnded), say: [.voiceSessionEnded], .p2),
 
         // A move nobody holds announces its start and ending. A waiting latch is cancelled when that move ends.
         // Latching has its own pattern, so it is never taken for GO.

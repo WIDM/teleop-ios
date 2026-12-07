@@ -1,4 +1,5 @@
 import AVFoundation
+import TeleopCore
 import XCTest
 @testable import Teleop
 
@@ -11,7 +12,7 @@ import XCTest
 /// `failsOnStart` fails inside the call that starts a listen, before any audio, as the device's can.
 final class VoiceCheckEars: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
-    var starts: [(epoch: Int, language: String)] = []
+    var starts: [(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing)] = []
     var stops = 0
     var listening: Int?
     /// False: a start does not report that it is listening, as when it fails before taking any audio.
@@ -22,9 +23,9 @@ final class VoiceCheckEars: AxisSpeechRecognizing {
     var failsOnStart: AxisSpeechFailure?
     /// Runs at the start of each `start`, so a test can see where it was called from.
     var onStartCall: (() -> Void)?
-    func start(epoch: Int, language: String) {
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing) {
         onStartCall?()
-        starts.append((epoch, language))
+        starts.append((epoch, language, timing))
         listening = epoch
         if let failure = failsOnStart {
             onEvent?(epoch, .failed(failure))
@@ -116,25 +117,29 @@ final class VoiceCheckCategory: VoiceCheckAudioSession {
     /// What the launch answers: whether recording was set.
     var sets = true
     var answersLate = false
-    private var pending: ((Bool) -> Void)?
-    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+    private var pending: ((LaunchAudio) -> Void)?
+    func recordAtLaunch(_ answer: @escaping (LaunchAudio) -> Void) {
         asked += 1
-        if answersLate { pending = answer } else { answer(sets) }
+        if answersLate { pending = answer } else { answer(LaunchAudio(recording: sets, hapticsWhileRecording: sets)) }
     }
     /// The late answer: whether recording was set.
     func answer(_ set: Bool) {
-        pending?(set)
+        pending?(LaunchAudio(recording: set, hapticsWhileRecording: set))
         pending = nil
     }
 }
 
 /// The audio session as `CueAudioSession` sets it, scripted: keeps each call, with playback's options, and can fail the
-/// recording category's `setCategory` or its `setActive`, as during a call. Used on the session's queue; read on the
-/// main queue after `CueAudioSession.afterPendingChanges`.
+/// recording category's `setCategory` or its `setActive`, as during a call. The haptics option is noted apart from
+/// `calls` (`hapticsCalls`), and can throw (`hapticsFails`). Used on the session's queue; read on the main queue after
+/// `CueAudioSession.afterPendingChanges`.
 final class ScriptedAudioSession: CueSessionSetting {
     enum Failure { case category, active }
     var calls: [String] = []
     var fails: Failure?
+    /// Each call of the haptics option, with the category set when it came.
+    var hapticsCalls: [(allow: Bool, recording: Bool)] = []
+    var hapticsFails = false
     private var recording = false
     func setCategory(
         _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
@@ -147,6 +152,10 @@ final class ScriptedAudioSession: CueSessionSetting {
     func setActive(_ active: Bool) throws {
         calls.append("active")
         if recording, fails == .active { throw NSError(domain: "test", code: 2) }
+    }
+    func setAllowHapticsAndSystemSoundsDuringRecording(_ allow: Bool) throws {
+        hapticsCalls.append((allow, recording))
+        if hapticsFails { throw NSError(domain: "test", code: 3) }
     }
 }
 

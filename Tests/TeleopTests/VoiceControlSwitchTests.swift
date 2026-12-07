@@ -45,7 +45,7 @@ final class VoiceControlSwitchTests: XCTestCase {
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
             repeatBackSpeech: { SpySpeech() }, pose: { TestPose.portrait }, liveLink: false, profile: profile,
             voiceCheckRecognizer: ears, voiceCheckAccess: gate, voiceCheckAudio: category, voiceCheckOn: check,
-            voiceControlOn: control, sessionRecord: record)
+            voiceControlOn: control, voiceContinuous: false, sessionRecord: record)
         let recordCheck = model.voiceCheck.record
         model.voiceCheck.record = { [unowned self] kind, details in
             checkEvents.append((kind, details))
@@ -86,7 +86,8 @@ final class VoiceControlSwitchTests: XCTestCase {
         withSaved([VoiceControlModel.key, VoiceCheckModel.key]) {
             let fresh = AppModel(
                 start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-                voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+                voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
+                sessionRecord: SessionRecord(url: nil))
             XCTAssertFalse(fresh.voiceControlOn)
             XCTAssertFalse(fresh.voiceControl.readyToListen)
             XCTAssertTrue(fresh.voiceControl.available)
@@ -94,9 +95,10 @@ final class VoiceControlSwitchTests: XCTestCase {
             UserDefaults.standard.set(true, forKey: VoiceCheckModel.key)
             let testOnly = AppModel(
                 start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-                voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+                voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
+                sessionRecord: SessionRecord(url: nil))
             XCTAssertFalse(testOnly.voiceControlOn, "the stored test switch is not taken as its value")
-            XCTAssertTrue(testOnly.voiceCheckOn)
+            XCTAssertFalse(testOnly.voiceCheckOn, "a stored check is no longer read")
             XCTAssertNil(UserDefaults.standard.object(forKey: VoiceControlModel.key), "nothing written for it")
         }
     }
@@ -106,7 +108,8 @@ final class VoiceControlSwitchTests: XCTestCase {
             func launch() -> AppModel {
                 AppModel(
                     start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-                    voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
+                    voiceCheckAccess: VoiceCheckGate(now: .ready), voiceContinuous: false,
+                    sessionRecord: SessionRecord(url: nil))
             }
             let first = launch()
             XCTAssertFalse(first.voiceControlOn)
@@ -223,8 +226,8 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertFalse(controlEvents.contains { $0.0 == "readiness" })
     }
 
-    /// A launch that finds both stored on keeps the feature and writes the test switch off, before either model is
-    /// made; with the switches handed in, nothing is written.
+    /// A launch that finds both stored on keeps the feature; the stored check is not read, so the feature alone asks for
+    /// recording, and nothing is written for the check; with the switches handed in, nothing is written either.
     func testALaunchWithBothStoredKeepsTheFeature() {
         withSaved([VoiceControlModel.key, VoiceCheckModel.key]) {
             UserDefaults.standard.set(true, forKey: VoiceControlModel.key)
@@ -233,10 +236,12 @@ final class VoiceControlSwitchTests: XCTestCase {
             let model = AppModel(
                 start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
                 voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckAudio: launchCategory,
-                sessionRecord: SessionRecord(url: nil))
+                voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
             XCTAssertTrue(model.voiceControlOn)
             XCTAssertFalse(model.voiceCheckOn)
-            XCTAssertEqual(UserDefaults.standard.object(forKey: VoiceCheckModel.key) as? Bool, false, "written off")
+            XCTAssertEqual(
+                UserDefaults.standard.object(forKey: VoiceCheckModel.key) as? Bool, true,
+                "nothing written for the check")
             XCTAssertEqual(launchCategory.asked, 1, "one ask for recording")
             XCTAssertTrue(model.voiceControl.readyToListen)
 
@@ -340,10 +345,10 @@ final class VoiceControlSwitchTests: XCTestCase {
         let model = makeModel(check: false, control: true)
         var listens: [(String, [String: Any])] = []
         model.onVoiceListenEvent = { listens.append(($0, $1)) }
-        model.voiceControl.cancel(reason: "input")
+        model.voiceControl.cancel(reason: .input)
         XCTAssertTrue(listens.isEmpty, "no listen, nothing recorded")
         let listen = model.voiceListener.start(for: .control, language: "zh-TW") { _, _ in }
-        model.voiceControl.cancel(reason: "volume_key")
+        model.voiceControl.cancel(reason: .volumeKey)
         XCTAssertEqual(listens.map(\.0), ["cancelled"])
         XCTAssertEqual(listens.first?.1["reason"] as? String, "volume_key")
         XCTAssertEqual(listens.first?.1["n"] as? Int, listen)
@@ -370,8 +375,12 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertTrue(afterTest.voiceControl.readyToListen, "ready without reopening")
         XCTAssertEqual(
             VoiceControlWords.status(
-                on: true, readiness: afterTest.voiceControl.readiness, reopen: afterTest.voiceControl.reopen),
-            L10n.string("voice_control.status.ready"))
+                on: true, readiness: afterTest.voiceControl.readiness, reopen: afterTest.voiceControl.reopen,
+                continuous: afterTest.voiceControl.continuous),
+            L10n.string("voice_control.status.ready_tap"))
+        XCTAssertEqual(
+            VoiceControlWords.status(on: true, readiness: .ready, continuous: true),
+            L10n.string("voice_control.status.ready_continuous"), "the other wording, by the setting")
 
         let afterFeature = makeModel(check: false, control: true)
         afterFeature.setVoiceSwitch(.check, on: true, save: false)
@@ -435,7 +444,7 @@ final class VoiceControlSwitchTests: XCTestCase {
             start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: SpySpeech(),
             repeatBackSpeech: { SpySpeech() }, pose: { TestPose.portrait }, liveLink: false,
             voiceCheckRecognizer: ears, voiceCheckAccess: gate, voiceCheckAudio: CueAudioCategory(),
-            voiceCheckOn: false, voiceControlOn: true, sessionRecord: SessionRecord(url: nil))
+            voiceCheckOn: false, voiceControlOn: true, voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
         CueAudioSession.activate()
         model.onSpokenEvent = { _, _ in doorEvents += 1 }
         let launched = expectation(description: "the launch's calls are made")
@@ -522,5 +531,33 @@ final class VoiceControlSwitchTests: XCTestCase {
         XCTAssertEqual(
             VoiceControlWords.status(on: true, readiness: model.voiceControl.readiness),
             L10n.string("voice_check.status.refused"))
+    }
+
+    // MARK: What you can say (design section 6)
+
+    /// The Voice page's rows come from the phrase table, with this arm's distances, in both languages.
+    func testThePhraseRowsSayTheArmsDistances() {
+        var voice = TestProfiles.so101.voice!
+        let rows = VoiceCommand.phraseRows
+        L10n.language = .zhHant
+        let little = VoiceControlWords.phraseRow(rows[0], voice: voice)
+        XCTAssertEqual(little.phrases, "「前進一點」、「後退一點」、「往左一點」、「往右一點」、「往上一點」、「往下一點」")
+        XCTAssertEqual(little.meaning, "往那個方向移動 \(VoiceCheckWords.centimetres(voice.littleM)) 公分")
+        XCTAssertEqual(little.others, "也可以說：往前、向前、往後、向後、向左、向右、向上、向下、一點點")
+        let again = VoiceControlWords.phraseRow(rows[2], voice: voice)
+        XCTAssertEqual(again.meaning, "照上一次的方向再移動 \(VoiceCheckWords.centimetres(voice.againM)) 公分")
+        let jaws = VoiceControlWords.phraseRow(rows[3], voice: voice)
+        XCTAssertEqual(jaws.phrases, "「夾緊」、「張開」")
+        XCTAssertEqual(jaws.others, "也可以說：夾住、打開")
+        L10n.language = .en
+        let centimetres = VoiceControlWords.phraseRow(rows[1], voice: voice)
+        XCTAssertEqual(centimetres.phrases, "「前進一公分」, 「前進兩公分」, 「前進三公分」")
+        XCTAssertEqual(centimetres.meaning, "Moves that many centimetres, in any direction")
+        XCTAssertEqual(centimetres.others, "Also: 1公分, 二公分, 2公分, 3公分")
+        voice.littleM = 0.015
+        voice.againM = 0.02
+        XCTAssertEqual(VoiceControlWords.phraseRow(rows[0], voice: voice).meaning, "Moves 1.5 cm that way")
+        XCTAssertEqual(
+            VoiceControlWords.phraseRow(rows[2], voice: voice).meaning, "2 cm more, the same way as the last move")
     }
 }

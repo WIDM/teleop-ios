@@ -11,6 +11,9 @@ final class CuePlayer {
     var onSpeechLog: ((String) -> Void)?
     var onAudioWillPlay: (() -> Void)?
     var onAudioSettled: (() -> Void)?
+    /// What became of voice fine control's "you can speak" tick: played, or forgotten by `stopHaptics`. It may be called
+    /// while the tick is being raised.
+    var onListenAgainSettled: ((Bool) -> Void)?
     var onSpeechEvent: ((String, Int, UInt64) -> Void)?
     var onDecision: ((FeedbackEvent, UInt64) -> Void)?
     private var activeSpeechIDs: Set<Int> = []
@@ -139,6 +142,12 @@ final class CuePlayer {
         run(scheduler.stopHaptics())
     }
 
+    /// Forgets voice fine control's waiting tick, saying nothing of it (`CueScheduler.dropListenAgain`).
+    func dropListenAgain() {
+        scheduler.dropListenAgain()
+        keepTicking()
+    }
+
     /// Plays a waiting GO or the next queued phrase when due. Runs on its own timer while anything waits.
     func tick() {
         refreshReadiness()
@@ -165,6 +174,7 @@ final class CuePlayer {
         for output in outputs {
             switch output {
             case .haptic(let haptic): haptics.play(haptic)
+            case .listenAgainSettled(let played): onListenAgainSettled?(played)
             case .stopHaptics: haptics.stop()
             case .stopSpeech(let id):
                 activeSpeechIDs.remove(id)

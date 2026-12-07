@@ -316,7 +316,7 @@ final class OperatingController {
         }
         model.disableVoiceAxis(reason: "camera_interrupted")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
-        model.cancelVoiceListen(reason: "camera_stopped")
+        model.cancelVoiceListen(reason: .cameraStopped)
         markSetAt = now()
         if !cameraStopped {
             cameraStopped = true
@@ -353,7 +353,7 @@ final class OperatingController {
     func sceneReset() {
         model.disableVoiceAxis(reason: "scene_reset")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.sceneReset`).
-        model.cancelVoiceListen(reason: "scene_reset")
+        model.cancelVoiceListen(reason: .sceneReset)
         rememberedDirection = nil
         closePanel()
         enqueue(.endSpokenHold(.sceneReset))
@@ -519,7 +519,11 @@ final class OperatingController {
                 voicePressEndedHold = spokenHoldLive
                 if spokenHoldLive { endSpokenHolds(.input) }
             case .voiceLift:
-                if voicePressEndedHold || spokenHoldLive {
+                if model.voiceSessionOn {
+                    // With a session on, any lift ends it: also one whose touch going down ended a spoken hold.
+                    voicePressEndedHold = false
+                    voiceLift = .cancel
+                } else if voicePressEndedHold || spokenHoldLive {
                     voicePressEndedHold = false
                     voiceLift = .nothing
                 } else {

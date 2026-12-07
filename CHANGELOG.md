@@ -9,6 +9,36 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+## 1.9.0 (2026-12-07)
+
+Voice fine control listens continuously, and the Voice page shows what you can say. The voice check's test switch
+leaves the page.
+
+- **Continuous listening, a setting 「連續聆聽」 ("Keep listening") under "Voice fine control", on by default.** One
+  press of the microphone starts a session that listens again by itself after each phrase, until the next press. It
+  pauses while the app speaks, the arm moves, a hand is on the controls or the last stop is not yet answered, and
+  plays a short tick (GO) when it listens again after a pause. A phrase not understood is felt (NO), not said; silence
+  is neither said nor felt. The session ends with another press, when the microphone goes away, after two minutes with
+  no accepted command and no hand on the controls (the app says 「語音聆聽關了。」 once; a refused command does not keep
+  it alive), or after three listens in a row that broke off or ten quick silences in a row. A session's listen waits
+  up to 50 s for a first word. The direction 「再一點」 repeats is forgotten when a session ends, so a later 「再一點」
+  needs a direction first. Off, each press listens once, as in 1.8.0; `-voiceContinuous YES|NO` pins it for a launch.
+- **The microphone's lines.** Under ready, listening, nothing heard and not understood, the second line gives an
+  example, 「例如「前進一點」」, which changes every 4 s and at each listen among five commands. Not understood shows what
+  was heard on the first line, 「沒聽懂「網上一點」」 (cut after 8 characters), over the example. In a session the
+  microphone shows 「暫停聆聽」 ("Paused") while it waits, and after a miss it keeps listening (amber) with the
+  not-understood line.
+- **The Voice page.** With "Voice fine control" on, the page shows 「連續聆聽」 with what it does, and a section
+  「可以說的話」 ("What you can say") that lists the phrases from the phrase table: the six directions with 「一點」
+  (this arm's distance), one, two or three centimetres, 「再一點」 (its distance) and the jaws, each with the other words
+  that mean the same. The ready line under the switch has two wordings, by the setting.
+- **The voice check's test switch, "Voice fine control (test)", is no longer on the Voice page.** The check is turned
+  on only by the launch argument `-voiceCheck YES`; a value stored by an earlier version is no longer read. The Aids
+  page's Voice row names the check only while it is on.
+- **Haptics may play while recording.** At launch, with the recording audio category, the app now also asks that
+  haptics and system sounds may play during recording, in both modes; whether it was granted is written to
+  `session.log` (`audio haptics_while_recording ok=`).
+
 ## 1.8.0 (2026-12-06)
 
 Voice fine control: with its switch on, say a short command such as 「前進一點」 on the operating screen and the arm moves

@@ -1,8 +1,8 @@
 import UIKit
 import XCTest
 
-/// The voice check on screen. Its switch is reached only by a launch that pins it (`-voiceCheck YES`), never by
-/// turning it in the app, so no other UI test launches with it saved; `-voiceCheckReadiness` stands in for the
+/// The voice check on screen. It is turned on only by a launch that pins it (`-voiceCheck YES`): its switch is not on the
+/// Voice page; `-voiceCheckReadiness` stands in for the
 /// permissions and `-voiceCheckHears` for the microphone. With the switch off nothing of it shows; on and ready, the
 /// mic, redo and restart sit in the bottom row beside Fine controls and the card with the prompt above them, all on
 /// the screen, clear of each other and of the STOP band; a tap counts a try and moves to the next prompt.
@@ -31,13 +31,9 @@ final class VoiceCheckUITests: XCTestCase {
         app.element("operating.gear").tap()
         app.element("settings.aids").tap()
         app.element("settings.voice").tap()
-        let toggle = app.element("settings.voice_check")
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        XCTAssertEqual(toggle.value as? String, "0")
-        XCTAssertEqual(toggle.label, "Voice fine control (test)")
-        XCTAssertEqual(
-            app.element("settings.voice_check_status").label,
-            "A test: the operating screen gets a mic button that only listens. Nothing moves.")
+        expect(app, "settings.voice_title")
+        XCTAssertFalse(app.element("settings.voice_check").exists, "the check's switch is not on the page")
+        XCTAssertFalse(app.element("settings.voice_check_status").exists, "nor its line")
     }
 
     func testReadyShowsTheMicAndTheCardInsideTheScreen() {
@@ -162,7 +158,8 @@ final class VoiceCheckUITests: XCTestCase {
         app.element("operating.gear").tap()
         app.element("settings.aids").tap()
         app.element("settings.voice").tap()
-        XCTAssertTrue(app.element("settings.voice_check").waitForExistence(timeout: 5))
+        expect(app, "settings.voice_title")
+        XCTAssertFalse(app.element("settings.voice_check").exists, "the check's switch is not on the page")
         let misses = app.descendants(matching: .any).matching(identifier: "settings.voice_check_miss")
         var swipes = 0
         while misses.count < 2, swipes < 6 {
@@ -177,31 +174,21 @@ final class VoiceCheckUITests: XCTestCase {
         attachScreenshot("voice-check-aids-summary")
     }
 
-    func testRefusedOrUnsupportedShowNoMicAndSaySoInSettings() {
-        let cases = [
-            (
-                "refused",
-                "Microphone or speech recognition is not allowed. Allow both in the iPhone's Settings, under "
-                    + "Privacy & Security."
-            ),
-            (
-                "unsupported",
-                "This iPhone cannot recognise Taiwan Mandarin on the device, so the check cannot run. It "
-                    + "never uses the network."
-            ),
-        ]
-        for (readiness, status) in cases {
+    /// Pinned on, refused or unsupported: no mic and no card; the Aids page's row names the check, and the Voice page
+    /// has no switch or line of it.
+    func testRefusedOrUnsupportedShowNoMicAndThePageHasNoCheckSwitch() {
+        for readiness in ["refused", "unsupported"] {
             let app = launch(["-voiceCheck", "YES", "-voiceCheckReadiness", readiness])
             expect(app, "precision.open")
             XCTAssertFalse(app.element("voice_check.mic").exists, readiness)
             XCTAssertFalse(app.element("voice_check.card").exists, readiness)
             app.element("operating.gear").tap()
             app.element("settings.aids").tap()
+            XCTAssertEqual(app.element("settings.voice").value as? String, "Voice fine control (test)", readiness)
             app.element("settings.voice").tap()
-            let toggle = app.element("settings.voice_check")
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-            XCTAssertEqual(toggle.value as? String, "1", readiness)
-            XCTAssertEqual(app.element("settings.voice_check_status").label, status)
+            expect(app, "settings.voice_title")
+            XCTAssertFalse(app.element("settings.voice_check").exists, readiness)
+            XCTAssertFalse(app.element("settings.voice_check_status").exists, readiness)
             attachScreenshot("voice-check-settings-\(readiness)")
             app.terminate()
         }

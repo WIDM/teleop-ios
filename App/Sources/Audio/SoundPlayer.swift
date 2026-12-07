@@ -11,6 +11,15 @@ protocol CueSessionSetting: AnyObject {
         _ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions
     ) throws
     func setActive(_ active: Bool) throws
+    /// Lets haptics and system sounds play while the microphone takes audio.
+    func setAllowHapticsAndSystemSoundsDuringRecording(_ allow: Bool) throws
+}
+
+/// What the launch's choice of the recording category answers: whether recording was set, and whether haptics were let
+/// play while recording (false when that call threw or was not made).
+struct LaunchAudio: Equatable {
+    var recording: Bool
+    var hapticsWhileRecording: Bool
 }
 
 /// The device's shared audio session.
@@ -23,6 +32,10 @@ final class DeviceAudioSession: CueSessionSetting {
 
     func setActive(_ active: Bool) throws {
         try AVAudioSession.sharedInstance().setActive(active)
+    }
+
+    func setAllowHapticsAndSystemSoundsDuringRecording(_ allow: Bool) throws {
+        try AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(allow)
     }
 }
 
@@ -39,7 +52,7 @@ enum CueAudioSession {
     /// `reactivate` included.
     private static var session: CueSessionSetting = DeviceAudioSession()
     /// Set at launch before the players are made, when the voice check's switch is stored on. Main queue only.
-    private static var recordingAnswer: ((Bool) -> Void)?
+    private static var recordingAnswer: ((LaunchAudio) -> Void)?
 
     static func activate() {
         guard !configured else { return }
@@ -49,14 +62,20 @@ enum CueAudioSession {
         recordingAnswer = nil
         queue.async {
             if let answer {
+                var haptics = false
                 do {
                     try session.setCategory(
                         .playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers])
+                    // Without it the system may silence the haptics while the microphone takes audio. Only lets them
+                    // play; a throw changes nothing else of the launch.
+                    haptics = (try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)) != nil
                     try session.setActive(true)
-                    DispatchQueue.main.async { answer(true) }
+                    let set = haptics
+                    DispatchQueue.main.async { answer(LaunchAudio(recording: true, hapticsWhileRecording: set)) }
                     return
                 } catch {
-                    DispatchQueue.main.async { answer(false) }
+                    let set = haptics
+                    DispatchQueue.main.async { answer(LaunchAudio(recording: false, hapticsWhileRecording: set)) }
                 }
             }
             try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -65,10 +84,10 @@ enum CueAudioSession {
     }
 
     /// A voice switch is stored on (voice fine control or the voice check's): the first `activate` sets the recording
-    /// category (`.playAndRecord`, speaker as default output, as `prepareRecording`), and if that fails playback, as
-    /// without a switch. `answer` runs on the main queue with whether recording was set. Call it at launch, before the
-    /// players are made.
-    static func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+    /// category (`.playAndRecord`, speaker as default output, as `prepareRecording`) with haptics let play while
+    /// recording, and if that fails playback, as without a switch. `answer` runs on the main queue with whether
+    /// recording was set and whether haptics were let play. Call it at launch, before the players are made.
+    static func recordAtLaunch(_ answer: @escaping (LaunchAudio) -> Void) {
         recordingAnswer = answer
     }
 
@@ -111,23 +130,24 @@ enum CueAudioSession {
 /// The voice check's one say in the audio session, behind a protocol so tests decide the answer.
 protocol VoiceCheckAudioSession: AnyObject {
     /// Called once at launch, before the players are made, when the switch is stored on. `answer` runs on the main
-    /// queue with whether the recording category was set; false means recording was unavailable and playback was
-    /// attempted.
-    func recordAtLaunch(_ answer: @escaping (Bool) -> Void)
+    /// queue with whether the recording category was set (false means recording was unavailable and playback was
+    /// attempted) and whether haptics were let play while recording.
+    func recordAtLaunch(_ answer: @escaping (LaunchAudio) -> Void)
 }
 
 /// The device's session (`CueAudioSession`): the players' first `activate` sets the category.
 final class CueAudioCategory: VoiceCheckAudioSession {
-    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
+    func recordAtLaunch(_ answer: @escaping (LaunchAudio) -> Void) {
         CueAudioSession.recordAtLaunch(answer)
     }
 }
 
 /// With the cues quiet (the unit-test host, any launch with `-quietCues YES`, as the UI tests do) no player is made and
-/// nothing sets the session; the recording answer is taken as set, so the check can be used there.
+/// nothing sets the session; the recording answer is taken as set, so the check can be used there. No haptics option is
+/// set, so none is reported.
 final class QuietCueAudio: VoiceCheckAudioSession {
-    func recordAtLaunch(_ answer: @escaping (Bool) -> Void) {
-        answer(true)
+    func recordAtLaunch(_ answer: @escaping (LaunchAudio) -> Void) {
+        answer(LaunchAudio(recording: true, hapticsWhileRecording: false))
     }
 }
 

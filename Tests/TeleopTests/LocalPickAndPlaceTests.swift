@@ -24,18 +24,23 @@ final class LocalPickAndPlaceTests: XCTestCase {
         UserDefaults.standard.set(savedTaskAid, forKey: AppModel.taskAidKey)
     }
 
-    /// - Parameter path: the network path under both of the app's sockets; none when nil.
+    /// - Parameters:
+    ///   - path: the network path under both of the app's sockets; none when nil.
+    ///   - voice: voice fine control's stand-ins; with them the app is told the server has a tool calibration
+    ///     (`ToolCalibratedTransport`), so spoken moves drive the tool point, the path the lab's simulator runs.
     private func start(
         _ mode: ControlMode, recorder: ServerModelConfig.Recorder? = nil, toolPoint: Bool = true,
-        path: StallingPath? = nil
+        path: StallingPath? = nil, voice: VoiceStandIns? = nil
     ) throws {
         // Three and a half times the lab server's pace, so the script's waits shrink by about as much.
         server = LocalTeleopServer(
             config: try .s4Simulator(stepsPerSecond: 60, recorder: recorder, reportsToolPoint: toolPoint).settingFrames(
                 from: TestProfiles.so101.frames))
         try server.start()
+        let toolCalibrated: ((URL) -> LinkTransport)? = voice.map { _ in { ToolCalibratedTransport(url: $0) } }
         hand = ScriptedOperator(
-            address: server.address, mode: mode, smoothing: 0.3, pace: 0.3, makeTransport: path.map { $0.transport })
+            address: server.address, mode: mode, smoothing: 0.3, pace: 0.3,
+            makeTransport: path.map { $0.transport } ?? toolCalibrated, voice: voice)
         // The guide, and with it the on-target cue, shows only with the task aid on, its default.
         savedTaskAid = UserDefaults.standard.object(forKey: AppModel.taskAidKey)
         hand.model.taskAid = true
@@ -136,6 +141,24 @@ final class LocalPickAndPlaceTests: XCTestCase {
 
     func testPickAndPlaceButtons() throws {
         try pickAndPlace(.buttons, toolPoint: true)
+    }
+
+    /// Voice fine control in one listening session: the approach by hand, one press of the microphone, the alignment,
+    /// the descent and the close spoken, the lift and the carry by hand, the last lowering and the open spoken, to the
+    /// server's success (`ScriptedOperator.spokenPickAndPlace`).
+    private func spokenPickAndPlace(_ mode: ControlMode) throws {
+        try start(mode, voice: ScriptedOperator.speakingStandIns())
+        XCTAssertNotNil(hand.model.link.toolCalibrationID, "the app drives the tool point")
+        try hand.spokenPickAndPlace()
+        finishedTheTask()
+    }
+
+    func testSpokenPickAndPlaceInOneSessionSchemeA() throws {
+        try spokenPickAndPlace(.screenTurns)
+    }
+
+    func testSpokenPickAndPlaceInOneSessionSchemeB() throws {
+        try spokenPickAndPlace(.keyTurns)
     }
 
     func testPickAndPlaceSchemeAWithNoToolPoint() throws {

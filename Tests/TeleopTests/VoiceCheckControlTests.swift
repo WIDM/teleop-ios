@@ -1474,6 +1474,8 @@ final class VoiceCheckControlTests: XCTestCase {
         XCTAssertEqual(kinds, ["voice_check_try", "voice_check_redo", "voice_check_restart", "voice_check_summary"])
     }
 
+    /// The check's switch left the Voice page: a stored check is off after a relaunch, and only `-voiceCheck YES` (or a
+    /// switch handed in) turns it on for a launch.
     func testTheStoredSwitchSurvivesARelaunch() {
         let key = VoiceCheckModel.key
         let saved = UserDefaults.standard.object(forKey: key)
@@ -1487,12 +1489,15 @@ final class VoiceCheckControlTests: XCTestCase {
         let relaunched = AppModel(
             start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
             voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
-        XCTAssertTrue(relaunched.voiceCheckOn, "kept across launches")
-        XCTAssertTrue(relaunched.voiceCheck.showsMic)
-        relaunched.voiceCheckOn = false
-        let again = AppModel(
+        XCTAssertFalse(relaunched.voiceCheckOn, "a stored check is off after a relaunch")
+        XCTAssertFalse(relaunched.voiceCheck.showsMic)
+        XCTAssertTrue(AppModel.voiceCheckOnAtLaunch(handed: nil, arguments: [key: "YES"]), "on with the argument")
+        XCTAssertFalse(AppModel.voiceCheckOnAtLaunch(handed: nil, arguments: [key: "NO"]))
+        XCTAssertFalse(AppModel.voiceCheckOnAtLaunch(handed: nil, arguments: [:]))
+        XCTAssertFalse(AppModel.voiceCheckOnAtLaunch(handed: false, arguments: [key: "YES"]), "a switch handed in wins")
+        let handed = AppModel(
             start: .p4, speech: NoSpeech(), liveLink: false, voiceCheckRecognizer: VoiceCheckEars(),
-            voiceCheckAccess: VoiceCheckGate(now: .ready), sessionRecord: SessionRecord(url: nil))
-        XCTAssertFalse(again.voiceCheckOn)
+            voiceCheckAccess: VoiceCheckGate(now: .ready), voiceCheckOn: true, sessionRecord: SessionRecord(url: nil))
+        XCTAssertTrue(handed.voiceCheckOn, "handed in")
     }
 }

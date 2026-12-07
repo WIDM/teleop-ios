@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import TeleopCore
 
 /// Whether the voice check can listen on this phone.
 enum VoiceCheckReadiness: String, Equatable {
@@ -67,17 +68,19 @@ final class FixedVoiceCheckAccess: VoiceCheckAccessing {
 }
 
 /// UI tests only: `-voiceCheckHears <text>` stands in for the microphone. Each listen reports the text as a partial
-/// result and then as the final one, a tenth of a second apart.
+/// result and then as the final one, a tenth of a second apart. Silent (`-voiceControlSilent YES`, text nil), each
+/// listen reports that it listens and nothing else until it is stopped, so a session stays listening.
 final class ScriptedVoiceRecognizer: AxisSpeechRecognizing {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)?
-    private let text: String
+    private let text: String?
     private var epoch: Int?
 
-    init(hears text: String) { self.text = text }
+    init(hears text: String?) { self.text = text }
 
-    func start(epoch: Int, language: String) {
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing) {
         self.epoch = epoch
         onEvent?(epoch, .listening)
+        guard let text else { return }
         let now = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self, self.epoch == epoch else { return }

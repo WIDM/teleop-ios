@@ -60,8 +60,14 @@ struct AxisSpeechSystem {
 
 protocol AxisSpeechRecognizing: AnyObject {
     var onEvent: ((Int, AxisSpeechEvent) -> Void)? { get set }
-    func start(epoch: Int, language: String)
+    /// `timing`: how long the listen may last; a session's listens ask for the session timing.
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing)
     func stop()
+}
+
+extension AxisSpeechRecognizing {
+    /// A tap's listen, with 1.8.0's timing: the voice check and the hidden axis control.
+    func start(epoch: Int, language: String) { start(epoch: epoch, language: language, timing: .tap) }
 }
 
 /// The on-device recogniser behind the hidden axis control and the voice check. Each instance listens for one
@@ -80,6 +86,8 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
     private var epoch: Int?
     private var tapInstalled = false
     private var endpoint: VoiceAxisEndpoint?
+    /// The timing the newest listen asked for.
+    private var timing = VoiceAxisEndpoint.Timing.tap
     private var ending: DispatchWorkItem?
     private var timeout: DispatchWorkItem?
     /// What ended the audio of this listen, once a deadline did.
@@ -113,9 +121,10 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
     }
 
-    func start(epoch: Int, language: String) {
+    func start(epoch: Int, language: String, timing: VoiceAxisEndpoint.Timing) {
         stop()
         self.epoch = epoch
+        self.timing = timing
         guard let recognizer = system.recognizer(language) else {
             finish(epoch, event: .failed(.unavailable))
             return
@@ -197,7 +206,8 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         let request = Self.makeRequest(language: recognizer.locale.identifier, vocabulary: vocabulary)
         self.request = request
         let started = ProcessInfo.processInfo.systemUptime
-        endpoint = VoiceAxisEndpoint(startedAt: started, vocabulary: vocabulary)
+        let endpoint = VoiceAxisEndpoint(startedAt: started, vocabulary: vocabulary, timing: timing)
+        self.endpoint = endpoint
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async {
                 guard let self, self.epoch == epoch else { return }
@@ -234,16 +244,14 @@ final class AxisSpeechRecognizer: AxisSpeechRecognizing {
         engine.prepare()
         do { try engine.start() } catch { finish(epoch, event: .failed(.audio)); return }
         onEvent?(epoch, .listening)
-        schedule(VoiceAxisEndpoint(startedAt: started).hardDeadlines, epoch: epoch)
+        schedule(endpoint.hardDeadlines, epoch: epoch)
     }
 
     private func schedule(_ deadlines: VoiceAxisEndpoint.Deadlines, epoch: Int) {
         ending?.cancel()
         timeout?.cancel()
         let now = ProcessInfo.processInfo.systemUptime
-        // Earlier than the hard deadline only after a phrase of the vocabulary.
-        let reason: AxisSpeechEnd =
-            endpoint.map { deadlines.endAudioAt < $0.hardDeadlines.endAudioAt } == true ? .phraseEnd : .limit
+        let reason: AxisSpeechEnd = deadlines.reason == .phraseEnd ? .phraseEnd : .limit
         if tapInstalled {
             let ending = DispatchWorkItem { [weak self] in
                 guard let self, self.epoch == epoch else { return }

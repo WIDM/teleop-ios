@@ -3,8 +3,8 @@ import TeleopCore
 
 /// Voice fine control on the operating screen: one capsule in the bottom row's left slot, the slot the voice check's
 /// buttons use, with an icon and two lines. It takes its own touch, so the input rules never see it. The touch going
-/// down is reported at once; only a touch that ends inside the capsule is a lift. A touch the system cancels, or one
-/// left when the capsule goes away, starts nothing. For VoiceOver it is one button whose activation does what a touch
+/// down is reported at once; only a touch that ends inside the capsule is a lift. A touch that ends outside it, one the
+/// system cancels, or one left when the capsule goes away, starts nothing, and is reported as ended. For VoiceOver it is one button whose activation does what a touch
 /// going down and a lift inside do.
 struct VoiceControlMic: View {
     let model: AppModel
@@ -29,8 +29,8 @@ struct VoiceControlMic: View {
         let rect = Self.rect(surface)
         let result = control.result
         let first = VoiceControlWords.line1(result, voice: control.voice)
-        let second = VoiceControlWords.line2(result)
-        let listening = result.outcome == .listening
+        let second = VoiceControlWords.line2(result, example: control.example)
+        let listening = result.outcome == .listening || result.outcome == .listeningAfterMiss
         HStack(spacing: 8) {
             Image(systemName: listening ? "waveform" : "mic.fill")
                 .font(.system(size: 17, weight: .semibold))
@@ -63,15 +63,19 @@ struct VoiceControlMic: View {
                 .onEnded { value in
                     if touch.ended(at: value.location, width: rect.width, height: rect.height) {
                         model.voiceControlLift()
+                    } else {
+                        model.voiceControlTouchEnded()
                     }
                 }
         )
         // The gesture state also resets when the system cancels the touch: that is no lift, and the next touch going
-        // down is reported again.
+        // down is reported again. Either way the touch has ended.
         .onChange(of: pressing) { _, isPressing in
-            if !isPressing { touch.reset() }
+            if !isPressing, touch.reset() { model.voiceControlTouchEnded() }
         }
-        .onDisappear { touch.reset() }
+        .onDisappear {
+            if touch.reset() { model.voiceControlTouchEnded() }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(Text(verbatim: first))
@@ -105,6 +109,10 @@ struct VoiceControlTouch: Equatable {
         return CGRect(x: 0, y: 0, width: width, height: height).contains(location)
     }
 
-    /// The system cancelled the touch, or the capsule went away: no lift.
-    mutating func reset() { touching = false }
+    /// The system cancelled the touch, or the capsule went away: no lift. True when a touch was down.
+    @discardableResult
+    mutating func reset() -> Bool {
+        defer { touching = false }
+        return touching
+    }
 }

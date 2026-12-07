@@ -155,4 +155,47 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertEqual(VoiceAction.recognized("往前一點"), .forward)
         XCTAssertNil(VoiceAction.recognized("前進一點"))
     }
+
+    // MARK: What the Voice page lists
+
+    /// Every phrase the list shows parses to the command of its row, and the rows are the four meanings in order.
+    func testEveryPhraseTheListShowsParsesToItsRowsCommand() {
+        let rows = VoiceCommand.phraseRows
+        XCTAssertEqual(rows.map(\.meaning), VoicePhraseRow.Meaning.allCases)
+        for row in rows {
+            XCTAssertFalse(row.phrases.isEmpty, row.meaning.rawValue)
+            for phrase in row.phrases {
+                XCTAssertEqual(VoiceCommand.parse(phrase.text), phrase.command, phrase.text)
+                switch (row.meaning, phrase.command) {
+                case (.moveLittle, .move(_, .little)), (.moveCentimetres, .move(_, .centimetres)),
+                    (.again, .again), (.jaws, .gripper):
+                    break
+                default:
+                    XCTFail("\(phrase.text) is not a phrase of \(row.meaning.rawValue)")
+                }
+            }
+        }
+        XCTAssertEqual(rows[0].phrases.map(\.text), ["前進一點", "後退一點", "往左一點", "往右一點", "往上一點", "往下一點"])
+        XCTAssertEqual(rows[1].phrases.map(\.text), ["前進一公分", "前進兩公分", "前進三公分"])
+        XCTAssertEqual(rows[2].phrases.map(\.text), ["再一點"])
+        XCTAssertEqual(rows[3].phrases.map(\.text), ["夾緊", "張開"])
+    }
+
+    /// Every word of the tables is in the list: in a phrase it shows, or among its row's other words; and every other
+    /// word a row lists is a word of the tables.
+    func testEveryWordOfTheTablesIsInTheList() {
+        let tables =
+            VoiceCommand.directionWords.flatMap(\.1)
+            + (VoiceCommand.amountWords + VoiceCommand.extraAmountWords).flatMap(\.1) + VoiceCommand.againWords
+            + VoiceCommand.jawWords.flatMap(\.1)
+        let rows = VoiceCommand.phraseRows
+        let shown = rows.flatMap(\.phrases).map(\.text)
+        let others = rows.flatMap(\.otherWords)
+        for word in tables {
+            let inAPhrase = shown.contains { $0 == word || $0.hasPrefix(word) || $0.hasSuffix(word) }
+            XCTAssertTrue(inAPhrase || others.contains(word), word)
+        }
+        for word in others { XCTAssertTrue(tables.contains(word), word) }
+        XCTAssertEqual(Set(others).count, others.count, "each other word once")
+    }
 }

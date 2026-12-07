@@ -120,6 +120,19 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
     public struct Deadlines: Equatable, Sendable {
         public let endAudioAt: TimeInterval
         public let finishAt: TimeInterval
+        /// What ending the audio at `endAudioAt` counts as.
+        public let reason: EndReason
+    }
+    /// Why the audio ends: shortened after a partial text that is one of the vocabulary's phrases, or cut at a limit.
+    /// Only a phrase end lets the text through as heard in full.
+    public enum EndReason: Equatable, Sendable {
+        case phraseEnd, limit
+    }
+    /// How long a listen may last: one tap's (`tap`, as in 1.8.0), or one started inside a continuous-listening
+    /// session (`session`), which waits up to `sessionSilenceLimit` for a first text and then as long as a tap's after
+    /// it.
+    public enum Timing: Equatable, Sendable {
+        case tap, session
     }
     /// Which phrases end listening early: the hidden axis control's, or the voice check's table (`VoiceCommand`).
     public enum Vocabulary: Equatable, Sendable {
@@ -139,33 +152,69 @@ public struct VoiceAxisEndpoint: Equatable, Sendable {
     public static let listenLimit: TimeInterval = 6
     /// When listening is given up at the latest, in seconds after the start.
     public static let finishLimit: TimeInterval = 9
+    /// A session's listen: when the audio ends at the latest, in seconds after the start. Apple stops a recognition
+    /// task that lasts longer than one minute.
+    public static let sessionSilenceLimit: TimeInterval = 50
+    /// A session's listen: when it is given up at the latest, in seconds after the start.
+    public static let sessionFinishLimit: TimeInterval = 53
     public let startedAt: TimeInterval
     public let vocabulary: Vocabulary
+    public let timing: Timing
     private var lastText: String?
     private var lastCapturedAt: TimeInterval?
     private var scheduled: Deadlines?
-    public init(startedAt: TimeInterval, vocabulary: Vocabulary = .axisSelection) {
+    /// A session's listen: when its first non-empty partial text arrived.
+    private var firstTextAt: TimeInterval?
+    public init(startedAt: TimeInterval, vocabulary: Vocabulary = .axisSelection, timing: Timing = .tap) {
         self.startedAt = startedAt
         self.vocabulary = vocabulary
+        self.timing = timing
     }
     public var hardDeadlines: Deadlines {
-        Deadlines(endAudioAt: startedAt + Self.listenLimit, finishAt: startedAt + Self.finishLimit)
+        switch timing {
+        case .tap:
+            return Deadlines(
+                endAudioAt: startedAt + Self.listenLimit, finishAt: startedAt + Self.finishLimit, reason: .limit)
+        case .session:
+            return Deadlines(
+                endAudioAt: startedAt + Self.sessionSilenceLimit, finishAt: startedAt + Self.sessionFinishLimit,
+                reason: .limit)
+        }
     }
     public mutating func deadlines(for text: String, capturedAt: TimeInterval, now: TimeInterval) -> Deadlines {
+        if timing == .session, firstTextAt == nil, !text.isEmpty, now.isFinite { firstTextAt = now }
         if lastText == text, lastCapturedAt == capturedAt, let scheduled { return scheduled }
         lastText = text
         lastCapturedAt = capturedAt
+        let limit = limitDeadlines
         guard vocabulary.matches(text),
             startedAt.isFinite, capturedAt.isFinite, now.isFinite,
             capturedAt >= startedAt, now >= capturedAt
         else {
-            scheduled = hardDeadlines
-            return hardDeadlines
+            scheduled = limit
+            return limit
         }
-        let finish = min(hardDeadlines.finishAt, capturedAt + 3)
-        let deadlines = Deadlines(
-            endAudioAt: min(hardDeadlines.endAudioAt, now + Self.phraseEndWait, finish), finishAt: finish)
+        let finish = min(limit.finishAt, capturedAt + 3)
+        let shortened = min(now + Self.phraseEndWait, finish)
+        let endAudio = min(limit.endAudioAt, shortened)
+        let reason: EndReason
+        switch timing {
+        // What 1.8.0 called a phrase end: any end earlier than the hard deadline.
+        case .tap: reason = endAudio < hardDeadlines.endAudioAt ? .phraseEnd : .limit
+        case .session: reason = shortened < limit.endAudioAt ? .phraseEnd : .limit
+        }
+        let deadlines = Deadlines(endAudioAt: endAudio, finishAt: finish, reason: reason)
         scheduled = deadlines
         return deadlines
+    }
+
+    /// The deadlines with no phrase heard: a tap's are the hard ones; a session's are the hard ones until a text is
+    /// heard, then as long as a tap's from that text, never later than the hard ones.
+    private var limitDeadlines: Deadlines {
+        guard timing == .session, let firstTextAt else { return hardDeadlines }
+        let hard = hardDeadlines
+        return Deadlines(
+            endAudioAt: min(hard.endAudioAt, firstTextAt + Self.listenLimit),
+            finishAt: min(hard.finishAt, firstTextAt + Self.finishLimit), reason: .limit)
     }
 }

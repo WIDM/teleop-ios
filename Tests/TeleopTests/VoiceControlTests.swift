@@ -50,7 +50,9 @@ final class VoiceControlTests: XCTestCase {
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
             profile: profile, voiceCheckRecognizer: ears, voiceCheckAccess: VoiceCheckGate(now: .ready),
             voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false, voiceControlOn: control,
-            sessionRecord: SessionRecord(url: nil))
+            voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
+        // The examples rotate on the clock and at each listen; the lines below are asserted with the first.
+        model.voiceControl.pinExample(0)
         model.onVoiceListenEvent = { [unowned self] in listens.append(($0, $1)) }
         model.onSpokenEvent = { [unowned self] in door.append(($0, $1)) }
         model.controlMode = .screenTurns
@@ -85,7 +87,7 @@ final class VoiceControlTests: XCTestCase {
 
     private var result: VoiceControlResult { model.voiceControl.result }
     private var line1: String { VoiceControlWords.line1(result, voice: model.profile.voice) }
-    private var line2: String { VoiceControlWords.line2(result) }
+    private var line2: String { VoiceControlWords.line2(result, example: model.voiceControl.example) }
     private func listen(_ kind: String) -> [String: Any]? { listens.last { $0.kind == kind }?.details }
     private func doorSaid(_ kind: String) -> [String: Any]? { door.last { $0.kind == kind }?.details }
 
@@ -243,7 +245,7 @@ final class VoiceControlTests: XCTestCase {
         XCTAssertEqual(ears.starts.first?.language, "zh-TW")
         XCTAssertEqual(result.outcome, .listening)
         XCTAssertEqual(line1, "請說")
-        XCTAssertEqual(line2, "")
+        XCTAssertEqual(line2, "例如「前進一點」")
         XCTAssertEqual(listen("started")?["n"] as? Int, ears.starts.first?.epoch)
     }
 
@@ -570,8 +572,8 @@ final class VoiceControlTests: XCTestCase {
         ears.hear("前進一點", final: true, endedBy: .limit)
         XCTAssertTrue(door.isEmpty, "the limit reaches neither parse nor the door")
         XCTAssertEqual(result.outcome, .notUnderstood)
-        XCTAssertEqual(line1, "沒聽懂")
-        XCTAssertEqual(line2, "聽到「前進一點」")
+        XCTAssertEqual(line1, "沒聽懂「前進一點」")
+        XCTAssertEqual(line2, "例如「前進一點」")
         XCTAssertEqual(cues(since: mark), [.voiceControl(.notUnderstood)])
         XCTAssertEqual(listen("ended")?["reached_limit"] as? Bool, true)
         XCTAssertEqual(listen("ended")?["parsed"] as? String, "none")
@@ -822,7 +824,8 @@ final class VoiceControlTests: XCTestCase {
             let shown = VoiceControlResult(outcome: .refused(refusal), heard: "前進一點")
             L10n.language = .zhHant
             XCTAssertEqual(VoiceControlWords.line1(shown, voice: voice), chinese, refusal.code)
-            XCTAssertEqual(VoiceControlWords.line2(shown), "聽到「前進一點」", refusal.code)
+            XCTAssertEqual(
+                VoiceControlWords.line2(shown, example: VoiceControlModel.examples[0]), "聽到「前進一點」", refusal.code)
             L10n.language = .en
             XCTAssertEqual(VoiceControlWords.line1(shown, voice: voice), english, refusal.code)
         }
@@ -1071,7 +1074,8 @@ final class VoiceControlTests: XCTestCase {
             repeatBackSpeech: { [unowned self] in sentences }, pose: { TestPose.portrait }, liveLink: false,
             nowMs: { [unowned self] in clock }, inputClock: { [unowned self] in Double(clock) / 1000 },
             voiceCheckRecognizer: ears, voiceCheckAccess: VoiceCheckGate(now: .ready),
-            voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false, voiceControlOn: true, sessionRecord: record)
+            voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: false, voiceControlOn: true, voiceContinuous: false,
+            sessionRecord: record)
         model.surfaceChanged(width: 375, height: 667, safeTop: 20, safeBottom: 0)
         model.send(.connect)
         waitUntil("the app is quiet") { self.model.voiceListenAllowed }

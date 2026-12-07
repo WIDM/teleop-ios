@@ -17,7 +17,7 @@ final class VoiceListenCancelTests: XCTestCase {
             repeatBackSpeech: { SpySpeech() }, pose: { TestPose.portrait }, liveLink: false,
             voiceCheckRecognizer: ears, voiceCheckAccess: VoiceCheckGate(now: .ready),
             voiceCheckAudio: VoiceCheckCategory(), voiceCheckOn: check, voiceControlOn: control,
-            sessionRecord: SessionRecord(url: nil))
+            voiceContinuous: false, sessionRecord: SessionRecord(url: nil))
         let recordCheck = model.voiceCheck.record
         model.voiceCheck.record = { [unowned self] kind, details in
             checkEvents.append((kind, details))

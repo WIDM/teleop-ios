@@ -221,4 +221,51 @@ final class CueSchedulerTests: XCTestCase {
         XCTAssertEqual(
             haptics(scheduler.raise(.limit(.wrist), at: 520, currentHold: nil)), [.end], "nothing plays any more")
     }
+
+    // MARK: Voice fine control's tick that says the app listens again
+
+    private let listenAgain = FeedbackEvent.voiceControl(.listenAgain)
+
+    func testTheListenAgainTickPlaysAtOnceWhenTheChannelIsFree() {
+        XCTAssertEqual(
+            scheduler.raise(listenAgain, at: 0, currentHold: nil), [.haptic(.go), .listenAgainSettled(played: true)])
+        XCTAssertFalse(scheduler.needsTicks)
+    }
+
+    func testTheListenAgainTickWaitsBehindAnEndAndIsNotDropped() {
+        _ = scheduler.raise(.limit(.workspace), at: 0, currentHold: nil)
+        XCTAssertEqual(scheduler.raise(listenAgain, at: 50, currentHold: nil), [])
+        XCTAssertFalse(scheduler.log.last!.dropped)
+        XCTAssertTrue(scheduler.needsTicks)
+        XCTAssertEqual(scheduler.tick(at: 300, currentHold: nil), [], "END still plays")
+        XCTAssertEqual(
+            scheduler.tick(at: 380, currentHold: nil), [.haptic(.go), .listenAgainSettled(played: true)],
+            "END is 380 ms long")
+        XCTAssertFalse(scheduler.needsTicks)
+    }
+
+    func testTheListenAgainTickPlaysAtTheLongestWait() {
+        _ = scheduler.raise(.emergencyStop(.button, takeDiscarded: false), at: 0, currentHold: nil)
+        XCTAssertEqual(scheduler.raise(listenAgain, at: 100, currentHold: nil), [])
+        XCTAssertEqual(scheduler.tick(at: 499, currentHold: nil), [])
+        XCTAssertEqual(
+            scheduler.tick(at: 100 + CueScheduler.goWaitMaxMs, currentHold: nil),
+            [.haptic(.go), .listenAgainSettled(played: true)])
+    }
+
+    func testStoppingTheHapticsForgetsAWaitingTickAndSaysSo() {
+        _ = scheduler.raise(.limit(.workspace), at: 0, currentHold: nil)
+        _ = scheduler.raise(listenAgain, at: 50, currentHold: nil)
+        XCTAssertEqual(scheduler.stopHaptics(), [.stopHaptics, .listenAgainSettled(played: false)])
+        XCTAssertEqual(scheduler.tick(at: 1000, currentHold: nil), [], "forgotten")
+        XCTAssertEqual(scheduler.stopHaptics(), [.stopHaptics], "nothing waits: nothing to say")
+    }
+
+    func testDroppingTheTickForgetsItWithNoOutput() {
+        _ = scheduler.raise(.limit(.workspace), at: 0, currentHold: nil)
+        _ = scheduler.raise(listenAgain, at: 50, currentHold: nil)
+        scheduler.dropListenAgain()
+        XCTAssertFalse(scheduler.needsTicks)
+        XCTAssertEqual(scheduler.tick(at: 1000, currentHold: nil), [])
+    }
 }

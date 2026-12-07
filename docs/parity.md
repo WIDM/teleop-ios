@@ -46,34 +46,55 @@ Until frames are drawn, these screens and states differ from the file:
 
 ## The Voice page
 
-The two voice switches have a page of their own (`docs/ARCHITECTURE.md`, "One listen for two users, and the two voice
-switches"). Frames S7 and S7a draw it, as an iPhone frame and an Android frame each, in the aids' page's place under
-the same header (the way back to Aids, Voice, Done) and above the same STOP band: "Voice fine control"
-(語音微調) with its line under it and "Voice fine control (test)" with its line under it. S7 has voice fine control
-on and ready, with the line about the phone call; S7a has both switches off. Not drawn yet:
+Voice fine control has a page of its own (`docs/ARCHITECTURE.md`, "One listen for two users, and the two voice
+switches"). Frames S7, S7a and S7b draw it, as an iPhone frame and an Android frame each, in the aids' page's place
+under the same header (the way back to Aids, Voice, Done) and above the same STOP band:
 
-- the aids' page: its last row, Voice (語音), which says which of the two voice switches is on, or Off, and opens the
-  Voice page;
-- the Voice page once a check has finished: the check's summary and round 2's phrasings that were not understood,
-  under the test switch.
+- S7, "Voice fine control" (語音微調) on and ready: its line under it, in the wording for 「連續聆聽」 on (one tap and
+  it keeps listening until the next tap), with the line about the phone call; the setting 「連續聆聽」 ("Keep
+  listening"), on, with what it does under it; and the start of the section 「可以說的話」 ("What you can say");
+- S7b, the same page scrolled to the end of 「可以說的話」: one row per meaning of the phrase table (the six
+  directions with 「一點」 and this arm's distance, the first direction with one, two and three centimetres, 「再一點」
+  with its distance, and the jaws), each with the other words that mean the same;
+- S7a, the switch off: "Voice fine control" alone, with its line under it.
+
+Not drawn yet:
+
+- the aids' page: its last row, Voice (語音), which says what is on, or Off, and opens the Voice page;
+- the ready line's other wording, with 「連續聆聽」 off: each tap listens once;
+- the Voice page once a voice check has finished (the check is turned on only by launch argument): the check's
+  summary and round 2's phrasings that were not understood.
 
 ## Voice fine control's microphone
 
 With "Voice fine control" on, the operating screen of a phone mode draws a microphone in the bottom row's left slot,
 left of Fine controls (`docs/ARCHITECTURE.md`, "Voice fine control on the operating screen"). It is one capsule, an
-icon at its left and two lines (15 pt semibold over 12 pt medium), with no card above the row. Frames O19, O19a and
-O19b draw the operating screen in Screen turns with the state "Available" (可操作), as an iPhone, an Android and a
+icon at its left and two lines (15 pt semibold over 12 pt medium), with no card above the row. Frames O19 to O19d
+draw the operating screen in Screen turns with the state "Available" (可操作), as an iPhone, an Android and a
 Traditional Chinese frame each:
 
 - O19, ready: `mic.fill` on the card colour, 「按一下說話」 over 「例如「前進一點」」;
-- O19a, listening: `waveform` on amber, 「請說」 alone;
-- O19b, a command accepted: the sentence said back, 「前進 1 公分。」, over 「聽到「往前一公分」」.
+- O19a, listening: `waveform` on amber, 「請說」 over the example;
+- O19b, a command accepted: the sentence said back, 「前進 1 公分。」, over 「聽到「往前一公分」」;
+- O19c, a session paused: 「暫停聆聽」 alone, drawn as ready (`mic.fill` on the card colour), while the app speaks,
+  the arm moves, a hand is on the controls or the last stop is not yet answered;
+- O19d, a session listening after a miss: drawn as listening (`waveform` on amber), 「沒聽懂「網上一點」」 over the
+  example.
+
+The second line's example, 「例如「<example>」」, stands under ready, listening, nothing heard and not understood. It is
+one of 「前進一點」, 「往左兩公分」, 「再一點」, 「夾緊」 and 「張開」 in turn, the next after 4 s or at a listen's start; a
+frame draws one of them. In the English interface the app shrinks a first line that does not fit, so the frames draw
+"Not understood 「網上一點」" at about 12 pt.
 
 A table beside them (node `413:248`) draws the capsule alone with every result, in the English interface and in
-Chinese: ready, listening and accepted as above; a command refused, its reason, such as 「離目標太遠」, over what was
-heard; not understood, 「沒聽懂」 over what was heard; nothing heard, 「沒聽到」 over the example; broke off, 「再說一次」;
-could not start, 「語音不能用」, over 「請開啟 Siri 與聽寫」 when Siri and Dictation are off; something held, 「先放開」;
-the gate, 「現在不行」; a move that stopped short, 「沒走完」 over what was heard.
+Chinese: ready, listening, paused, listening after a miss and accepted as above; a command refused, its reason, such
+as 「離目標太遠」, over what was heard; not understood, 「沒聽懂「<heard>」」 over the example (a heard text longer than 8
+characters is cut and ends in 「…」); nothing heard, 「沒聽到」 over the example; broke off, 「再說一次」; could not start,
+「語音不能用」, over 「請開啟 Siri 與聽寫」 when Siri and Dictation are off; something held, 「先放開」; the gate,
+「現在不行」; a move that stopped short, 「沒走完」 over what was heard. Two notes beside the table say in a few lines
+what 1.8.0 (node `413:454`) and 1.9.0 (node `421:871`) add.
+
+What no frame shows: in a session the GO tick is also felt when the app listens again after a pause.
 
 `docs/figma-map.md` maps the file's older Mockup v2 frames, which show the screens the app had before 1.0.0.
 
