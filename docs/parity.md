@@ -21,15 +21,12 @@ strip under it), the fill colours, and the two views of the guide. What differs,
 
 ## Not drawn yet: what version 1.1.0 adds
 
-Version 1.1.0 adds the hands-free aids (`docs/ARCHITECTURE.md`, "The hands-free aids"). None of what they put on
-the screen is drawn in the Figma file yet: the frames show the operating screen and the tutorial as they are with
-the master switch off, and Settings without the Aids button in its header. The Settings form itself is unchanged.
-Until frames are drawn, these screens and states differ from the file:
+Version 1.1.0 adds the hands-free aids (`docs/ARCHITECTURE.md`, "The hands-free aids"). Of what they put on the
+screen, only the aids' page is drawn in the Figma file (below): the other frames show the operating screen and the
+tutorial as they are with the master switch off, and Settings without the Aids button in its header. The Settings
+form itself is unchanged. Until frames are drawn, these screens and states differ from the file:
 
-- Settings: the Aids button in the header, beside Done, and the aids' page it opens in the form's place, under the
-  same header and above the same STOP band: the master switch with what Off turns off under it, a section headed
-  Lock with one row per choice and where lock works under it, and the way back to the form in the title's place. No
-  frame has them.
+- Settings: the Aids button in the header, beside Done.
 - The operating screen's two new states, "Locked on" and "Going", each with "Any key or touch stops it" and no
   scheme hint.
 - The amber "Stopped here" with the reason, when one was named, on the line under it, shown for a second after a
@@ -43,6 +40,16 @@ Until frames are drawn, these screens and states differ from the file:
   arrows.
 - The reference page: its states, words, cues and strings are those of 1.0.0, without the latch's pattern, the
   spoken endings and the new strings.
+
+## The aids' page
+
+Frame S6d, "Settings · aids", as an iPhone frame and an Android frame, draws the page the Aids button opens, in the
+form's place under the same header (the way back to Settings, Aids, Done) and above the same STOP band: the master
+switch, on, with what Off turns off under it; the section Lock with one row per choice, "Press, then press to stop"
+chosen, and where lock works under it; and last the row Voice (語音), with Off and the arrow that opens the Voice
+page. A note beside it says what the Voice row shows when a voice switch is on, that the Lock section is there only
+for an arm that allows lock, and that its choices are disabled while the master switch is off. The frame's
+checkmark is the app's primary blue; the Settings frames S6 to S6c draw theirs in another blue.
 
 ## The Voice page
 
@@ -60,7 +67,6 @@ under the same header (the way back to Aids, Voice, Done) and above the same STO
 
 Not drawn yet:
 
-- the aids' page: its last row, Voice (語音), which says what is on, or Off, and opens the Voice page;
 - the ready line's other wording, with 「連續聆聽」 off: each tap listens once;
 - the Voice page once a voice check has finished (the check is turned on only by launch argument): the check's
   summary and round 2's phrasings that were not understood.
