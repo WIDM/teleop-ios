@@ -207,8 +207,8 @@ iPhone simulator is set to and whatever language the app last saved there. Each 
 with `-appLanguage en`, and a UI test names the app's language at every launch: one that needs Traditional Chinese
 asks for it (`-appLanguage zh-Hant`, below).
 
-On a recent Mac the test phase of the Default plan takes about 55 minutes (777 app unit tests and 108 UI tests) and
-the AssistOff plan about 11 minutes, each plus its build.
+On a recent Mac the test phase of the Default plan takes about 75 minutes (942 app unit tests and 121 UI tests) and
+the AssistOff plan about 17 minutes, each plus its build.
 Two things make a run fail for reasons that have nothing to do with the code:
 
 - **Nothing else may use the iPhone simulator while the tests run on it**: no second test run, and no other tool
