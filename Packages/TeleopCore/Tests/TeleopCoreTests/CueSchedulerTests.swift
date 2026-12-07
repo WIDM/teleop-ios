@@ -137,6 +137,77 @@ final class CueSchedulerTests: XCTestCase {
         XCTAssertEqual(speech(scheduler.raise(.refused(.noLink), at: 3000, currentHold: nil)).map(\.keys), [[.noLink]])
     }
 
+    /// Plays `refusals` at their times, ending each utterance `utteranceMs` after it starts, and returns every
+    /// sentence spoken, in order.
+    private func spokenSentences(_ refusals: [(atMs: Int, event: FeedbackEvent)], utteranceMs: Int) -> [[SpeechKey]] {
+        var spoken: [[SpeechKey]] = []
+        var ends: [(atMs: Int, id: Int)] = []
+        func take(_ outputs: [CueOutput], at now: Int) {
+            for utterance in speech(outputs) {
+                spoken.append(utterance.keys)
+                ends.append((now + utteranceMs, utterance.id))
+            }
+        }
+        for refusal in refusals {
+            while let end = ends.first, end.atMs <= refusal.atMs {
+                ends.removeFirst()
+                take(scheduler.speechFinished(id: end.id, at: end.atMs), at: end.atMs)
+            }
+            take(scheduler.raise(refusal.event, at: refusal.atMs, currentHold: nil), at: refusal.atMs)
+        }
+        while let end = ends.first {
+            ends.removeFirst()
+            take(scheduler.speechFinished(id: end.id, at: end.atMs), at: end.atMs)
+        }
+        return spoken
+    }
+
+    /// The hand test of 1.9.0: eight presses into a joint limit within seven seconds, each refused by the server. The
+    /// reason was said seven times, for 23 s; now at most once every 3 s, so three times.
+    func testServerRefusalsInARowAreSpokenAtMostOnceEvery3s() {
+        let times = [0, 1_050, 2_750, 3_390, 4_740, 5_750, 6_590, 7_440]
+        let spoken = spokenSentences(
+            times.map { ($0, .serverRefusal(.jointLimit, accepted: false)) }, utteranceMs: 3_230)
+        XCTAssertEqual(spoken, Array(repeating: [.refusedJointLimit], count: 3))
+        XCTAssertFalse(scheduler.needsTicks, "nothing is left waiting")
+    }
+
+    /// A start refused and a hold ended by the server for the same class say the same reason: held back alike.
+    func testAServerRefusalIsHeldBackByTheSameClassEitherWay() {
+        let first = scheduler.raise(.serverRefusal(.contact, accepted: true), at: 0, currentHold: nil)
+        XCTAssertEqual(speech(first).map(\.keys), [[.refusedContact]])
+        _ = scheduler.speechFinished(id: speech(first)[0].id, at: 1_000)
+        let again = scheduler.raise(.serverRefusal(.contact, accepted: false), at: 1_500, currentHold: nil)
+        XCTAssertEqual(haptics(again), [.no], "the press is still answered")
+        XCTAssertTrue(speech(again).isEmpty)
+        let other = scheduler.raise(.serverRefusal(.jointLimit, accepted: false), at: 2_000, currentHold: nil)
+        XCTAssertEqual(speech(other).map(\.keys), [[.refusedJointLimit]], "another class is its own reason")
+    }
+
+    /// A sentence already waiting is not queued a second time; different sentences all wait, in order.
+    func testTheSameSentenceNeverWaitsTwice() {
+        let first = speech(scheduler.raise(.takeDiscarded, at: 0, currentHold: nil))
+        _ = scheduler.raise(.voiceControl(.notUnderstood), at: 100, currentHold: nil)
+        _ = scheduler.raise(.voiceControl(.tooFar), at: 200, currentHold: nil)
+        _ = scheduler.raise(.voiceControl(.notUnderstood), at: 300, currentHold: nil)
+        XCTAssertTrue(scheduler.log.last!.dropped)
+        let second = speech(scheduler.speechFinished(id: first[0].id, at: 2_000))
+        XCTAssertEqual(second.map(\.keys), [[.voiceNotUnderstood]])
+        let third = speech(scheduler.speechFinished(id: second[0].id, at: 3_000))
+        XCTAssertEqual(third.map(\.keys), [[.voiceTooFar]])
+        XCTAssertTrue(scheduler.speechFinished(id: third[0].id, at: 4_000).isEmpty, "said once each")
+    }
+
+    /// A sentence raised while that same sentence is being said is not queued to follow it.
+    func testASentenceBeingSaidIsNotQueuedAgain() {
+        let first = speech(scheduler.raise(.voiceControl(.notUnderstood), at: 0, currentHold: nil))
+        let again = scheduler.raise(.voiceControl(.notUnderstood), at: 500, currentHold: nil)
+        XCTAssertEqual(haptics(again), [.no], "still felt")
+        XCTAssertTrue(speech(again).isEmpty)
+        XCTAssertTrue(scheduler.speechFinished(id: first[0].id, at: 1_500).isEmpty)
+        XCTAssertFalse(scheduler.needsTicks)
+    }
+
     /// A STOP that has reached no robot is said after "Link lost.", never dropped under it, nor under the alarm's own
     /// words (J7).
     func testNotStoppedWaitsForTheVoiceAndIsNeverDropped() {

@@ -34,7 +34,7 @@ public struct CueLogEntry: Equatable, Sendable {
 public struct CueScheduler {
     public static let goWaitMaxMs = 400
     public static let repeatMs = 300
-    /// A refusal's reason is spoken at most this often.
+    /// A refusal's reason is spoken at most this often, whether the app or the server refused.
     public static let refusalRepeatMs = 3000
     /// An utterance whose end was never reported counts as finished after this long.
     static let speechTimeoutMs = 15_000
@@ -53,11 +53,17 @@ public struct CueScheduler {
         let decidedAtMs: Int
     }
 
-    private var speaking: (id: Int, sinceMs: Int, event: CueKey, decidedAtMs: Int)?
+    private var speaking: (id: Int, sinceMs: Int, event: CueKey, decidedAtMs: Int, phrases: [Phrase])?
     private var queued: [PendingSpeech] = []
     private var ready = true
     private var nextUtterance = 1
-    private var refusalSpoken: [Refusal: Int] = [:]
+    /// What a refusal is held back by: the app's own reason, or the class of the server's.
+    private enum RepeatKey: Hashable {
+        case app(Refusal)
+        case server(ServerRefusalClass)
+    }
+
+    private var refusalSpoken: [RepeatKey: Int] = [:]
     public private(set) var log: [CueLogEntry] = []
 
     public init() {}
@@ -91,7 +97,7 @@ public struct CueScheduler {
         if case .emergencyStop = event {
             let waiting = queued.count
             queued.removeAll { $0.phrases.contains { $0.key == .notStopped } }
-            if queued.count < waiting { refusalSpoken[.notStopped] = nil }
+            if queued.count < waiting { refusalSpoken[.app(.notStopped)] = nil }
         }
         // A "Locked on." still waiting for the voice would follow the alarm or "Link lost." about a follow that has
         // ended. The latch was felt at its moment, and a waiting ending is still said, so nothing goes untold.
@@ -116,22 +122,29 @@ public struct CueScheduler {
         }
         if let sound = row.sound { outputs.append(.sound(sound)) }
         var spoken = row.speech
-        let repeatsAs: Refusal?
+        let repeatsAs: RepeatKey?
+        let heldBack: RepeatKey?
         switch event {
-        case .refused(let refusal): repeatsAs = refusal
-        case .letGo(.slowLink): repeatsAs = .slowLink
-        default: repeatsAs = nil
+        case .refused(let refusal): (repeatsAs, heldBack) = (.app(refusal), .app(refusal))
+        case .letGo(.slowLink): (repeatsAs, heldBack) = (.app(.slowLink), nil)
+        // A server that refuses every press in a row (one hold after another into a joint limit) would otherwise have
+        // its reason queued once per press and said for many seconds after the presses stopped (hand test of 1.9.0).
+        case .serverRefusal(let refusalClass, _): (repeatsAs, heldBack) = (.server(refusalClass), .server(refusalClass))
+        default: (repeatsAs, heldBack) = (nil, nil)
         }
+        let phrases = CueTable.phrases(for: event)
         if let level = row.level {
             if event.key == .ready, !ready {
                 spoken = []
                 dropped = true
-            } else if case .refused(let refusal) = event, let last = refusalSpoken[refusal],
-                now - last < Self.refusalRepeatMs
-            {
+            } else if let heldBack, let last = refusalSpoken[heldBack], now - last < Self.refusalRepeatMs {
                 spoken = []
+            } else if level == .p2, isSaidOrWaiting(phrases) {
+                // The same sentence is being said or already waits: saying it twice in a row tells nothing new.
+                spoken = []
+                dropped = true
             } else if let speech = speak(
-                PendingSpeech(event: event.key, phrases: CueTable.phrases(for: event), decidedAtMs: now), level: level,
+                PendingSpeech(event: event.key, phrases: phrases, decidedAtMs: now), level: level,
                 at: now)
             {
                 outputs.append(speech)
@@ -271,10 +284,14 @@ public struct CueScheduler {
         }
     }
 
+    private func isSaidOrWaiting(_ phrases: [Phrase]) -> Bool {
+        speaking?.phrases == phrases || queued.contains { $0.phrases == phrases }
+    }
+
     private mutating func startSpeaking(_ pending: PendingSpeech, interrupt: Bool, at now: Int) -> CueOutput {
         let id = nextUtterance
         nextUtterance += 1
-        speaking = (id, now, pending.event, pending.decidedAtMs)
+        speaking = (id, now, pending.event, pending.decidedAtMs, pending.phrases)
         return .speak(pending.phrases, interrupt: interrupt, id: id)
     }
 
