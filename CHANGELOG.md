@@ -9,6 +9,15 @@ version is tagged `vX.Y.Z` on the commit that carries it.
 
 ## Unreleased
 
+- **A spoken move the server stops for touching something or for a joint limit is followed by a 1 cm lift.** When the
+  server ends a voice move for a path that touched something (for example `tool_measured_corridor`) or a joint at its
+  limit (`tool_joint_limit`), at the start or midway, the app lifts the arm 1 cm on the body's path, the one the server
+  accepted where the tool-point path was refused, says 「換個方式移。」 ("Trying another way.") as it starts, and waits for
+  you to say the move again; the rest of it is not made up. It starts once the app is ready for a voice move and is
+  given up after 2 s if it never is. A path out of reach, STOP, a finger, a lost link and the buttons start no lift,
+  and one sentence lifts once. 「再一點」 still repeats your direction, not the lift's. The phone's record shows the
+  lift as `voice_move` lines with `command=lift_after_refusal` and the server's reason as `trigger`.
+
 ## 1.9.0 (2026-12-07)
 
 Voice fine control listens continuously, and the Voice page shows what you can say. The voice check's test switch

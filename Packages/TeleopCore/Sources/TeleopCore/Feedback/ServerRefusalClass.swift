@@ -28,4 +28,10 @@ public enum ServerRefusalClass: String, CaseIterable, Sendable {
             self = .other
         }
     }
+
+    /// A spoken move the server stopped for this class gets the app's lift (`OperatingController`): a path that touched
+    /// something or a joint at its end is left by going up on the body's path, which the server accepted 15 times of 15
+    /// in the one stuck pose measured on 2026-12-07. A path the arm cannot reach, a stalled simulator and unknown
+    /// reasons are not left that way.
+    public var liftsAfterSpokenMove: Bool { self == .contact || self == .jointLimit }
 }

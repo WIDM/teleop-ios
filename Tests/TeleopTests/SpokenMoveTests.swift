@@ -2140,4 +2140,192 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(ended, ["press", "release"], "ended by contact")
     }
 
+    // MARK: The lift after a refused move
+
+    /// The server ends the running hold with `reason`, as an answer to its start.
+    private func refuseHold(_ reason: String) {
+        let start = wire.messages("pose_start").last!["seq"] as! Int
+        wire.server("ack", seq: start, ["seq": start, "status": "rejected", "reason": reason])
+    }
+
+    /// The server's stop of the hold, then the next state of the arm on both connections, as the server sends them.
+    private func refuseHoldAndReport(_ reason: String) {
+        refuseHold(reason)
+        wire.server("state", statePayload())
+        report()
+    }
+
+    private func controlPoint(of start: [String: Any]?) -> String? {
+        (start?["payload"] as? [String: Any])?["control_point"] as? String
+    }
+
+    private func liftEvents(_ kind: String) -> [[String: Any]] {
+        events.filter { $0.kind == kind && $0.details["command"] as? String == "lift_after_refusal" }.map(\.details)
+    }
+
+    private func told(since mark: Int) -> [CueKey] { model.cueLog.dropFirst(mark).map(\.event) }
+
+    private func trying(_ events: [CueKey]) -> Int { events.filter { $0 == .voiceControl(.tryAnotherWay) }.count }
+
+    /// A spoken move the server stops for a contact or a joint limit is followed by 1 cm up on the body's path, said as
+    /// "Trying another way." before it goes; it ends as a spoken step does, and one sentence lifts once.
+    func testAMoveStoppedForAContactOrAJointLimitIsFollowedByAOneCentimetreLift() {
+        let reasons = [
+            "tool_measured_corridor", "tool_wrist_unsettled", "tool_joint_step", "tool_joint_limit",
+            "tool_actuator_joint_limit",
+        ]
+        for reason in reasons {
+            bringUp(tool: true)
+            say(little(.left))
+            XCTAssertNotNil(accepted(), reason)
+            run(ms: 600)
+            XCTAssertEqual(controlPoint(of: wire.messages("pose_start").last), "tool", reason)
+            let mark = model.cueLog.count
+            refuseHoldAndReport(reason)
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", reason)
+            XCTAssertEqual(wire.count("pose_start"), 1, "\(reason): nothing goes out before the next tick")
+            tick()
+            XCTAssertTrue(model.controller.spokenHoldLive, reason)
+            XCTAssertEqual(wire.count("pose_start"), 2, reason)
+            XCTAssertNil(controlPoint(of: wire.messages("pose_start").last), "\(reason): the body's path")
+            XCTAssertNil(
+                (wire.messages("pose_start").last?["payload"] as? [String: Any])?["tool_motion"], "\(reason)")
+            XCTAssertEqual(liftEvents("accepted").count, 1, reason)
+            XCTAssertEqual(liftEvents("accepted").first?["metres"] as? String, "0.0100", reason)
+            XCTAssertEqual(liftEvents("accepted").first?["trigger"] as? String, reason)
+            XCTAssertEqual(trying(told(since: mark)), 1, "\(reason): said once, as it starts")
+            XCTAssertEqual(model.controller.rememberedDirection, .left, "\(reason): 'a little more' still goes left")
+            let up = model.profile.frames.baseVector(.up)
+            let link = model.profile.frames.linkVector(.up)
+            run(ms: 3_000, follow: up, step: 0.002, until: { !self.model.controller.spokenHoldLive })
+            let lift = liftEvents("ended").last
+            XCTAssertEqual(lift?["verdict"] as? String, "arrived", reason)
+            XCTAssertEqual(lift?["trigger"] as? String, reason)
+            let commanded = Double(lift?["commanded_mm"] as? String ?? "") ?? 0
+            XCTAssertTrue(
+                (8.0...10.0).contains(commanded), "\(reason): ended on the measured arm near 1 cm: \(commanded)")
+            XCTAssertNotEqual(lift?["measured_mm"] as? String, "none", reason)
+            XCTAssertTrue(offsets().suffix(5).allSatisfy { simd_length($0) <= 0.01 + 1e-6 }, reason)
+            XCTAssertGreaterThan(simd_dot(offsets().last ?? .zero, link), 0.008, "\(reason): up, about 1 cm")
+            XCTAssertEqual(model.controller.rememberedDirection, .left, reason)
+            answerStop()
+            idle(ms: 3_000)
+            XCTAssertEqual(wire.count("pose_start"), 2, "\(reason): one lift for one sentence")
+            XCTAssertEqual(liftEvents("accepted").count, 1, reason)
+        }
+    }
+
+    /// A path out of reach, a refusal the lift does not answer, a stop, a finger, a button hold and a move that arrives
+    /// start no lift.
+    func testNothingElseLifts() {
+        for reason in ["tool_no_converged_path", "tool_path_corridor", "tool_target_lead", "pose_watchdog_timeout"] {
+            bringUp(tool: true)
+            say(little(.left))
+            run(ms: 600)
+            let mark = model.cueLog.count
+            refuseHoldAndReport(reason)
+            XCTAssertEqual(ended()?["verdict"] as? String, "ended_by_link", reason)
+            idle(ms: 3_000)
+            XCTAssertEqual(wire.count("pose_start"), 1, reason)
+            XCTAssertEqual(trying(told(since: mark)), 0, reason)
+            XCTAssertTrue(liftEvents("accepted").isEmpty && liftEvents("abandoned").isEmpty, reason)
+        }
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        model.send(.stop)
+        XCTAssertEqual(ended()?["verdict"] as? String, "stop")
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 1, "stop")
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        model.keyEvent(.lower, down: true)
+        XCTAssertEqual(ended()?["verdict"] as? String, "input")
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 1, "a finger")
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        wire.onClose?()
+        XCTAssertEqual(ended()?["verdict"] as? String, "link_lost")
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 1, "link lost")
+        bringUp(tool: true)
+        say(little(.left))
+        run(
+            ms: 4_000, follow: model.profile.frames.baseVector(.left), step: 0.002,
+            until: { !self.model.controller.spokenHoldLive })
+        XCTAssertEqual(ended()?["verdict"] as? String, "arrived")
+        answerStop()
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 1, "arrived")
+        bringUp(tool: true)
+        model.setPrecisionPanelOpen(true)
+        model.buttonDown(.left)
+        run(ms: 600)
+        XCTAssertEqual(wire.count("pose_start"), 1)
+        refuseHoldAndReport("tool_measured_corridor")
+        model.buttonUp(.left)
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 1, "a button hold")
+        XCTAssertTrue(liftEvents("accepted").isEmpty)
+    }
+
+    /// The lift itself stopped by the server is not lifted again, and says nothing more.
+    func testARefusedLiftIsNotLiftedAgain() {
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        refuseHoldAndReport("tool_measured_corridor")
+        tick()
+        XCTAssertEqual(wire.count("pose_start"), 2)
+        let mark = model.cueLog.count
+        refuseHold("tool_joint_limit")
+        XCTAssertEqual(liftEvents("ended").last?["verdict"] as? String, "ended_by_link")
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 2, "no second lift")
+        XCTAssertEqual(trying(told(since: mark)), 0)
+        XCTAssertEqual(liftEvents("accepted").count, 1)
+    }
+
+    /// The lift waits for the door's conditions and is given up, with the reason on record, when they do not hold two
+    /// seconds after the server's stop.
+    func testTheLiftIsGivenUpWhenTheConditionsDoNotHoldInTwoSeconds() {
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        let mark = model.cueLog.count
+        refuseHold("tool_measured_corridor")
+        model.controller.cameraInterrupted(true)
+        idle(ms: 1_900)
+        XCTAssertTrue(liftEvents("abandoned").isEmpty, "still waiting")
+        idle(ms: 300)
+        XCTAssertEqual(liftEvents("abandoned").count, 1)
+        XCTAssertEqual(liftEvents("abandoned").first?["reason"] as? String, "timeout")
+        XCTAssertEqual(liftEvents("abandoned").first?["blocked_by"] as? String, "not_operating")
+        XCTAssertEqual(liftEvents("abandoned").first?["trigger"] as? String, "tool_measured_corridor")
+        model.controller.cameraInterrupted(false)
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 1, "given up for good")
+        XCTAssertEqual(trying(told(since: mark)), 0, "nothing said")
+        XCTAssertTrue(liftEvents("accepted").isEmpty)
+    }
+
+    /// The lift starts when the conditions come back inside the two seconds.
+    func testTheLiftStartsWhenTheConditionsComeBackInTime() {
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        refuseHoldAndReport("tool_joint_limit")
+        model.controller.cameraInterrupted(true)
+        idle(ms: 1_000)
+        XCTAssertEqual(wire.count("pose_start"), 1)
+        model.controller.cameraInterrupted(false)
+        wire.server("state", statePayload())
+        report()
+        idle(ms: 100)
+        XCTAssertEqual(wire.count("pose_start"), 2)
+        XCTAssertEqual(liftEvents("accepted").count, 1)
+    }
 }

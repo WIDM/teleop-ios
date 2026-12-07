@@ -193,4 +193,14 @@ final class ServerRefusalClassTests: XCTestCase {
             XCTAssertLessThanOrEqual(words.count, 9, "\(key): short enough to hear during a hold")
         }
     }
+
+    /// Only a contact and a joint limit are left by the app's lift; a path out of reach, a stalled simulator and every
+    /// other reason are not.
+    func testOnlyAContactOrAJointLimitLiftsAfterASpokenMove() {
+        for (reason, expected) in Self.reasons {
+            XCTAssertEqual(
+                expected.liftsAfterSpokenMove, expected == .contact || expected == .jointLimit, reason)
+        }
+        XCTAssertFalse(ServerRefusalClass(reason: "never_heard_of_it").liftsAfterSpokenMove)
+    }
 }

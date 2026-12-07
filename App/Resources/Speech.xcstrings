@@ -1381,6 +1381,22 @@
         }
       }
     },
+    "say.voice_control.try_another_way": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying another way."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "換個方式移。"
+          }
+        }
+      }
+    },
     "say.voice_control.session_ended": {
       "localizations": {
         "en": {

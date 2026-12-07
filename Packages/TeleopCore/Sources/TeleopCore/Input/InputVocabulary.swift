@@ -94,6 +94,12 @@ public enum ArmSource: Equatable, Sendable {
     case going
     /// The link streams the offsets of a spoken move (`SpokenStep`) on the pad's path.
     case voice
+    /// The link streams the offsets of the lift that follows a spoken move the server stopped for a contact or a joint
+    /// limit: a spoken step on the body's path (the gripper link, never the tool point).
+    case voiceLift
+
+    /// A spoken move or the lift after one: nobody holds it.
+    public var isSpoken: Bool { self == .voice || self == .voiceLift }
 }
 
 /// Why a press does nothing, as the operator will hear it (E2).
