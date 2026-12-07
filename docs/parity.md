@@ -18,6 +18,7 @@ strip under it), the fill colours, and the two views of the guide. What differs,
   behind sits up to 2 pt lower and is up to 2.7 pt less high than in the app.
 - The status bar and the home indicator are not drawn, and the gear is drawn as an outline.
 - The Android frames use 36 pt and 24 pt as stand-ins for the system's top and bottom insets.
+- Frame S6 draws the checkmark of the chosen row in another blue (#0088FF) than the app's primary blue (#2563EB).
 
 ## Not drawn yet: what version 1.1.0 adds
 
@@ -48,8 +49,8 @@ form's place under the same header (the way back to Settings, Aids, Done) and ab
 switch, on, with what Off turns off under it; the section Lock with one row per choice, "Press, then press to stop"
 chosen, and where lock works under it; and last the row Voice (語音), with Off and the arrow that opens the Voice
 page. A note beside it says what the Voice row shows when a voice switch is on, that the Lock section is there only
-for an arm that allows lock, and that its choices are disabled while the master switch is off. The frame's
-checkmark is the app's primary blue; the Settings frames S6 to S6c draw theirs in another blue.
+for an arm that allows lock, and that its choices are disabled while the master switch is off. Its checkmark is the
+app's primary blue.
 
 ## The Voice page
 
