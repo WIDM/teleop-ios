@@ -18,7 +18,6 @@ strip under it), the fill colours, and the two views of the guide. What differs,
   behind sits up to 2 pt lower and is up to 2.7 pt less high than in the app.
 - The status bar and the home indicator are not drawn, and the gear is drawn as an outline.
 - The Android frames use 36 pt and 24 pt as stand-ins for the system's top and bottom insets.
-- Frame S6 draws the checkmark of the chosen row in another blue (#0088FF) than the app's primary blue (#2563EB).
 
 ## Not drawn yet: what version 1.1.0 adds
 
