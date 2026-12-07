@@ -81,9 +81,9 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   the network connection dropped, and an earlier trial run passed once more. The real microphone, the recognition
   rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
   the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
-  ready, listening and with a command accepted (frames O19, O19a, O19b), every result in a table beside them, and the
-  Voice page (S7, S7a); the aids' page's Voice row, the Voice page's continuous setting and phrase list, the examples
-  and the two session states are not drawn yet (docs/parity.md).
+  ready, listening, paused, listening after a miss and with a command accepted (frames O19 to O19d), every result in
+  a table beside them, and the Voice page (S7, S7a, S7b); the aids' page's Voice row is not drawn yet
+  (docs/parity.md).
 - A voice check, "Voice fine control (test)", turned on for one launch only by the launch argument `-voiceCheck YES`
   (its switch is no longer on the Voice page, and a stored value is not read); the master switch does not reach it. It only listens and moves nothing. On, it asks for the microphone and speech
   recognition; it never falls back to the network. The line that said whether it was ready and how to test left the
