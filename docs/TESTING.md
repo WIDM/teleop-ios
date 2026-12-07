@@ -291,7 +291,7 @@ The scheme has four test plans (`TestPlans/`):
   `ServerMotionTests`. It needs no server: the tests that need one start the model on a local socket themselves.
   CI runs it every night.
 - **Critical** runs the same `TeleopTests` and only the UI tests of the five journeys that, broken, leave the app
-  useless. CI runs it on every push and pull request, so a run takes minutes instead of most of an hour:
+  useless. CI runs it on every push and pull request, so a run takes minutes instead of over an hour:
   1. first run, Connect through the tutorial to the operating screen
      (`ConnectFlowTests.testFirstRunWalksThroughTheTutorialToTheOperatingScreen`);
   2. a tap on the STOP band stops; a short press on Release keeps the stop, and a full hold on it leaves the stop

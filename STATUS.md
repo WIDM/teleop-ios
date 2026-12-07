@@ -73,16 +73,15 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   not understood, nothing heard or a listen that broke off is shown on the microphone's two lines and said. Every
   listen writes `voice_listen` lines, three of them as telemetry. The tests feed the recogniser text, in practice, on
   a scripted link and against the server model; continuous listening is tested in practice on the test's clock, and
-  has not been tried on a real iPhone yet. On a simulated SO-101 arm (physics simulation), on 2026-12-07, a scripted
-  operator pressed the microphone once, made the coarse moves by hand and gave the rest to the recogniser as text: the
-  server counted the pick and place in four runs in a row, each with 9 to 13 phrases, all accepted. A run before the
-  script's last change released the object 4 cm beside the goal; the app refused no phrase in it. On a simulated
-  SO-101 arm, on 2026-12-06, "a little" (the profile's 1 cm) was given to the recogniser as text, with no real voice,
-  ten times in each of the six directions: 59 of the 60 moves were measured, settled at 8.1 to 9.9 mm and all ended
-  arrived, none at the time limit; the sixtieth ended early when the server refused it (Known not to work). Aligning
-  by spoken phrases and
-  then picking and placing passed twice in that run, a third try was void when
-  the network connection dropped, and an earlier trial run passed once more. The real microphone, the recognition
+  has not been tried on a real iPhone yet. On a simulated SO-101 arm (physics simulation), on 2026-12-06, "a little"
+  (the profile's 1 cm) was given to the recogniser as text, with no real voice, ten times in each of the six
+  directions: 59 of the 60 moves were measured, settled at 8.1 to 9.9 mm and all ended arrived, none at the time
+  limit; the sixtieth ended early when the server refused it (Known not to work). Aligning by spoken phrases and then
+  picking and placing passed twice in that run, a third try was void when the network connection dropped, and an
+  earlier trial run passed once more. On the same simulated arm, on 2026-12-07, a scripted operator pressed the
+  microphone once, made the coarse moves by hand and gave the rest to the recogniser as text: the server counted the
+  pick and place in four runs in a row, each with 9 to 13 phrases, all accepted. A run before the script's last change
+  released the object 4 cm beside the goal; the app refused no phrase in it. The real microphone, the recognition
   rate, whether haptics are felt while the microphone is on, and whether the first sentence said back after opening
   the app comes late or not at all have not been tried on a real iPhone. Figma's Mockup v3 draws the microphone
   ready, listening, paused, listening after a miss and with a command accepted (frames O19 to O19d), every result in
@@ -263,7 +262,8 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   a key, the microphone or STOP. The wrist has no spoken command; the phrases move the arm in the six directions, ask
   for "a little more" and close or open the jaws. The phrases are a fixed Taiwan Mandarin table recognised on the
   phone: there are no English commands, and a phrase inside a longer sentence is not taken. There is no wake word:
-  listening starts only with a press of the microphone. There is no microphone in Buttons or with Fine controls open.
+  voice fine control and the voice check start listening only with a press of the microphone. There is no microphone
+  in Buttons or with Fine controls open.
   Choosing the movement axis by voice is an unfinished experiment, shown only when the app is launched with
   `-voiceEntry YES`; neither the voice check's microphone nor voice fine control's is shown then, and the spoken door
   refuses every phrase.
