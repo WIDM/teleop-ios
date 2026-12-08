@@ -26,7 +26,9 @@ A sentence that repeats is said once, and a spoken move the server stops for a c
   lift as `voice_move` lines with `command=lift_after_refusal` and the server's reason as `trigger`. Speaking around the
   lift works as around any voice move: listening pauses while it runs and comes back after it, and a command heard
   during it is answered 「請稍等」 ("Wait."), not "Let go first."; the lift also waits out a moment when the server
-  still runs a control, instead of starting into a refusal.
+  still runs a control, instead of starting into a refusal. A lift still waiting is given up, with the reason in the record, when you take over with a
+  button, a tap, the jaws, the wrist or a spoken close or open, and when the scene is reset, the mode changes, the app
+  goes to the background or the camera stops. It is never longer than the arm's largest voice step.
 
 ## 1.9.0 (2026-12-07)
 

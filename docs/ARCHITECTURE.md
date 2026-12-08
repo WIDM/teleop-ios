@@ -455,7 +455,9 @@ Four parts raise `FeedbackEvent`s, all through `AppModel.raise`:
 one haptic channel with a fixed priority, one voice with levels, sounds at once. Two phrases still waiting for the voice
 are dropped when what follows makes them untrue: the alarm drops a waiting "No link. Not stopped.", and the alarm, "Link lost." or any ending of the
 follow drops a waiting "Locked on." and cuts it while it is spoken (the follow it announces is over; every ending is
-still told). A waiting "Ready" is dropped after 2 s or when the link is no longer ready (`readinessMaxAgeMs`).
+still told). A waiting "Ready" is dropped after 2 s or when the link is no longer ready (`readinessMaxAgeMs`). A server
+refusal is not told again within 3 s of one of the same kind, and a sentence that is being said or already waits is not
+queued a second time (see "Words and sounds of voice fine control").
 `CuePlayer` gives the result to `HapticsController`, `SoundPlayer` and `SpeechPlayer`. Spoken words come from the `Speech` string
 table in the app's language. The players stay silent in the unit-test host and under the UI tests' `-quietCues YES`;
 every cue is still recorded in `AppModel.cueLog`.
@@ -743,7 +745,8 @@ spoken move and a spoken jaw hold alike unless the row names one:
 
 **The lift after a refused move.** A spoken move that ends `ended_by_link` with a server reason of class
 `ServerRefusalClass.contact` or `.jointLimit` (`liftsAfterSpokenMove`; for example `tool_measured_corridor`,
-`tool_joint_limit`) is followed by a lift: 1 cm up (`OperatingController.liftM`) at the profile's fine speed, as a
+`tool_joint_limit`) is followed by a lift: 1 cm up (`OperatingController.liftM(voice:)`: the fewest centimetres a spoken distance can name, and never more than the
+profile's `max_step_m`) at the profile's fine speed, as a
 `SpokenMoveRun` with `liftTrigger` set, so it ends as a spoken step does (arrival, a block, its time limit, a finger,
 STOP). It runs on the body's path (`LiveLinkController.startBodyHold`, `ArmSource.voiceLift`: the gripper link, never
 the tool point, the path an object in the jaws takes), because the server accepted that path 15 times of 15 in the one
@@ -756,8 +759,10 @@ running, nothing held, the input rules, and `lastStopUnanswered`) and, on an arm
 own refusal of a pad button's start (`AppModel.liftStartRefusal`, `LiveLinkController.padStartRefusal`: a control the
 server still runs, no fresh arm data), which it waits out quietly instead of starting into it; on an arm without a tool
 calibration the pad's start has no such refusal either. It is given up after two seconds
-(`liftWaitMs`) with an `abandoned` line saying what kept it; STOP, a lost link or leaving the screen give it up at once,
-and a new spoken move drops it. One sentence lifts once: a lift that ends in any way starts no other, and "a little
+(`liftWaitMs`) with an `abandoned` line saying what kept it. It is also given up at once, with its own reason, by STOP,
+a lost link, leaving the screen, a scene reset, a change of mode, the app going to the background, a camera stop, and
+by the operator starting a hold of their own (a button, a tap to move, the jaws, the wrist, or a spoken jaw hold):
+whoever takes over asks for the lift again if they want it. A new spoken move drops it without a line, as it replaces it. One sentence lifts once: a lift that ends in any way starts no other, and "a little
 more" still repeats the operator's direction, not the lift's. The rest of the sentence is not made up; the operator says
 it again.
 
@@ -774,8 +779,11 @@ lift.
 `voice_move_refused` and `voice_move_ended` (`AppModel.spokenRecord`, docs/PROTOCOL.md). The lift writes the same
 `accepted` and `ended` lines with `command=lift_after_refusal` and `trigger=<the server's reason>` (`AppModel.liftRecord`;
 voice fine control is not told), and `voice_move abandoned command=lift_after_refusal trigger=… reason=… blocked_by=…`
-when it is given up (`reason` is `timeout`, `stop`, `link_lost`, `left_screen` or `not_started`; `blocked_by` is the
-door's refusal code that last held it back, or `none`).
+when it is given up (`reason` is `timeout`, `stop`, `link_lost`, `left_screen`, `scene_reset`, `mode_changed`,
+`app_inactive`, `camera_stopped`, `operator_input` or `not_started`; `blocked_by` is what last held it back, or `none`:
+the door's refusal code as it is, or the link's own refusal of the start with the prefix `link_`, for example
+`link_busy`, so the two cannot be mistaken). A lift whose hold the link cannot start writes `not_started` and nothing
+else: no pad refusal is told, because no button was pressed.
 
 ### Voice fine control on the operating screen
 

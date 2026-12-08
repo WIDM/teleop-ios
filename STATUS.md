@@ -76,7 +76,9 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   has not been tried on a real iPhone yet. On a simulated SO-101 arm (physics simulation), on 2026-12-06, "a little"
   (the profile's 1 cm) was given to the recogniser as text, with no real voice, ten times in each of the six
   directions: 59 of the 60 moves were measured, settled at 8.1 to 9.9 mm and all ended arrived, none at the time
-  limit; the sixtieth ended early when the server refused it (Known not to work). Aligning by spoken phrases and then
+  limit; the sixtieth ended early when the server refused it (Known not to work). From 1.10.0 a move the server stops
+  for a contact or a joint limit is followed by a 1 cm lift on the body's path, said as 「換個方式移。」; it is tested on
+  the scripted link with both test arm profiles and not yet run on the simulated arm (Known not to work). Aligning by spoken phrases and then
   picking and placing passed twice in that run, a third try was void when the network connection dropped, and an
   earlier trial run passed once more. On the same simulated arm, on 2026-12-07, a scripted operator pressed the
   microphone once, made the coarse moves by hand and gave the rest to the recogniser as text: the server counted the
@@ -190,6 +192,10 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
 
 ## Known not to work
 
+- The 1 cm lift after a contact or a joint-limit stop was measured in one stuck pose only (the server accepted the
+  body's path 15 times of 15 there), and has not been run on the simulated arm. Its tests use the scripted link and the
+  SO-101 and bench arm B profiles. Whether 1 cm frees the arm in other poses is unknown.
+
 - With a server that reports no pinch point, the lift is not judged in the scripted runs: the estimate is rough away
   from the grasp point, and the grasp hints keep quiet then. The thresholds of the grasp hints come from one operator's
   30 attempts on the simulator; they are in the profile so they can be set again from more people's records.
@@ -249,7 +255,8 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   stopped after 4.4 mm: the server refused one of the short holds a spoken move is made of. The app then says
   "Stopped here. The server refused that move." (「停在這裡。伺服器拒絕了這個動作。」) with the LET GO haptic, and the
   microphone goes back to "Tap to speak" (「按一下說話」), not to "Did not get all the way" (「沒走完」), which is only
-  for the time limit and a blocked move. The app does not carry on by itself; the operator says the command again.
+  for the time limit and a blocked move. The app does not carry on by itself, except that a move the server stops for a contact or a joint limit is followed by a
+  1 cm lift (see Works, voice fine control); the operator says the command again.
   "Back" from the start pose is the move nearest its time limit: 2.5 to 2.9 s of the 3 s allowed. "A little
   more" (5 mm) stopped at 3.4 to 5.0 mm, which counts as arrived since the arrive tolerance is 2 mm; "a little
   more" down, said after a move down, travelled only 1.4 mm (0.5 mm in an earlier trial run) and ended at the time
