@@ -2003,6 +2003,7 @@ final class AppModel {
             Self.heldControl(session.state) != nil, !pendingArmSource.isSpoken
         {
             controller.forgetSpokenDirection()
+            controller.operatorTookOver()
         }
         if session.state.liveLink { driveLink(action, before: before, fromServer: fromServer) }
         if !session.state.emergencyStop {
@@ -2162,7 +2163,9 @@ final class AppModel {
                 if link.startBodyHold({ [weak self] in self?.controller.spokenTarget() }) {
                     link.holdIsLoose = true
                 } else {
-                    buttonHoldNotStarted()
+                    // The lift records its own `not_started`; no pad button was pressed, so no pad refusal is told.
+                    log("link: lift hold not started reason=\((link.padStartRefusal ?? .busy).rawValue)")
+                    session.perform(.holdArmEnd)
                 }
             case .going:
                 // A move to a point the operator tapped: a hold on the pad's path, with the input rules' offsets.

@@ -90,8 +90,11 @@ final class OperatingController {
         /// What last kept the lift from starting, for the record when it is given up.
         var blockedBy: String?
     }
-    /// How far the lift goes: 1 cm, the smallest spoken step.
-    static let liftM = 0.01
+    /// How far the lift goes: the fewest centimetres a spoken distance can name, and never more than the arm profile
+    /// allows a spoken move.
+    static func liftM(voice: VoiceProfile) -> Double {
+        min(Double(VoiceCommand.fewestCentimetres) / 100, voice.maxStepM)
+    }
     /// How long after the server's stop the lift may wait for the door's conditions before it is given up, ms.
     static let liftWaitMs = 2_000
     /// What the record writes as the command of the lift.
@@ -296,6 +299,7 @@ final class OperatingController {
     func modeChanged(_ mode: ControlMode, hand: Hand) {
         model.disableVoiceAxis(reason: "mode_changed")
         rememberedDirection = nil
+        giveUpPendingLift(why: "mode_changed")
         closePanel()
         self.mode = mode
         self.hand = hand
@@ -315,6 +319,7 @@ final class OperatingController {
         self.active = active
         if !active {
             model.disableVoiceAxis(reason: "background")
+            giveUpPendingLift(why: "app_inactive")
             closePanel()
             enqueue(.endButtonHold)
             enqueue(.endSpokenHold(.appInactive))
@@ -334,6 +339,7 @@ final class OperatingController {
             return
         }
         model.disableVoiceAxis(reason: "camera_interrupted")
+        giveUpPendingLift(why: "camera_stopped")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
         model.cancelVoiceListen(reason: .cameraStopped)
         markSetAt = now()
@@ -374,6 +380,7 @@ final class OperatingController {
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.sceneReset`).
         model.cancelVoiceListen(reason: .sceneReset)
         rememberedDirection = nil
+        giveUpPendingLift(why: "scene_reset")
         closePanel()
         enqueue(.endSpokenHold(.sceneReset))
         feed([.sceneReset], at: now())
@@ -886,7 +893,7 @@ final class OperatingController {
         let blocked: String? =
             doorRefusal()?.code ?? (lastStopUnanswered ? SpokenRefusal.wait.code : nil)
             ?? (model.profile.voice == nil ? SpokenRefusal.notAvailable.code : nil)
-            ?? model.liftStartRefusal?.rawValue
+            ?? model.liftStartRefusal.map { "link_" + $0.rawValue }
         guard blocked == nil, let voice = model.profile.voice else {
             pending.blockedBy = blocked
             pendingLift = pending
@@ -896,6 +903,14 @@ final class OperatingController {
         pendingLift = nil
         startLift(trigger: pending.trigger, voice: voice)
     }
+
+    private func giveUpPendingLift(why: String) {
+        if let pending = pendingLift { giveUpLift(pending, why: why) }
+    }
+
+    /// The operator started a hold of their own (a button, a tap to move, the jaws or the wrist, or a spoken jaw
+    /// hold): the lift owed after the refused move is theirs to ask for again.
+    func operatorTookOver() { giveUpPendingLift(why: "operator_input") }
 
     private func giveUpLift(_ pending: PendingLift, why: String) {
         pendingLift = nil
@@ -911,8 +926,9 @@ final class OperatingController {
     /// direction "a little more" repeats stays the operator's.
     private func startLift(trigger: String, voice: VoiceProfile) {
         let profile = model.profile
+        let liftM = Self.liftM(voice: voice)
         let step = SpokenStep(
-            direction: .up, distanceM: Self.liftM, speedMps: profile.motion.fineMps, frames: profile.frames,
+            direction: .up, distanceM: liftM, speedMps: profile.motion.fineMps, frames: profile.frames,
             voice: voice,
             freshMs: profile.blocked.freshMs)
         let now = model.clockMs()
@@ -936,7 +952,7 @@ final class OperatingController {
             "accepted",
             [
                 "hold": SpokenHoldKind.move.rawValue, "command": Self.liftCommand,
-                "metres": SpokenEvent.number(Self.liftM, digits: 4), "trigger": trigger,
+                "metres": SpokenEvent.number(liftM, digits: 4), "trigger": trigger,
             ])
         model.raise(.voiceControl(.tryAnotherWay))
     }
@@ -960,6 +976,7 @@ final class OperatingController {
             spokenJaw = nil
             return refuseSpoken(command, .notStarted(model.takeSpokenStartRefusal()))
         }
+        operatorTookOver()
         model.spokenRecord(.accepted(command, .jaws, metres: nil))
     }
 
@@ -1108,9 +1125,7 @@ final class OperatingController {
     private func settleSpokenHolds(left: Bool, stopped: Bool, lostLink: Bool, blocked: Bool) {
         if stopped || lostLink || left {
             rememberedDirection = nil
-            if let pending = pendingLift {
-                giveUpLift(pending, why: stopped ? "stop" : lostLink ? "link_lost" : "left_screen")
-            }
+            giveUpPendingLift(why: stopped ? "stop" : lostLink ? "link_lost" : "left_screen")
         }
         guard !spokenStarting, !spokenStopping else { return }
         let state = model.session.state
