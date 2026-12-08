@@ -2294,24 +2294,23 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(liftEvents("accepted").count, 1)
     }
 
-    /// The lift waits for the door's conditions and is given up, with the reason on record, when they do not hold two
-    /// seconds after the server's stop.
-    func testTheLiftIsGivenUpWhenTheConditionsDoNotHoldInTwoSeconds() {
+    /// The server's stop of the hold is not answered and no new position is heard: the lift waits two seconds, is given
+    /// up with `wait` on record, and says nothing. Positions heard afterwards do not bring it back.
+    func testTheLiftIsGivenUpWhenTheStopIsNotAnsweredInTwoSeconds() {
         bringUp(tool: true)
         say(little(.left))
         run(ms: 600)
         let mark = model.cueLog.count
         refuseHold("tool_measured_corridor")
-        tracked = false
         idle(ms: 1_900)
         XCTAssertTrue(liftEvents("abandoned").isEmpty, "still waiting")
         idle(ms: 300)
         XCTAssertEqual(liftEvents("abandoned").count, 1)
         XCTAssertEqual(liftEvents("abandoned").first?["reason"] as? String, "timeout")
-        XCTAssertNotEqual(
-            liftEvents("abandoned").first?["blocked_by"] as? String, "none", "the door's refusal is on record")
+        XCTAssertEqual(liftEvents("abandoned").first?["blocked_by"] as? String, SpokenRefusal.wait.code)
         XCTAssertEqual(liftEvents("abandoned").first?["trigger"] as? String, "tool_measured_corridor")
-        tracked = true
+        wire.server("state", statePayload())
+        report()
         idle(ms: 3_000)
         XCTAssertEqual(wire.count("pose_start"), 1, "given up for good")
         XCTAssertEqual(trying(told(since: mark)), 0, "nothing said")
