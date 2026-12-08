@@ -177,6 +177,9 @@ public enum VoiceFeedback: String, CaseIterable, Sendable {
     case tooLong
     /// A move phrase too far from the reported target.
     case tooFar
+    /// A spoken move the server stopped for a contact or a joint limit: the app lifts the arm 1 cm and says so before
+    /// it does.
+    case tryAnotherWay
     /// A press that started nothing, or a refusal the screen alone explains: felt, never spoken.
     case notNow
     /// In a continuous-listening session, a phrase not understood or a listen that broke off: felt, never spoken, so

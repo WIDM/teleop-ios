@@ -455,7 +455,9 @@ Four parts raise `FeedbackEvent`s, all through `AppModel.raise`:
 one haptic channel with a fixed priority, one voice with levels, sounds at once. Two phrases still waiting for the voice
 are dropped when what follows makes them untrue: the alarm drops a waiting "No link. Not stopped.", and the alarm, "Link lost." or any ending of the
 follow drops a waiting "Locked on." and cuts it while it is spoken (the follow it announces is over; every ending is
-still told). A waiting "Ready" is dropped after 2 s or when the link is no longer ready (`readinessMaxAgeMs`).
+still told). A waiting "Ready" is dropped after 2 s or when the link is no longer ready (`readinessMaxAgeMs`). A server
+refusal is not told again within 3 s of one of the same kind, and a sentence that is being said or already waits is not
+queued a second time (see "Words and sounds of voice fine control").
 `CuePlayer` gives the result to `HapticsController`, `SoundPlayer` and `SpeechPlayer`. Spoken words come from the `Speech` string
 table in the app's language. The players stay silent in the unit-test host and under the UI tests' `-quietCues YES`;
 every cue is still recorded in `AppModel.cueLog`.
@@ -739,10 +741,49 @@ spoken move and a spoken jaw hold alike unless the row names one:
 | `link_lost` | the link went | the link-lost sound and words, as always |
 | `slow_link` | the link stayed slow | nothing: the let-go words of a held hold are not said |
 | `left_screen`, `app_inactive`, `camera_stopped`, `scene_reset` | the app ended it; it sends the stop | nothing new |
-| `ended_by_link` | the server or the link ended it (watchdog, refusal, success, stopped simulator; for a move also a resync's timeout and the coordinated-height path without a fresh state) | the hold is loose, so the link tells it once as a move's own ending ("Stopped here." and why, or the server's ending of a move nobody holds), or not at all when the server's reason has another cue (`FeedbackMonitor.isToldElsewhere`: the alarm for a stopped robot, a success's narration; `LiveLinkController.toldOnce`, for a jaw hold only when it is spoken, `jawHoldIsSpoken`); never the let-go words |
+| `ended_by_link` | the server or the link ended it (watchdog, refusal, success, stopped simulator; for a move also a resync's timeout and the coordinated-height path without a fresh state) | the hold is loose, so the link tells it once as a move's own ending ("Stopped here." and why, or the server's ending of a move nobody holds), or not at all when the server's reason has another cue (`FeedbackMonitor.isToldElsewhere`: the alarm for a stopped robot, a success's narration; `LiveLinkController.toldOnce`, for a jaw hold only when it is spoken, `jawHoldIsSpoken`); never the let-go words; see "The lift after a refused move" for the two reasons that are followed by a lift |
+
+**The lift after a refused move.** A spoken move that ends `ended_by_link` with a server reason of class
+`ServerRefusalClass.contact` or `.jointLimit` (`liftsAfterSpokenMove`; for example `tool_measured_corridor`,
+`tool_joint_limit`) is followed by a lift: 1 cm up (`OperatingController.liftM(voice:)`: the fewest centimetres a spoken distance can name, and never more than the
+profile's `max_step_m`) at the profile's fine speed, as a
+`SpokenMoveRun` with `liftTrigger` set, so it ends as a spoken step does (arrival, a block, its time limit, a finger,
+STOP). It runs on the body's path (`LiveLinkController.startBodyHold`, `ArmSource.voiceLift`: the gripper link, never
+the tool point, the path an object in the jaws takes), because the server accepted that path 15 times of 15 in the one
+stuck pose measured, where the tool-point path was refused. The refusal counts whether it came at the start or midway;
+a path out of reach (`.reach`), a stopped simulator, any other reason, STOP, a lost link, a finger, a button's hold, the
+screen going away and a move that arrived start none. The link reports the server's reason
+(`LiveLinkController.onHoldEndedByServer`) before the session hears of the end, and `finishSpokenMove` turns it into a
+pending lift. The lift waits for the door's own conditions (`doorRefusal`: a phone mode, active, operating route, camera
+running, nothing held, the input rules, and `lastStopUnanswered`) and, on an arm with a tool calibration, for the link's
+own refusal of a pad button's start (`AppModel.liftStartRefusal`, `LiveLinkController.padStartRefusal`: a control the
+server still runs, no fresh arm data), which it waits out quietly instead of starting into it; on an arm without a tool
+calibration the pad's start has no such refusal either. It is given up after two seconds
+(`liftWaitMs`) with an `abandoned` line saying what kept it. It is also given up at once, with its own reason, by STOP,
+a lost link, leaving the screen, a scene reset, a change of mode, the app going to the background, a camera stop, and
+by the operator starting a hold of their own (a button, a tap to move, the jaws, the wrist, or a spoken jaw hold):
+whoever takes over asks for the lift again if they want it. A new spoken move drops it without a line, as it replaces it. One sentence lifts once: a lift that ends in any way starts no other, and "a little
+more" still repeats the operator's direction, not the lift's. The rest of the sentence is not made up; the operator says
+it again.
+
+Speaking around the lift follows the rules of any spoken move. The lift counts as something held, so a
+continuous-listening session is paused while it runs (`Blocker.held`; the line shows paused, drawn as ready), a listen
+that was running when it starts is cancelled (a session pauses, a single press's listen ends), and the session listens
+again after the lift's end once the last stop is answered and a position heard, whether it arrived, was blocked or ran
+out of time. A command that still reaches the door during the lift is refused `wait` and told as a command before a
+stop's answer is ("Wait."), never `engaged` ("Let go first.": nothing is in the operator's hand); the operator's own
+move keeps `engaged` for the same command. A command accepted before the lift has started runs as usual and drops the
+lift.
 
 **Record.** `session.log` gets `voice_move accepted|refused|ended k=v...` and telemetry kinds `voice_move_accepted`,
-`voice_move_refused` and `voice_move_ended` (`AppModel.spokenRecord`, docs/PROTOCOL.md).
+`voice_move_refused` and `voice_move_ended` (`AppModel.spokenRecord`, docs/PROTOCOL.md). The lift writes the same
+`accepted` and `ended` lines with `command=lift_after_refusal` and `trigger=<the server's reason>` (`AppModel.liftRecord`;
+voice fine control is not told), and `voice_move abandoned command=lift_after_refusal trigger=… reason=… blocked_by=…`
+when it is given up (`reason` is `timeout`, `stop`, `link_lost`, `left_screen`, `scene_reset`, `mode_changed`,
+`app_inactive`, `camera_stopped`, `operator_input` or `not_started`; `blocked_by` is what last held it back, or `none`:
+the door's refusal code as it is, or the link's own refusal of the start with the prefix `link_`, for example
+`link_busy`, so the two cannot be mistaken). A lift whose hold the link cannot start writes `not_started` and nothing
+else: no pad refusal is told, because no button was pressed.
 
 ### Voice fine control on the operating screen
 
@@ -839,7 +880,9 @@ the control to ready, as the state words and cues of those events already say wh
 leaves the arm still is spoken, with NO, at P2 (queued behind speech in progress). A person who presses looks at the
 phone, so an outcome of the press alone is shown and felt. The new sentences are a feedback event of their own,
 `FeedbackEvent.voiceControl(VoiceFeedback)`, not refusals: the state word stays and the three-second rule of refusals
-does not hold them back. The door raises those that are its refusals; the model raises the rest.
+does not hold them back. The door raises those that are its refusals; the model raises the rest, and the controller the
+sentence of the lift (`VoiceFeedback.tryAnotherWay`). The server's refusal of the move, "碰到東西" for instance, is told
+as before; a sentence already said or waiting is not queued again (`CueScheduler`), so two equal ones come out once.
 
 | Outcome | Line 1 | Spoken | Haptic |
 |---|---|---|---|
@@ -849,6 +892,7 @@ does not hold them back. The door raises those that are its refusals; the model 
 | `say_direction_first` | 先說方向 | 先說方向。 | NO |
 | `longer_than_largest_step` | 最多 N 公分, N from the profile | 距離太長。 | NO |
 | `too_far_from_target` | 離目標太遠 | 離目標太遠，先用手靠近。 | NO |
+| The lift after a refused move starts | none new | 換個方式移。 ("Trying another way.") | none: the server's refusal just played its own NO |
 | `input_<reason>` | the pad's words for the reason | as for the pad | as for the pad |
 | `wait` | the words of `notReady` | as today | as today |
 | `already_gripping` | 已經夾住了 | as today | as today |

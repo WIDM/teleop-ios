@@ -124,6 +124,7 @@ public enum SpeechKey: String, CaseIterable, Sendable {
     case voiceDirectionFirst = "say.voice_control.direction_first"
     case voiceTooLong = "say.voice_control.too_long"
     case voiceTooFar = "say.voice_control.too_far"
+    case voiceTryAnotherWay = "say.voice_control.try_another_way"
     /// A continuous-listening session ended by itself.
     case voiceSessionEnded = "say.voice_control.session_ended"
 
@@ -321,6 +322,9 @@ public enum CueTable {
         CueRow(.voiceControl(.sayDirectionFirst), .no, say: [.voiceDirectionFirst], .p2),
         CueRow(.voiceControl(.tooLong), .no, say: [.voiceTooLong], .p2),
         CueRow(.voiceControl(.tooFar), .no, say: [.voiceTooFar], .p2),
+        // The server's refusal of the move was just told with its own NO: this sentence says what the app does next, so it
+        // adds no second haptic.
+        CueRow(.voiceControl(.tryAnotherWay), say: [.voiceTryAnotherWay], .p2),
         CueRow(.voiceControl(.notNow), .no),
         // A continuous-listening session: a miss is felt and not spoken, so it cannot repeat as speech; the tick that
         // says the app listens again is GO, which already means "your input is live"; a session that ended by itself

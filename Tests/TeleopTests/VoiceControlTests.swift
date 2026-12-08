@@ -834,6 +834,7 @@ final class VoiceControlTests: XCTestCase {
             (.sayAgain, "再說一次。", "Say it again."), (.sayDirectionFirst, "先說方向。", "Say a direction first."),
             (.tooLong, "距離太長。", "That distance is too long."),
             (.tooFar, "離目標太遠，先用手靠近。", "Too far from the target. Get closer by hand."),
+            (.tryAnotherWay, "換個方式移。", "Trying another way."),
         ]
         for (feedback, chinese, english) in spoken {
             let phrases = CueTable.phrases(for: .voiceControl(feedback))

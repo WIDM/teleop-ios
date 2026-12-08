@@ -7,7 +7,28 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
-## Unreleased
+## 1.10.0 (2026-12-08)
+
+A sentence that repeats is said once, and a spoken move the server stops for a contact or a joint limit is followed by a
+1 cm lift.
+
+- **A repeated sentence is said once.** A server refusal is held back for 3 s like the app's own refusals, by its kind
+  (touching something, a joint limit, out of reach), so presses refused one after another no longer queue the same
+  reason for many seconds after they stop. A sentence that is being said or already waits is not queued again, so two
+  equal sentences in a row come out once.
+- **A spoken move the server stops for touching something or for a joint limit is followed by a 1 cm lift.** When the
+  server ends a voice move for a path that touched something (for example `tool_measured_corridor`) or a joint at its
+  limit (`tool_joint_limit`), at the start or midway, the app lifts the arm 1 cm on the body's path, the one the server
+  accepted where the tool-point path was refused, says 「換個方式移。」 ("Trying another way.") as it starts, and waits for
+  you to say the move again; the rest of it is not made up. It starts once the app is ready for a voice move and is
+  given up after 2 s if it never is. A path out of reach, STOP, a finger, a lost link and the buttons start no lift,
+  and one sentence lifts once. 「再一點」 still repeats your direction, not the lift's. The phone's record shows the
+  lift as `voice_move` lines with `command=lift_after_refusal` and the server's reason as `trigger`. Speaking around the
+  lift works as around any voice move: listening pauses while it runs and comes back after it, and a command heard
+  during it is answered 「請稍等」 ("Wait."), not "Let go first."; the lift also waits out a moment when the server
+  still runs a control, instead of starting into a refusal. A lift still waiting is given up, with the reason in the record, when you take over with a
+  button, a tap, the jaws, the wrist or a spoken close or open, and when the scene is reset, the mode changes, the app
+  goes to the background or the camera stops. It is never longer than the arm's largest voice step.
 
 ## 1.9.0 (2026-12-07)
 

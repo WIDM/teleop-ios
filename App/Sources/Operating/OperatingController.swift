@@ -78,6 +78,27 @@ final class OperatingController {
     private(set) var spokenJaw: SpokenJawRun?
     /// The direction "a little more" repeats: the last accepted spoken move's, until something forgets it.
     private(set) var rememberedDirection: VoiceDirection?
+    /// The reason the server gave for ending the running spoken move, until the move's ending is settled.
+    private var serverEndReason: String?
+    /// The lift this controller owes after the server stopped a spoken move for a contact or a joint limit, until it
+    /// starts or is given up.
+    private var pendingLift: PendingLift?
+    private struct PendingLift {
+        /// The server's reason for stopping the move.
+        let trigger: String
+        let sinceMs: Int
+        /// What last kept the lift from starting, for the record when it is given up.
+        var blockedBy: String?
+    }
+    /// How far the lift goes: the fewest centimetres a spoken distance can name, and never more than the arm profile
+    /// allows a spoken move.
+    static func liftM(voice: VoiceProfile) -> Double {
+        min(Double(VoiceCommand.fewestCentimetres) / 100, voice.maxStepM)
+    }
+    /// How long after the server's stop the lift may wait for the door's conditions before it is given up, ms.
+    static let liftWaitMs = 2_000
+    /// What the record writes as the command of the lift.
+    static let liftCommand = "lift_after_refusal"
     /// The door is carrying a spoken start: the session's change it causes is that start's, not an ending.
     private var spokenStarting = false
     /// A spoken hold's stop is being sent: the session's change it causes is that ending's.
@@ -265,6 +286,7 @@ final class OperatingController {
         model.measurementTick()
         tickWristButton()
         tickSpokenHolds()
+        tickPendingLift()
         feed([.tick], at: now())
     }
 
@@ -277,6 +299,7 @@ final class OperatingController {
     func modeChanged(_ mode: ControlMode, hand: Hand) {
         model.disableVoiceAxis(reason: "mode_changed")
         rememberedDirection = nil
+        giveUpPendingLift(why: "mode_changed")
         closePanel()
         self.mode = mode
         self.hand = hand
@@ -296,6 +319,7 @@ final class OperatingController {
         self.active = active
         if !active {
             model.disableVoiceAxis(reason: "background")
+            giveUpPendingLift(why: "app_inactive")
             closePanel()
             enqueue(.endButtonHold)
             enqueue(.endSpokenHold(.appInactive))
@@ -315,6 +339,7 @@ final class OperatingController {
             return
         }
         model.disableVoiceAxis(reason: "camera_interrupted")
+        giveUpPendingLift(why: "camera_stopped")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
         model.cancelVoiceListen(reason: .cameraStopped)
         markSetAt = now()
@@ -355,6 +380,7 @@ final class OperatingController {
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.sceneReset`).
         model.cancelVoiceListen(reason: .sceneReset)
         rememberedDirection = nil
+        giveUpPendingLift(why: "scene_reset")
         closePanel()
         enqueue(.endSpokenHold(.sceneReset))
         feed([.sceneReset], at: now())
@@ -773,18 +799,8 @@ final class OperatingController {
     /// while gripping); a move near the target; the last stop answered. The link's own refusals of the start come back
     /// as they do for a pad hold.
     private func handleSpoken(_ command: VoiceCommand) {
-        let state = model.session.state
         guard let voice = model.profile.voice else { return refuseSpoken(command, .notAvailable) }
-        guard mode != .buttons else { return refuseSpoken(command, .notInThisMode) }
-        guard active, Self.operatingRoutes.contains(model.session.route), !cameraStopped else {
-            return refuseSpoken(command, .notOperating)
-        }
-        guard !holdsAnything else { return refuseSpoken(command, .engaged) }
-        let facts = model.inputFacts()
-        if let refusal = facts.refusal { return refuseSpoken(command, .input(refusal)) }
-        // The two listens share one microphone and one idle rule: with the hidden axis control's argument the door
-        // refuses whether or not an axis is chosen.
-        if model.voiceEntryShown { return refuseSpoken(command, .input(.wait)) }
+        if let refusal = doorRefusal() { return refuseSpoken(command, refusal) }
         let resolution = command.resolved(voice: voice, remembered: rememberedDirection)
         switch resolution {
         case .refused(let why):
@@ -798,13 +814,7 @@ final class OperatingController {
         default:
             break
         }
-        // On a link that has never reported a position the answered stop alone is the barrier: the flag that a
-        // position was heard since is cleared only by a position.
-        if state.liveLink,
-            !model.link.lastStopAnswered || (model.link.positionsReported && !model.link.armHeardAfterLastStop)
-        {
-            return refuseSpoken(command, .wait)
-        }
+        if lastStopUnanswered { return refuseSpoken(command, .wait) }
         switch resolution {
         case .move(let direction, let metres):
             startSpokenMove(command, direction, metres: metres, voice: voice)
@@ -815,6 +825,33 @@ final class OperatingController {
         }
     }
 
+    /// The checks of the door that do not depend on the phrase, in the door's order: a phone mode, active, on an
+    /// operating route with the camera running, nothing engaged or held, the input rules' refusal of a start, and the
+    /// other listen's hold on the microphone. The lift after a refused move waits on the same ones.
+    private func doorRefusal() -> SpokenRefusal? {
+        guard mode != .buttons else { return .notInThisMode }
+        guard active, Self.operatingRoutes.contains(model.session.route), !cameraStopped else { return .notOperating }
+        // The lift is the app's hold, not the operator's: nothing is in their hand, so a command that reaches the door
+        // while it runs is told to wait, never to let go.
+        guard !holdsAnything else { return liftRuns ? .wait : .engaged }
+        if let refusal = model.inputFacts().refusal { return .input(refusal) }
+        // The two listens share one microphone and one idle rule: with the hidden axis control's argument the door
+        // refuses whether or not an axis is chosen.
+        if model.voiceEntryShown { return .input(.wait) }
+        return nil
+    }
+
+    /// The lift after a refused move is the running spoken move.
+    private var liftRuns: Bool { spokenMove?.liftTrigger != nil }
+
+    /// The last stop has not been answered, or no position has been heard since on a link that reports them. On a link
+    /// that has never reported a position the answered stop alone is the barrier: the flag that a position was heard
+    /// since is cleared only by a position.
+    private var lastStopUnanswered: Bool {
+        model.session.state.liveLink
+            && (!model.link.lastStopAnswered || (model.link.positionsReported && !model.link.armHeardAfterLastStop))
+    }
+
     private func startSpokenMove(
         _ command: VoiceCommand, _ direction: VoiceDirection, metres: Double, voice: VoiceProfile
     ) {
@@ -823,6 +860,8 @@ final class OperatingController {
             direction: OperatorDirection(direction), distanceM: metres, speedMps: profile.motion.fineMps,
             frames: profile.frames, voice: voice, freshMs: profile.blocked.freshMs)
         let now = model.clockMs()
+        pendingLift = nil
+        serverEndReason = nil
         spokenMove = SpokenMoveRun(command: command, step: step, acceptedAtMs: now)
         spokenStarting = true
         model.startArmHold(.voice)
@@ -837,6 +876,85 @@ final class OperatingController {
             spokenMove?.step.started(atMs: now, origin: nil, coordinatedHeight: false)
         }
         model.spokenRecord(.accepted(command, .move, metres: metres))
+    }
+
+    /// The link reports that the server ended the translation hold for `reason`, before the session hears of it. The
+    /// ending of a running spoken move (not of a lift) remembers it for `finishSpokenMove`.
+    func serverEndedHold(reason: String) {
+        guard let run = spokenMove, run.liftTrigger == nil else { return }
+        serverEndReason = reason
+    }
+
+    /// Each tick: the owed lift starts once the door's conditions and the link's own refusal of the start are gone, or
+    /// is given up after `liftWaitMs`.
+    private func tickPendingLift() {
+        guard var pending = pendingLift else { return }
+        let waited = model.clockMs() - pending.sinceMs
+        let blocked: String? =
+            doorRefusal()?.code ?? (lastStopUnanswered ? SpokenRefusal.wait.code : nil)
+            ?? (model.profile.voice == nil ? SpokenRefusal.notAvailable.code : nil)
+            ?? model.liftStartRefusal.map { "link_" + $0.rawValue }
+        guard blocked == nil, let voice = model.profile.voice else {
+            pending.blockedBy = blocked
+            pendingLift = pending
+            if waited > Self.liftWaitMs { giveUpLift(pending, why: "timeout") }
+            return
+        }
+        pendingLift = nil
+        startLift(trigger: pending.trigger, voice: voice)
+    }
+
+    private func giveUpPendingLift(why: String) {
+        if let pending = pendingLift { giveUpLift(pending, why: why) }
+    }
+
+    /// The operator started a hold of their own (a button, a tap to move, the jaws or the wrist, or a spoken jaw
+    /// hold): the lift owed after the refused move is theirs to ask for again.
+    func operatorTookOver() { giveUpPendingLift(why: "operator_input") }
+
+    private func giveUpLift(_ pending: PendingLift, why: String) {
+        pendingLift = nil
+        model.liftRecord(
+            "abandoned",
+            [
+                "command": Self.liftCommand, "trigger": pending.trigger, "reason": why,
+                "blocked_by": pending.blockedBy ?? "none",
+            ])
+    }
+
+    /// 1 cm up on the body's path, at the fine speed, as a spoken step: it ends as one does, and says so first. The
+    /// direction "a little more" repeats stays the operator's.
+    private func startLift(trigger: String, voice: VoiceProfile) {
+        let profile = model.profile
+        let liftM = Self.liftM(voice: voice)
+        let step = SpokenStep(
+            direction: .up, distanceM: liftM, speedMps: profile.motion.fineMps, frames: profile.frames,
+            voice: voice,
+            freshMs: profile.blocked.freshMs)
+        let now = model.clockMs()
+        spokenMove = SpokenMoveRun(
+            command: .move(.up, .centimetres(1)), step: step, acceptedAtMs: now, liftTrigger: trigger)
+        spokenStarting = true
+        model.startArmHold(.voiceLift)
+        spokenStarting = false
+        guard model.session.state.armMoving else {
+            spokenMove = nil
+            _ = model.takeSpokenStartRefusal()
+            model.liftRecord(
+                "abandoned",
+                ["command": Self.liftCommand, "trigger": trigger, "reason": "not_started", "blocked_by": "none"])
+            return
+        }
+        if !model.session.state.liveLink {
+            spokenMove?.step.started(atMs: now, origin: nil, coordinatedHeight: false)
+        }
+        model.liftRecord(
+            "accepted",
+            [
+                "hold": SpokenHoldKind.move.rawValue, "command": Self.liftCommand,
+                "metres": SpokenEvent.number(liftM, digits: 4), "trigger": trigger,
+            ])
+        model.raise(.voiceControl(.tryAnotherWay))
     }
 
     private func startSpokenJaw(_ command: VoiceCommand, _ jaws: VoiceJaws, voice: VoiceProfile) {
@@ -858,6 +976,7 @@ final class OperatingController {
             spokenJaw = nil
             return refuseSpoken(command, .notStarted(model.takeSpokenStartRefusal()))
         }
+        operatorTookOver()
         model.spokenRecord(.accepted(command, .jaws, metres: nil))
     }
 
@@ -971,12 +1090,22 @@ final class OperatingController {
         spokenMove = nil
         let now = model.clockMs()
         let step = run.step
-        model.spokenRecord(
-            .ended(
-                run.command, .move, ending,
-                SpokenEndFacts(
-                    commandedMm: step.commandedM(atMs: now) * 1000, measuredMm: step.measuredM.map { $0 * 1000 },
-                    durationMs: now - (step.startMs ?? run.acceptedAtMs), readings: step.readings)))
+        let facts = SpokenEndFacts(
+            commandedMm: step.commandedM(atMs: now) * 1000, measuredMm: step.measuredM.map { $0 * 1000 },
+            durationMs: now - (step.startMs ?? run.acceptedAtMs), readings: step.readings)
+        let serverReason = serverEndReason
+        serverEndReason = nil
+        if let trigger = run.liftTrigger {
+            var details = SpokenEvent.endedDetails(
+                command: Self.liftCommand, hold: .move, ending: ending, facts: facts)
+            details["trigger"] = trigger
+            return model.liftRecord("ended", details)
+        }
+        model.spokenRecord(.ended(run.command, .move, ending, facts))
+        // Only a move the server ended by its own reason is left by lifting: not a stop, a finger or a lost link.
+        if ending == .endedByLink, let serverReason, ServerRefusalClass(reason: serverReason).liftsAfterSpokenMove {
+            pendingLift = PendingLift(trigger: serverReason, sinceMs: now)
+        }
     }
 
     private func finishSpokenJaw(_ ending: SpokenEnding) {
@@ -994,7 +1123,10 @@ final class OperatingController {
     /// left to stop), and one still running on leaving the operating routes is ended. STOP, a lost link and leaving
     /// forget the direction of "a little more".
     private func settleSpokenHolds(left: Bool, stopped: Bool, lostLink: Bool, blocked: Bool) {
-        if stopped || lostLink || left { rememberedDirection = nil }
+        if stopped || lostLink || left {
+            rememberedDirection = nil
+            giveUpPendingLift(why: stopped ? "stop" : lostLink ? "link_lost" : "left_screen")
+        }
         guard !spokenStarting, !spokenStopping else { return }
         let state = model.session.state
         let dropped: SpokenEnding =

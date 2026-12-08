@@ -41,6 +41,9 @@ final class LiveLinkController {
     var onCatchingUp: ((Bool) -> Void)?
     /// Why the server E-stopped, just before the `stop` action is reported.
     var onServerStop: ((String) -> Void)?
+    /// The server ended a translation hold, with its reason (a refusal of the start, the watchdog, a success), before
+    /// the `holdArmEnd` that tells the session.
+    var onHoldEndedByServer: ((String) -> Void)?
     /// A stop began on the server, seen on either connection, before any action it leads to. A reset asked for
     /// before it must not go out and clear it.
     var onStopSeen: (() -> Void)?
@@ -643,6 +646,13 @@ final class LiveLinkController {
             useToolPoint: path.useToolPoint, toolMotion: path.toolMotion, padStart: true, target)
     }
 
+    /// The lift after a refused spoken move: a hold on the body's path (the gripper link), whatever the tool
+    /// calibration, with the refusals of `padStartRefusal`. False when the hold could not start.
+    func startBodyHold(_ target: @escaping () -> SIMD3<Double>?) -> Bool {
+        if toolCalibrationID != nil, padStartRefusal != nil { return false }
+        return startButtonHold(useToolPoint: false, padStart: true, target)
+    }
+
     /// The operator's translation hold has started (not a resync's restart, which stays the same hold): the work-area
     /// rule may tell every side again.
     private func translationStarted() {
@@ -1238,6 +1248,7 @@ final class LiveLinkController {
                 lastRefusal = (reason, nowMs())
                 endedTranslation(monitor.startRefused(reason: reason, at: nowMs()), serverReason: reason)
                 holdEnded()
+                onHoldEndedByServer?(reason)
                 onAction?(.holdArmEnd)
             }
         case .gripperRefused(let reason):
@@ -1262,6 +1273,7 @@ final class LiveLinkController {
             if reason != TeleopLink.successReason { lastRefusal = (reason, nowMs()) }
             endedTranslation(monitor.startRefused(reason: reason, at: nowMs()), serverReason: reason)
             holdEnded()
+            onHoldEndedByServer?(reason)
             onAction?(.holdArmEnd)
         case .resetDone:
             onLog?("link: scene reset")

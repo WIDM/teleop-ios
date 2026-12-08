@@ -538,6 +538,7 @@ final class AppModel {
             self?.controller.spokenStartSent(atMs: $0, steered: $1, coordinatedHeight: $2)
         }
         link.onMonitorEvents = { [weak self] in self?.controller.spokenMonitorEvents($0) }
+        link.onHoldEndedByServer = { [weak self] in self?.controller.serverEndedHold(reason: $0) }
         controller = OperatingController(
             model: self, mode: mode, hand: hand, constants: profile.inputConstants, assist: assist, now: inputClock
         )
@@ -1084,13 +1085,26 @@ final class AppModel {
     /// `voice_move <event> k=v...` and out as telemetry, kind `voice_move_<event>`, when the link's telemetry is on.
     /// The text, the tests' hook and voice fine control are all told from the one typed event.
     func spokenRecord(_ event: SpokenEvent) {
-        let kind = event.kind
-        let details = event.details
+        writeSpokenRecord(event.kind, event.details)
+        voiceControl.doorSaid(event)
+    }
+
+    /// The record of the lift after a refused spoken move (`OperatingController.startLift`): the same lines and fields
+    /// as a spoken move's, with its own command code. Voice fine control is not told: no phrase handed it over.
+    func liftRecord(_ kind: String, _ details: [String: Any]) { writeSpokenRecord(kind, details) }
+
+    /// Why the link would refuse the lift's hold now, when it asks as it does for a pad button: with a tool calibration
+    /// (`LiveLinkController.startBodyHold`); nil otherwise. The lift waits for it to pass instead of starting into the
+    /// refusal, which the pad's refusal cue would tell.
+    var liftStartRefusal: Refusal? {
+        session.state.liveLink && link.toolCalibrationID != nil ? link.padStartRefusal : nil
+    }
+
+    private func writeSpokenRecord(_ kind: String, _ details: [String: Any]) {
         sessionRecord.note(
             "voice_move " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         experimentTiming.event(kind: "voice_move_" + kind, details: details)
         onSpokenEvent?(kind, details)
-        voiceControl.doorSaid(event)
     }
 
     /// Tests: every spoken door event, as recorded.
@@ -1415,7 +1429,7 @@ final class AppModel {
             case .holdArmStart:
                 allowed =
                     (pendingArmSource == .pad && controller.buttons.engaged?.direction != nil)
-                    || (pendingArmSource == .voice && controller.spokenMove != nil)
+                    || (pendingArmSource.isSpoken && controller.spokenMove != nil)
             case .gripperStart(let target):
                 allowed =
                     controller.buttons.engaged == (target == .open ? .open : .close)
@@ -1986,9 +2000,10 @@ final class AppModel {
         }
         // Any hold but a spoken move that starts moves the arm, the wrist or the jaws: "a little more" forgets.
         if Self.isPress(action), Self.heldControl(session.state) != Self.heldControl(before),
-            Self.heldControl(session.state) != nil, pendingArmSource != .voice
+            Self.heldControl(session.state) != nil, !pendingArmSource.isSpoken
         {
             controller.forgetSpokenDirection()
+            controller.operatorTookOver()
         }
         if session.state.liveLink { driveLink(action, before: before, fromServer: fromServer) }
         if !session.state.emergencyStop {
@@ -2143,6 +2158,15 @@ final class AppModel {
                 } else {
                     buttonHoldNotStarted()
                 }
+            case .voiceLift:
+                // The lift after a refused spoken move: the body's path, as with an object in the jaws. Nobody holds it.
+                if link.startBodyHold({ [weak self] in self?.controller.spokenTarget() }) {
+                    link.holdIsLoose = true
+                } else {
+                    // The lift records its own `not_started`; no pad button was pressed, so no pad refusal is told.
+                    log("link: lift hold not started reason=\((link.padStartRefusal ?? .busy).rawValue)")
+                    session.perform(.holdArmEnd)
+                }
             case .going:
                 // A move to a point the operator tapped: a hold on the pad's path, with the input rules' offsets.
                 // Nobody holds it, so the link tells the endings it causes as the move's own; nobody steers it, so the
@@ -2243,7 +2267,7 @@ final class AppModel {
         let reason = link.padStartRefusal ?? .busy
         log("link: button hold not started reason=\(reason.rawValue)")
         pendingRefusal = reason
-        if pendingArmSource == .voice { spokenStartRefusal = reason }
+        if pendingArmSource.isSpoken { spokenStartRefusal = reason }
         session.perform(.holdArmEnd)
         session.pendingCue(.commandBlocked)
     }

@@ -7,6 +7,9 @@ struct SpokenMoveRun {
     var step: SpokenStep
     /// When the door accepted it, on the link's clock.
     let acceptedAtMs: Int
+    /// Set for the lift the app makes after the server stopped a spoken move: the reason the server gave. Such a run
+    /// has no phrase of the operator's behind it.
+    var liftTrigger: String? = nil
 }
 
 /// A spoken jaw hold the door accepted, until its stop has gone out or the session dropped it.
@@ -125,16 +128,22 @@ enum SpokenEvent {
         case .refused(let command, let refusal):
             return ["command": command.code, "reason": refusal.code]
         case .ended(let command, let hold, let ending, let facts):
-            return [
-                "hold": hold.rawValue, "command": command.code, "verdict": ending.code,
-                "commanded_mm": facts.commandedMm.map { Self.number($0, digits: 1) } ?? "none",
-                "measured_mm": facts.measuredMm.map { Self.number($0, digits: 1) } ?? "none",
-                "duration_ms": facts.durationMs, "readings": facts.readings,
-            ]
+            return Self.endedDetails(command: command.code, hold: hold, ending: ending, facts: facts)
         }
     }
 
-    private static func number(_ value: Double, digits: Int) -> String { String(format: "%.\(digits)f", value) }
+    static func endedDetails(
+        command: String, hold: SpokenHoldKind, ending: SpokenEnding, facts: SpokenEndFacts
+    ) -> [String: Any] {
+        [
+            "hold": hold.rawValue, "command": command, "verdict": ending.code,
+            "commanded_mm": facts.commandedMm.map { number($0, digits: 1) } ?? "none",
+            "measured_mm": facts.measuredMm.map { number($0, digits: 1) } ?? "none",
+            "duration_ms": facts.durationMs, "readings": facts.readings,
+        ]
+    }
+
+    static func number(_ value: Double, digits: Int) -> String { String(format: "%.\(digits)f", value) }
 }
 
 /// What the record keeps of a spoken hold that ended: the commanded and measured travel of a move in millimetres (nil

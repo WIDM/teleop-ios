@@ -19,8 +19,8 @@ final class CueTableTests: XCTestCase {
             XCTAssertFalse(keys.isEmpty, "\(kind)")
             for key in keys { XCTAssertEqual(key.kind, kind, "\(key)") }
         }
-        // The grasp hints: four single ways, eight pairs, and four other hints. Voice fine control: ten.
-        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 10 + 16 + 10)
+        // The grasp hints: four single ways, eight pairs, and four other hints. Voice fine control: eleven.
+        XCTAssertEqual(CueKey.allCases.count, 18 + 7 + 6 + 10 + 2 + 15 + 1 + 4 + 24 + 6 + 3 + 11 + 16 + 10)
     }
 
     func testEveryEventIsFeltOrHeard() {
@@ -87,7 +87,7 @@ final class CueTableTests: XCTestCase {
             .nothingHeard: .voiceNothingHeard, .notUnderstood: .voiceNotUnderstood, .sayAgain: .voiceSayAgain,
             .sayDirectionFirst: .voiceDirectionFirst, .tooLong: .voiceTooLong, .tooFar: .voiceTooFar,
         ]
-        let session: [VoiceFeedback] = [.quietMiss, .listenAgain, .sessionIdleEnded]
+        let session: [VoiceFeedback] = [.quietMiss, .listenAgain, .sessionIdleEnded, .tryAnotherWay]
         for feedback in VoiceFeedback.allCases where !session.contains(feedback) {
             let row = CueTable.row(for: .voiceControl(feedback))
             XCTAssertEqual(row.haptic, .no, "\(feedback)")
@@ -101,6 +101,11 @@ final class CueTableTests: XCTestCase {
                 XCTAssertNil(row.level)
             }
         }
+        let another = CueTable.row(for: .voiceControl(.tryAnotherWay))
+        XCTAssertEqual(another.speech, [.voiceTryAnotherWay])
+        XCTAssertEqual(another.level, .p2)
+        XCTAssertNil(another.haptic, "the server's refusal just played its NO")
+        XCTAssertNil(another.sound)
         let quiet = CueTable.row(for: .voiceControl(.quietMiss))
         XCTAssertEqual(quiet.haptic, .no)
         XCTAssertTrue(quiet.speech.isEmpty)
