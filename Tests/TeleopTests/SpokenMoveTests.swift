@@ -2328,4 +2328,223 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(wire.count("pose_start"), 2)
         XCTAssertEqual(liftEvents("accepted").count, 1)
     }
+
+    // MARK: The lift and what the operator says around it
+
+    /// A move the server stops for a contact, then the lift's start: both connections report after the stop, one tick
+    /// starts the lift.
+    private func startTheLift(_ reason: String = "tool_measured_corridor") {
+        say(little(.left))
+        XCTAssertNotNil(accepted(), reason)
+        run(ms: 600)
+        refuseHoldAndReport(reason)
+        tick()
+        XCTAssertTrue(model.controller.spokenHoldLive, "the lift runs")
+        XCTAssertEqual(liftEvents("accepted").count, 1, reason)
+    }
+
+    private func cues(since mark: Int, _ cue: CueKey) -> Int { told(since: mark).filter { $0 == cue }.count }
+
+    /// A command that reaches the door while the lift runs is told to wait: nothing is in the operator's hand, so
+    /// "Let go first." is the wrong sentence. The record says wait, nothing starts, and the lift goes on to its end.
+    /// The operator's own spoken move keeps its answer of 1.9.0 for the same command.
+    func testACommandWhileTheLiftRunsIsToldToWaitNotToLetGo() {
+        bringUp(tool: true)
+        startTheLift()
+        var mark = model.cueLog.count
+        events = []
+        say(little(.right))
+        XCTAssertEqual(refused(), "wait")
+        XCTAssertEqual(cues(since: mark, .refused(.notReady)), 1, "told as a command before a stop's answer is")
+        XCTAssertEqual(cues(since: mark, .refused(.letGoFirst)), 0, "never the words for a hand on a control")
+        XCTAssertEqual(wire.count("pose_start"), 2, "nothing new started")
+        XCTAssertTrue(model.controller.spokenHoldLive, "the lift goes on")
+        run(
+            ms: 3_000, follow: model.profile.frames.baseVector(.up), step: 0.002,
+            until: { !self.model.controller.spokenHoldLive })
+        XCTAssertEqual(liftEvents("ended").last?["verdict"] as? String, "arrived")
+
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        mark = model.cueLog.count
+        events = []
+        say(little(.right))
+        XCTAssertEqual(refused(), "engaged", "the operator's own move: unchanged")
+        XCTAssertEqual(cues(since: mark, .refused(.letGoFirst)), 1)
+    }
+
+    /// A command that is accepted before the owed lift has started replaces it: the lift is dropped, it never starts
+    /// and says nothing.
+    func testACommandBeforeTheLiftStartsRunsAndTheLiftIsDropped() {
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        refuseHold("tool_measured_corridor")
+        wire.server("state", statePayload())
+        report()
+        let mark = model.cueLog.count
+        events = []
+        say(little(.right))
+        XCTAssertNotNil(accepted(), "the door is open: the new command runs")
+        XCTAssertEqual(accepted()?["command"] as? String, "move_right_little")
+        run(
+            ms: 3_000, follow: model.profile.frames.baseVector(.right), step: 0.002,
+            until: { !self.model.controller.spokenHoldLive })
+        XCTAssertEqual(ended()?["verdict"] as? String, "arrived")
+        answerStop()
+        idle(ms: 3_000)
+        XCTAssertEqual(wire.count("pose_start"), 2, "the new move and no lift")
+        XCTAssertTrue(liftEvents("accepted").isEmpty && liftEvents("abandoned").isEmpty)
+        XCTAssertEqual(trying(told(since: mark)), 0)
+        XCTAssertEqual(model.controller.rememberedDirection, .right)
+    }
+
+    /// A session listens as it does around any spoken move: nothing listens while the lift runs, the pause is recorded
+    /// once, the line shows paused (drawn as ready) and nothing from an earlier listen reaches the door; after the lift
+    /// ends, however it ends, the session listens again once the stop is answered and a position heard.
+    func testASessionPausesWhileTheLiftRunsAndListensAgainAfterEachEnding() {
+        for ending in ["arrived", "blocked", "time_limit"] {
+            bringUp(tool: true, voice: true, continuous: true)
+            var kinds: [String] = []
+            model.onVoiceSessionEvent = { kind, _ in kinds.append(kind) }
+            model.voiceControlDown()
+            model.voiceControlLift()
+            ears!.hear("往左一點", final: true)
+            XCTAssertNotNil(accepted(), ending)
+            run(ms: 600)
+            refuseHoldAndReport("tool_joint_limit")
+            if !sentences!.waiting.isEmpty { sentences!.startNext() }
+            sentences!.finishSpeaking()
+            tick()
+            XCTAssertEqual(liftEvents("accepted").count, 1, ending)
+            XCTAssertFalse(model.voiceControl.listening, "\(ending): not while the lift runs")
+            XCTAssertEqual(model.voiceControl.blocker(), .held, ending)
+            XCTAssertEqual(model.voiceControl.result.outcome, .paused, "\(ending): drawn as ready")
+            ears!.hear("往右一點", final: true)
+            XCTAssertNil(refused(), "\(ending): a late text of the old listen reaches no door")
+            switch ending {
+            case "arrived":
+                run(
+                    ms: 3_000, follow: model.profile.frames.baseVector(.up), step: 0.002,
+                    until: { !self.model.controller.spokenHoldLive })
+            case "blocked":
+                run(ms: 5_000, until: { !self.model.controller.spokenHoldLive })
+            default:
+                let up = model.profile.frames.baseVector(.up)
+                let from = arm
+                run(
+                    ms: 6_000, follow: up, step: 0.001, moving: { simd_dot(self.arm - from, up) < 0.0065 },
+                    until: { !self.model.controller.spokenHoldLive })
+            }
+            XCTAssertEqual(liftEvents("ended").last?["verdict"] as? String, ending)
+            XCTAssertFalse(model.voiceControl.listening, ending)
+            let starts = ears!.starts.count
+            tickInRealTime(1.0)
+            XCTAssertEqual(ears!.starts.count, starts, "\(ending): the stop is not answered")
+            answerStop()
+            tickInRealTime(1.5)
+            XCTAssertEqual(ears!.starts.count, starts + 1, "\(ending): listening again")
+            XCTAssertTrue(model.voiceControl.listening, ending)
+            XCTAssertEqual(kinds.filter { $0 == "paused" }.count, 1, "\(ending): the pause is recorded once")
+            XCTAssertEqual(kinds.filter { $0 == "resumed" }.count, 1, "\(ending): and the resume once")
+        }
+    }
+
+    /// A listen the operator started while the lift still waited, one press or a session's first, is cancelled as the
+    /// lift starts, as for any spoken move: what it hears afterwards is not told as a refusal. A session is paused, not
+    /// ended, and listens again after the lift.
+    func testAListenStartedWhileTheLiftWaitsIsCancelledWhenItStarts() {
+        for continuous in [false, true] {
+            let what = continuous ? "session" : "one press"
+            bringUp(tool: true, voice: true, continuous: continuous)
+            say(little(.left))
+            run(ms: 600)
+            refuseHold("tool_measured_corridor")
+            model.voiceControlDown()
+            model.voiceControlLift()
+            XCTAssertTrue(model.voiceControl.listening, "\(what): the barrier is the door's, not the microphone's")
+            XCTAssertEqual(wire.count("pose_start"), 1, what)
+            let mark = model.cueLog.count
+            events = []
+            wire.server("state", statePayload())
+            report()
+            tick()
+            XCTAssertEqual(liftEvents("accepted").count, 1, what)
+            XCTAssertFalse(model.voiceControl.listening, what)
+            XCTAssertNil(ears!.listening, what)
+            XCTAssertEqual(model.voiceControl.sessionOn, continuous, "\(what): paused, not ended")
+            ears!.hear("往右一點", final: true)
+            XCTAssertNil(refused(), what)
+            XCTAssertEqual(cues(since: mark, .refused(.letGoFirst)), 0, what)
+            XCTAssertEqual(cues(since: mark, .refused(.notReady)), 0, what)
+            run(
+                ms: 3_000, follow: model.profile.frames.baseVector(.up), step: 0.002,
+                until: { !self.model.controller.spokenHoldLive })
+            XCTAssertEqual(liftEvents("ended").last?["verdict"] as? String, "arrived", what)
+            if continuous {
+                let starts = ears!.starts.count
+                answerStop()
+                tickInRealTime(1.5)
+                XCTAssertEqual(ears!.starts.count, starts + 1, "\(what): listening again")
+            }
+        }
+    }
+
+    /// An arm with no tool calibration lifts on the body's path as a pad hold would, with the same gate the pad has.
+    func testAnArmWithoutAToolCalibrationLiftsOnTheBodysPathLikeAPadHold() {
+        bringUp(tool: false)
+        say(little(.left))
+        XCTAssertNil(controlPoint(of: wire.messages("pose_start").last), "its own move is on the body's path too")
+        run(ms: 600)
+        refuseHoldAndReport("tool_measured_corridor")
+        tick()
+        XCTAssertEqual(wire.count("pose_start"), 2)
+        XCTAssertNil(controlPoint(of: wire.messages("pose_start").last))
+        XCTAssertEqual(liftEvents("accepted").count, 1)
+        run(
+            ms: 3_000, follow: model.profile.frames.baseVector(.up), step: 0.002,
+            until: { !self.model.controller.spokenHoldLive })
+        XCTAssertEqual(liftEvents("ended").last?["verdict"] as? String, "arrived")
+    }
+
+    /// With a tool calibration the link refuses a pad hold for its own reasons (the server still runs a control, no
+    /// fresh arm data). The lift waits for them to pass, quietly, like for the door's; it starts when they do and is
+    /// given up with the reason on record when they last. It never starts into the refusal, which the pad's cue would
+    /// tell as if a finger had pressed.
+    func testTheLiftWaitsForTheLinksOwnRefusalOfTheStartAndSaysNothingOfIt() {
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        var mark = model.cueLog.count
+        refuseHold("tool_measured_corridor")
+        wire.server("state", statePayload(ik: "pose_tracking"))
+        report(ik: "pose_tracking")
+        idle(ms: 500)
+        XCTAssertEqual(wire.count("pose_start"), 1, "the server still runs a control")
+        XCTAssertTrue(liftEvents("abandoned").isEmpty, "waiting")
+        XCTAssertEqual(cues(since: mark, .refused(.busy)), 0, "no refusal told")
+        report()
+        idle(ms: 100)
+        XCTAssertEqual(wire.count("pose_start"), 2, "it starts when the refusal passes")
+        XCTAssertEqual(liftEvents("accepted").count, 1)
+
+        bringUp(tool: true)
+        say(little(.left))
+        run(ms: 600)
+        mark = model.cueLog.count
+        refuseHold("tool_measured_corridor")
+        wire.server("state", statePayload(ik: "pose_tracking"))
+        report(ik: "pose_tracking")
+        for _ in 0..<12 {
+            idle(ms: 200)
+            report(ik: "pose_tracking")
+        }
+        XCTAssertEqual(wire.count("pose_start"), 1)
+        XCTAssertEqual(liftEvents("abandoned").count, 1)
+        XCTAssertEqual(liftEvents("abandoned").first?["reason"] as? String, "timeout")
+        XCTAssertEqual(liftEvents("abandoned").first?["blocked_by"] as? String, Refusal.busy.rawValue)
+        XCTAssertEqual(cues(since: mark, .refused(.busy)), 0, "and nothing told")
+        XCTAssertEqual(trying(told(since: mark)), 0)
+    }
 }

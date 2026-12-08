@@ -752,11 +752,23 @@ a path out of reach (`.reach`), a stopped simulator, any other reason, STOP, a l
 screen going away and a move that arrived start none. The link reports the server's reason
 (`LiveLinkController.onHoldEndedByServer`) before the session hears of the end, and `finishSpokenMove` turns it into a
 pending lift. The lift waits for the door's own conditions (`doorRefusal`: a phone mode, active, operating route, camera
-running, nothing held, the input rules, and `lastStopUnanswered`) and is given up after two seconds
+running, nothing held, the input rules, and `lastStopUnanswered`) and, on an arm with a tool calibration, for the link's
+own refusal of a pad button's start (`AppModel.liftStartRefusal`, `LiveLinkController.padStartRefusal`: a control the
+server still runs, no fresh arm data), which it waits out quietly instead of starting into it; on an arm without a tool
+calibration the pad's start has no such refusal either. It is given up after two seconds
 (`liftWaitMs`) with an `abandoned` line saying what kept it; STOP, a lost link or leaving the screen give it up at once,
 and a new spoken move drops it. One sentence lifts once: a lift that ends in any way starts no other, and "a little
 more" still repeats the operator's direction, not the lift's. The rest of the sentence is not made up; the operator says
 it again.
+
+Speaking around the lift follows the rules of any spoken move. The lift counts as something held, so a
+continuous-listening session is paused while it runs (`Blocker.held`; the line shows paused, drawn as ready), a listen
+that was running when it starts is cancelled (a session pauses, a single press's listen ends), and the session listens
+again after the lift's end once the last stop is answered and a position heard, whether it arrived, was blocked or ran
+out of time. A command that still reaches the door during the lift is refused `wait` and told as a command before a
+stop's answer is ("Wait."), never `engaged` ("Let go first.": nothing is in the operator's hand); the operator's own
+move keeps `engaged` for the same command. A command accepted before the lift has started runs as usual and drops the
+lift.
 
 **Record.** `session.log` gets `voice_move accepted|refused|ended k=v...` and telemetry kinds `voice_move_accepted`,
 `voice_move_refused` and `voice_move_ended` (`AppModel.spokenRecord`, docs/PROTOCOL.md). The lift writes the same

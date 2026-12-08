@@ -1093,6 +1093,13 @@ final class AppModel {
     /// as a spoken move's, with its own command code. Voice fine control is not told: no phrase handed it over.
     func liftRecord(_ kind: String, _ details: [String: Any]) { writeSpokenRecord(kind, details) }
 
+    /// Why the link would refuse the lift's hold now, when it asks as it does for a pad button: with a tool calibration
+    /// (`LiveLinkController.startBodyHold`); nil otherwise. The lift waits for it to pass instead of starting into the
+    /// refusal, which the pad's refusal cue would tell.
+    var liftStartRefusal: Refusal? {
+        session.state.liveLink && link.toolCalibrationID != nil ? link.padStartRefusal : nil
+    }
+
     private func writeSpokenRecord(_ kind: String, _ details: [String: Any]) {
         sessionRecord.note(
             "voice_move " + kind + " " + details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))

@@ -23,7 +23,10 @@ A sentence that repeats is said once, and a spoken move the server stops for a c
   you to say the move again; the rest of it is not made up. It starts once the app is ready for a voice move and is
   given up after 2 s if it never is. A path out of reach, STOP, a finger, a lost link and the buttons start no lift,
   and one sentence lifts once. 「再一點」 still repeats your direction, not the lift's. The phone's record shows the
-  lift as `voice_move` lines with `command=lift_after_refusal` and the server's reason as `trigger`.
+  lift as `voice_move` lines with `command=lift_after_refusal` and the server's reason as `trigger`. Speaking around the
+  lift works as around any voice move: listening pauses while it runs and comes back after it, and a command heard
+  during it is answered 「請稍等」 ("Wait."), not "Let go first."; the lift also waits out a moment when the server
+  still runs a control, instead of starting into a refusal.
 
 ## 1.9.0 (2026-12-07)
 

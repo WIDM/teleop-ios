@@ -824,13 +824,18 @@ final class OperatingController {
     private func doorRefusal() -> SpokenRefusal? {
         guard mode != .buttons else { return .notInThisMode }
         guard active, Self.operatingRoutes.contains(model.session.route), !cameraStopped else { return .notOperating }
-        guard !holdsAnything else { return .engaged }
+        // The lift is the app's hold, not the operator's: nothing is in their hand, so a command that reaches the door
+        // while it runs is told to wait, never to let go.
+        guard !holdsAnything else { return liftRuns ? .wait : .engaged }
         if let refusal = model.inputFacts().refusal { return .input(refusal) }
         // The two listens share one microphone and one idle rule: with the hidden axis control's argument the door
         // refuses whether or not an axis is chosen.
         if model.voiceEntryShown { return .input(.wait) }
         return nil
     }
+
+    /// The lift after a refused move is the running spoken move.
+    private var liftRuns: Bool { spokenMove?.liftTrigger != nil }
 
     /// The last stop has not been answered, or no position has been heard since on a link that reports them. On a link
     /// that has never reported a position the answered stop alone is the barrier: the flag that a position was heard
@@ -873,13 +878,15 @@ final class OperatingController {
         serverEndReason = reason
     }
 
-    /// Each tick: the owed lift starts once the door's conditions hold, or is given up after `liftWaitMs`.
+    /// Each tick: the owed lift starts once the door's conditions and the link's own refusal of the start are gone, or
+    /// is given up after `liftWaitMs`.
     private func tickPendingLift() {
         guard var pending = pendingLift else { return }
         let waited = model.clockMs() - pending.sinceMs
         let blocked: String? =
             doorRefusal()?.code ?? (lastStopUnanswered ? SpokenRefusal.wait.code : nil)
             ?? (model.profile.voice == nil ? SpokenRefusal.notAvailable.code : nil)
+            ?? model.liftStartRefusal?.rawValue
         guard blocked == nil, let voice = model.profile.voice else {
             pending.blockedBy = blocked
             pendingLift = pending
