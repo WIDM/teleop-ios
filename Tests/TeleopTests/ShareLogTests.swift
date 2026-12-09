@@ -287,4 +287,15 @@ final class ShareLogTests: XCTestCase {
         let lines = words(contents(logURL)).filter { $0 == "share log" }
         XCTAssertEqual(lines.count, 1, "one tap written, the press while copying and the one while connecting not")
     }
+
+    func testThePresenterPresentsOnlyWhatTheModelShowsAndClosesTheRest() {
+        let one = URL(fileURLWithPath: "/tmp/one.txt")
+        let two = URL(fileURLWithPath: "/tmp/two.txt")
+        typealias Presenter = LogSharePresenter
+        XCTAssertEqual(Presenter.step(shown: one, open: nil), .present(one))
+        XCTAssertEqual(Presenter.step(shown: nil, open: one), .dismiss)
+        XCTAssertEqual(Presenter.step(shown: two, open: one), .dismiss)
+        XCTAssertEqual(Presenter.step(shown: one, open: one), .nothing)
+        XCTAssertEqual(Presenter.step(shown: nil, open: nil), .nothing)
+    }
 }
