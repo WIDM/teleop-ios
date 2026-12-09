@@ -71,11 +71,16 @@ final class SettingsTests: XCTestCase {
             XCTAssertFalse(app.staticTexts[gone].exists, gone)
         }
         XCTAssertTrue(app.element("stop").exists, "a STOP band is pinned to the bottom")
+        // The share row at the end of About pushes the recording row above the bottom of the form, so it is
+        // checked on the way down.
+        app.swipeUp()
+        if !app.element("settings.rec_status").exists { app.swipeUp() }
+        XCTAssertTrue(app.element("settings.rec_status").exists, "settings.rec_status")
         app.swipeUp()
         app.swipeUp()
         // These tests run in practice, where Connect would reach no server: the row says so instead.
         for id in [
-            "settings.rec_status", "settings.address", "settings.server_practice", "settings.leave_practice",
+            "settings.address", "settings.server_practice", "settings.leave_practice",
             "settings.language", "settings.version",
         ] {
             XCTAssertTrue(app.element(id).exists, id)
