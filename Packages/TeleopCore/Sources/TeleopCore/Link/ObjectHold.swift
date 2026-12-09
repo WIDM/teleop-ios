@@ -21,6 +21,9 @@ public struct ObjectHold: Equatable, Sendable {
         case sceneReset
         /// The control connection closed; a new one starts with nothing known.
         case reconnected
+        /// The lift after the last close left the target behind (`GraspHint.notLifted`): the jaws hold nothing,
+        /// whatever contact the server reported.
+        case liftLeftTarget
     }
 
     public private(set) var holding = false
@@ -49,6 +52,7 @@ public struct ObjectHold: Equatable, Sendable {
             holding = false
             openAwaitingStart = false
             episode = nil
+        case .liftLeftTarget: holding = false
         }
     }
 

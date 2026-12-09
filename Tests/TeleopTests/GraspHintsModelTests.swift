@@ -182,6 +182,48 @@ final class GraspHintsModelTests: XCTestCase {
         XCTAssertTrue(speech.spoken.contains("Not lifted."))
     }
 
+    /// The server reports contact as soon as one jaw lags the close. Before the lift a second close is refused, since on
+    /// this arm it loosens a real grip; once the lift leaves the cube behind, the contact was no grip and the next close
+    /// goes out: by the pad's button, and in the phone mode by the volume key, with the pad closed.
+    func testNotLiftedEndsTheGripSoTheNextCloseGoesOut() {
+        for mode in [ControlMode.buttons, .screenTurns] {
+            bringUp(mode: mode)
+            if mode != .buttons { model.setPrecisionPanelOpen(false) }
+            func pressClose() {
+                if mode == .buttons { model.buttonDown(.close) } else { model.keyEvent(.lower, down: true) }
+            }
+            func releaseClose() {
+                if mode == .buttons { model.buttonUp(.close) } else { model.keyEvent(.lower, down: false) }
+                if let seq = wire.messages("gripper_jog_start").last?["seq"] as? Int {
+                    wire.receive("ack", ["seq": seq, "status": "ok", "reason": "gripper_jog_stopped"])
+                }
+            }
+            func refusals() -> Int { model.cueLog.filter { $0.event == .limit(.alreadyGripping) }.count }
+            state(pinch: cube, jaws: "open", degrees: 90)
+            pressClose()
+            state(pinch: cube, jaws: "close", degrees: 30, ik: "gripper_contact")
+            releaseClose()
+            state(pinch: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
+            XCTAssertTrue(model.gripping, "\(mode)")
+            var starts = wire.messages("gripper_jog_start").count
+            pressClose()
+            releaseClose()
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "\(mode): refused before the lift")
+            XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping), "\(mode)")
+
+            state(pinch: cube + SIMD3(0, 0, 0.013), object: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
+            XCTAssertEqual(graspCues, [.grasp(.notLifted)], "\(mode)")
+            XCTAssertFalse(model.gripping, "\(mode)")
+            starts = wire.messages("gripper_jog_start").count
+            let refused = refusals()
+            pressClose()
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 1, "\(mode): the next close goes out")
+            XCTAssertEqual(model.session.state.gripperMoving, .closed, "\(mode)")
+            XCTAssertEqual(refusals(), refused, "\(mode)")
+            releaseClose()
+        }
+    }
+
     func testOpeningBeginsANewAttempt() {
         bringUp()
         let beside = cube + SIMD3(-0.03, 0, 0)

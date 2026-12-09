@@ -1793,6 +1793,8 @@ final class AppModel {
         guard statesSeen != graspLookedAt else { return }
         graspLookedAt = statesSeen
         guard !graspStopped, let hint = graspHints?.observe(look) else { return }
+        // The contact the server reported was no grip: the next close is not refused as a second one.
+        if hint == .notLifted { link.liftLeftTarget() }
         raise(.grasp(hint))
     }
 
