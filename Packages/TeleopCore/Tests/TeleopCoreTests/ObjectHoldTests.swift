@@ -16,8 +16,8 @@ final class ObjectHoldTests: XCTestCase {
         XCTAssertFalse(ObjectHold().holding)
     }
 
-    func testAResetAReconnectOrALiftThatLeftTheTargetLetsGo() {
-        for change in [ObjectHold.Change.sceneReset, .reconnected, .liftLeftTarget] {
+    func testAResetAReconnectOrTheTargetOutsideTheJawsLetsGo() {
+        for change in [ObjectHold.Change.sceneReset, .reconnected, .targetLeftJaws] {
             var hold = held()
             hold.apply(change)
             XCTAssertFalse(hold.holding, "\(change)")

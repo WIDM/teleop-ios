@@ -35,7 +35,7 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   with the arm so the jaws rise and fall on a vertical line with their direction kept. Once the server reports that the
   jaws closed on something, these holds go on the gripper link's path (the path of the origin of the arm's last link,
   which carries the jaws), without coordinated height, until the jaws open, the scene
-  is reset, the link is made again or a lift says "Not lifted.".
+  is reset, the link is made again or the grasp hints say "Not lifted." or "Dropped.".
 - When a server refuses or ends a manual arm hold, the phone says what to do for three kinds of reason (the arm touched
   something, a joint is at its limit, the arm cannot get there along its path); other reasons keep the general words.
 - A simulator that pauses behind the server: no new move, release or reset is sent and the screen says to wait; after
@@ -145,10 +145,10 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
     way to go in whole centimetres, and shows the same words under the state for 4 s in the phone modes; a close on the
     object that ends with neither contact nor empty jaws says to hold until the two strong pulses, once per attempt; the
     first time the jaws are 1 cm above where a close was let go, "Held." with the two strong pulses of contact when the
-    object rose three quarters of that or more, else NO and "Not lifted.", after which the next close goes out again
-    instead of being refused as a second close; and after "Held.", "Dropped." when the object
+    object rose three quarters of that or more, else NO and "Not lifted."; and after "Held.", "Dropped." when the object
     leaves the closed jaws. Nothing is said during a stop; off target and the lift's verdicts also keep quiet while the
-    jaws' position is a rough estimate.
+    jaws' position is a rough estimate. After "Not lifted." or "Dropped." the next close goes out again instead of
+    being refused as a second close.
     The scripted runs check that a clean pick and place is told "Held." once and nothing else, in all three modes and
     on bench arm B, and that a close 4 cm behind the cube is told "4 cm forward.", its lift "Not lifted.", and the grasp
     after it "Held.".

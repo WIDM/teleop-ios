@@ -186,6 +186,23 @@ final class GraspHintsModelTests: XCTestCase {
     /// this arm it loosens a real grip; once the lift leaves the cube behind, the contact was no grip and the next close
     /// goes out: by the pad's button, and in the phone mode by the volume key, with the pad closed.
     func testNotLiftedEndsTheGripSoTheNextCloseGoesOut() {
+        closeGoesOutAfter([.grasp(.notLifted)]) {
+            state(pinch: cube + SIMD3(0, 0, 0.013), object: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
+        }
+    }
+
+    /// A cube that falls out after "Held." leaves the jaws holding nothing: the next close goes out.
+    func testDroppedEndsTheGripSoTheNextCloseGoesOut() {
+        closeGoesOutAfter([.grasp(.held), .grasp(.dropped)]) {
+            state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14)
+            XCTAssertTrue(model.gripping, "held")
+            state(pinch: cube + SIMD3(0, 0, 0.05), jaws: "close", degrees: 14)
+        }
+    }
+
+    /// In buttons mode and in the phone mode: a close that ends in contact grips, a second close before `verdict` is
+    /// refused, and the first close after it goes out.
+    private func closeGoesOutAfter(_ verdict: [CueKey], lift: () -> Void) {
         for mode in [ControlMode.buttons, .screenTurns] {
             bringUp(mode: mode)
             if mode != .buttons { model.setPrecisionPanelOpen(false) }
@@ -208,11 +225,11 @@ final class GraspHintsModelTests: XCTestCase {
             var starts = wire.messages("gripper_jog_start").count
             pressClose()
             releaseClose()
-            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "\(mode): refused before the lift")
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "\(mode): refused before the verdict")
             XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping), "\(mode)")
 
-            state(pinch: cube + SIMD3(0, 0, 0.013), object: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
-            XCTAssertEqual(graspCues, [.grasp(.notLifted)], "\(mode)")
+            lift()
+            XCTAssertEqual(graspCues, verdict, "\(mode)")
             XCTAssertFalse(model.gripping, "\(mode)")
             starts = wire.messages("gripper_jog_start").count
             let refused = refusals()

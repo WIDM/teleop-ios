@@ -1472,11 +1472,11 @@ final class LiveLinkController {
         return events.isEmpty ? [.refused(.simulatorStalled)] : events
     }
 
-    /// The lift after the last close left the target behind: the jaws hold nothing, whatever contact the server
-    /// reported, so a close goes out again and a pad hold takes the path of empty jaws.
-    func liftLeftTarget() {
-        monitor.liftLeftTarget()
-        objectHold.apply(.liftLeftTarget)
+    /// The grasp hints saw the target outside the jaws ("Not lifted." or "Dropped."): the jaws hold nothing, whatever
+    /// contact the server reported, so a close goes out again and a pad hold takes the path of empty jaws.
+    func targetLeftJaws() {
+        monitor.targetLeftJaws()
+        objectHold.apply(.targetLeftJaws)
         noteGripping()
     }
 

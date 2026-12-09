@@ -23,7 +23,8 @@ public struct GripperLimits: Equatable, Sendable {
 ///   arm is blocked: during a translation hold the commanded point is at least 10 mm ahead and the measured arm makes
 ///   little progress in 1.0 s.
 /// - GRIP on contact while closing, or in the states that follow letting go of a close; from then on the jaws count
-///   as gripping until an open, a scene reset, a new server run or a lift that left the target behind.
+///   as gripping until an open, a scene reset, a new server run or the grasp hints seeing the target outside the jaws
+///   ("Not lifted." or "Dropped.").
 /// - Nothing for a hold the server ends with a success, and nothing judged while the success shows.
 /// - With `reportsLowest` (the guide's aids), END for an arm that cannot go lower, still in height while the operator
 ///   asks for lower, in place of blocked when both cues qualify.
@@ -133,8 +134,8 @@ public struct FeedbackMonitor {
     private var roundTrips: [Int] = []
     private var episode: Int?
     private var session: String?
-    /// A close ended in contact and nothing has opened since, no scene reset, no new server run, and no lift has left
-    /// the target behind.
+    /// A close ended in contact and nothing has opened since, no scene reset, no new server run, and the grasp hints have
+    /// not seen the target outside the jaws.
     public private(set) var gripping = false
     /// How the last released close ended, and how many released closes have ended since the monitor was made: a new
     /// count is a new outcome. A close whose ending state reports the stop, or that a new jog, a reset or a lost link
@@ -391,9 +392,10 @@ public struct FeedbackMonitor {
         lowestPinchSeen = nil
     }
 
-    /// The lift after the last close left the target behind (`GraspHint.notLifted`): the server reports contact as
-    /// soon as one jaw lags the close, so the contact was no grip, and a close may go out again.
-    public mutating func liftLeftTarget() {
+    /// The grasp hints saw the target outside the jaws: a lift left it behind (`GraspHint.notLifted`; the server reports
+    /// contact as soon as one jaw lags the close, so that contact was no grip) or it fell out (`GraspHint.dropped`). The
+    /// jaws hold nothing, and a close may go out again.
+    public mutating func targetLeftJaws() {
         gripping = false
     }
 

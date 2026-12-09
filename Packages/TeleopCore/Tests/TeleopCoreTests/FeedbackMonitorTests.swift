@@ -168,14 +168,14 @@ final class FeedbackMonitorTests: XCTestCase {
         XCTAssertFalse(monitor.gripping)
     }
 
-    /// The server reports contact as soon as one jaw lags the close; a lift that left the target behind shows it was no
-    /// grip. Gripping ends, and the next close's contact grips again.
-    func testALiftThatLeftTheTargetEndsGrippingAndTheNextContactGripsAgain() {
+    /// The server reports contact as soon as one jaw lags the close; the target seen outside the jaws (a lift that left
+    /// it behind, or a drop) shows the jaws hold nothing. Gripping ends, and the next close's contact grips again.
+    func testTheTargetOutsideTheJawsEndsGrippingAndTheNextContactGripsAgain() {
         monitor.startSent(.gripper(.closed), restart: false, at: 0)
         XCTAssertEqual(monitor.observe(state(.gripperContact, jaw: 14), at: 200), [.contact])
         monitor.released(.gripper(.closed))
         XCTAssertTrue(monitor.gripping)
-        monitor.liftLeftTarget()
+        monitor.targetLeftJaws()
         XCTAssertFalse(monitor.gripping)
         XCTAssertEqual(monitor.observe(state(.gripperContact, jaw: 14), at: 400), [], "the same contact grips once")
         XCTAssertFalse(monitor.gripping)

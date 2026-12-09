@@ -148,8 +148,9 @@ public struct InputFacts: Equatable, Sendable {
     /// Why the reset countdown may not run or fire (§6.4 step 1: `.wait` during the success display). The
     /// countdown works in the E-stop state, so `refusal` does not apply to it.
     public var resetRefusal: InputRefusal?
-    /// The last gripper hold ended with contact, and since then no open has run, no reset, no new server run and no
-    /// lift has left the target behind (A-2g). Close is then refused and opening in scheme B needs the long dwell.
+    /// The last gripper hold ended with contact, and since then no open has run, no reset, no new server run and the
+    /// grasp hints have not seen the target outside the jaws (A-2g). Close is then refused and opening in scheme B needs
+    /// the long dwell.
     public var gripping: Bool
     /// Measured wrist angles for the windows (I-8.3).
     public var wrist: WristReadings
