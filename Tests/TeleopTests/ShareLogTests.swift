@@ -156,4 +156,135 @@ final class ShareLogTests: XCTestCase {
         XCTAssertTrue(made.onMain)
         XCTAssertFalse(FileManager.default.fileExists(atPath: shareFolder.path))
     }
+
+    // MARK: When it can be pressed
+
+    private func display(_ name: String) throws -> OperatingDisplay {
+        try XCTUnwrap(OperatingFixtures.all[name], name)
+    }
+
+    private final class QuietTransport: LinkTransport {
+        var onText: ((String) -> Void)?
+        var onClose: (() -> Void)?
+        func open() {}
+        func close() {}
+        func send(_ text: String) {}
+
+        func server(_ type: String, _ payload: [String: Any] = [:]) {
+            let message: [String: Any] = ["v": 1, "type": type, "ts": 0, "seq": 0, "payload": payload]
+            onText?(String(data: try! JSONSerialization.data(withJSONObject: message), encoding: .utf8)!)
+        }
+    }
+
+    private var transport = QuietTransport()
+
+    /// A model on Settings with a record of its own and a share folder of its own, never the shared ones.
+    private func makeModel(live: Bool = true, url: URL? = nil, record: SessionRecord? = nil) -> AppModel {
+        transport = QuietTransport()
+        let made = record ?? SessionRecord(url: url ?? logURL, delay: 60, shareFolder: shareFolder)
+        let model = AppModel(
+            start: .s6, speech: NoSpeech(), liveLink: live,
+            makeTransport: { [unowned self] _ in transport }, sessionRecord: made)
+        model.session.state.serverAddress = "100.64.0.1:8765"
+        return model
+    }
+
+    private func waitUntil(_ what: String, _ condition: () -> Bool) {
+        let end = Date().addingTimeInterval(10)
+        while !condition(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertTrue(condition(), what)
+    }
+
+    /// Presses Share log and waits for the copy to be shown.
+    private func shareToTheSheet(_ model: AppModel) throws -> URL {
+        model.shareLog()
+        waitUntil("the copy is shown") { model.logShare != .copying }
+        guard case .showing(let url) = model.logShare else {
+            XCTFail("expected the sheet, got \(model.logShare)")
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return url
+    }
+
+    func testShareLogIsAllowedOnlyWhileTheArmCannotMove() throws {
+        let allowed = ["practice_ready", "stopped", "not_connected", "link_lost"]
+        let refused = ["connecting", "ready", "moving", "slow_link"]
+        for name in allowed { XCTAssertTrue(AppModel.mayShareLog(try display(name)), name) }
+        for name in refused { XCTAssertFalse(AppModel.mayShareLog(try display(name)), name) }
+        for stopped in [true, false] {
+            var base = try display("stopped")
+            base.state = .simulatorStalled(stopped: stopped)
+            XCTAssertEqual(AppModel.mayShareLog(base), stopped, "simulator stalled, stopped \(stopped)")
+            base.state = .simulatorPaused(stopped: stopped)
+            XCTAssertEqual(AppModel.mayShareLog(base), stopped, "simulator paused, stopped \(stopped)")
+        }
+
+        let model = makeModel()
+        XCTAssertTrue(model.mayShareLog, "live and not connected")
+        model.connect()
+        XCTAssertFalse(model.mayShareLog, "connecting")
+        transport.server("welcome")
+        XCTAssertFalse(model.mayShareLog, "welcome")
+        transport.server("state", ["estop": false, "gripper": "closed", "ee_pos": [0.02, -0.14, 0.16]])
+        XCTAssertFalse(model.mayShareLog, "connected, with the arm's state")
+        model.send(.stop)
+        XCTAssertTrue(model.mayShareLog, "stopped")
+        transport.onClose?()
+        XCTAssertTrue(model.mayShareLog, "the link went")
+        XCTAssertTrue(makeModel(live: false).mayShareLog, "practice")
+    }
+
+    func testTheShareSheetClosesWhenTheArmCanMoveOrSettingsIsLeft() throws {
+        let model = makeModel()
+        let url = try shareToTheSheet(model)
+        XCTAssertEqual(model.logShareShown, url)
+
+        model.connect()
+        XCTAssertNil(model.logShareShown, "connecting hides it")
+        XCTAssertEqual(model.logShare, .idle, "the model settles by itself, no presenter in a unit test")
+
+        let model2 = makeModel()
+        let second = try shareToTheSheet(model2)
+        XCTAssertEqual(model2.logShareShown, second)
+        model2.send(.settingsDone)
+        XCTAssertNil(model2.logShareShown, "leaving Settings hides it")
+        XCTAssertEqual(model2.logShare, .idle)
+        model2.send(.openSettings)
+        XCTAssertNil(model2.logShareShown, "coming back does not bring it up again")
+
+        let model3 = makeModel()
+        let third = try shareToTheSheet(model3)
+        model3.logShareEnded(third.appendingPathComponent("other"))
+        XCTAssertEqual(model3.logShare, .showing(third), "a call for another copy changes nothing")
+        model3.logShareEnded(third)
+        XCTAssertEqual(model3.logShare, .idle)
+    }
+
+    func testAFailedCopySaysSoAndShowsNoSheet() {
+        let model = makeModel(record: SessionRecord(url: nil, shareFolder: shareFolder))
+        model.shareLog()
+        waitUntil("the failure shows") { model.shareLogFailed }
+        XCTAssertEqual(model.logShare, .idle)
+        XCTAssertNil(model.logShareShown)
+        model.shareLog()
+        XCTAssertFalse(model.shareLogFailed, "cleared by the next tap")
+        waitUntil("it fails again") { model.shareLogFailed }
+    }
+
+    func testShareLogIsRefusedWhileNotAllowedOrCopying() {
+        let record = SessionRecord(url: logURL, delay: 60, shareFolder: shareFolder)
+        let model = makeModel(record: record)
+        model.connect()
+        model.shareLog()
+        XCTAssertEqual(model.logShare, .idle, "connecting")
+        transport.onClose?()
+        XCTAssertTrue(model.mayShareLog)
+        model.shareLog()
+        XCTAssertEqual(model.logShare, .copying)
+        model.shareLog()
+        waitUntil("the copy comes") { model.logShare != .copying }
+        record.flush()
+        let lines = words(contents(logURL)).filter { $0 == "share log" }
+        XCTAssertEqual(lines.count, 1, "one tap written, the press while copying and the one while connecting not")
+    }
 }
