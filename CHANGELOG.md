@@ -17,7 +17,7 @@ Settings has a Share log row, so a tester can send the record the app keeps on t
 - **When it can be pressed.** While the arm is not connected, while the robot is stopped, and in practice. While the
   arm is connected or the link is connecting the row is grey and the text under the section says to disconnect or tap
   Start practice first. The share sheet covers the STOP band, which is why it is offered only while the arm cannot
-  move. If the state changes while the sheet is open, or Settings is left, the app closes the sheet itself.
+  move. If the state changes to one where the row is grey while the sheet is open, or Settings is left, the app closes the sheet itself.
 - **What a press does.** It adds the line `share log` to the record, joins `session.1.log` and `session.log` into one
   file named `teleop-log-<date>-<version>.txt`, and opens the system share sheet on it. If the file cannot be made, no
   sheet opens and the text under the section says so.

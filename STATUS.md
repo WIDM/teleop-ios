@@ -50,7 +50,7 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   gripper first. It is shown only, for 4 s: nothing is spoken or felt, and the move is not held back.
 - A record on the phone, `Documents/session.log`, kept across launches and set aside as
   `session.1.log` at 2 MB, with server addresses written as `<server>`. Settings → About → Share log sends it out
-  through the system share sheet (only while the arm is not connected or the robot is stopped); the app reads it for
+  through the system share sheet (only while the arm is not connected, the robot is stopped or in practice); the app reads it for
   nothing else.
 - Share log, a row under the version in Settings' About section. A press adds the line `share log` to the record,
   joins `session.1.log` and `session.log` into `teleop-log-<date>-<version>.txt` in a folder of its own in the

@@ -139,7 +139,7 @@ The app keeps a rotating record at `Documents/session.log` in its copy on the ph
 events, screen changes, slow-link samples, touch travel and speech events. Server addresses are masked. On a
 simulator use `xcrun simctl get_app_container <udid> widm.teleop.app data` to find the app container and read
 the file from its `Documents` directory. On a phone or a simulator the record can also be saved to Files from Settings →
-About → Share log, which works only while the arm is not connected or the robot is stopped (a simulator's Files app is
+About → Share log, which works only while the arm is not connected, the robot is stopped or in practice (a simulator's Files app is
 reached from the share sheet's Save to Files). The unit-test host has no record unless a test supplies a file.
 `ShareLogTests` covers the copy and the row's rules; `ShareLogUITests` runs only in the Default plan, so the Critical run
 of a pull request does not run it: start the workflow by hand with Default (`ios.yml`, `workflow_dispatch`), or read

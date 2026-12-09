@@ -129,13 +129,17 @@ The sheet is the one screen of the app that covers the STOP band, so the row can
 move: in practice (there is no arm), while stopped, and while not connected or with the link lost. While the link is
 connecting or the arm is connected the row is grey and the footer says to disconnect or tap Start practice first
 (`AppModel.mayShareLog`, a `switch` over the operating states in which a new state is "no" until it is added). If the
-state changes while the sheet is open, or Settings is left, `AppModel` puts `logShare` back to idle in the same
-`refreshOperating()` and the presenter closes the sheet, so the STOP band is uncovered again.
+state changes to one where the row is grey while the sheet is open, or Settings is left, `AppModel` puts `logShare`
+back to idle in the same `refreshOperating()` and the presenter closes the sheet and everything the sheet opened on top
+of itself, so the STOP band is uncovered again. The presenter does not rely on one callback: it compares the copy the
+model wants with the sheet on screen after each change, each end of a presentation or dismissal, and each time the
+sheet goes away. Only the pure decision (`LogSharePresenter.step`) has an automated test; closing the sheet itself
+(including from a screen the sheet opened) is checked by hand.
 
 The form scrolls on a small phone and its last screenful does not promise to hold the Recording section. What
 `ShareLogUITests` measures, at 667 pt and at 874 pt, in practice, connected and stopped, in both languages, is that the
 last screenful shows the Share log row and its whole footer under the title bar and above the STOP band, and that the
-row can be pressed.
+row is on screen at a place a touch reaches (while the arm is connected the row is grey and does not respond).
 
 The fixed aiming layout reports the drawn rectangle of each view. A rear tap changes height while keeping depth.
 Inside the column around the jaws it keeps both horizontal coordinates. During a tapped move, touching a view
