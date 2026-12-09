@@ -7,6 +7,14 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
+## 1.10.1 (2026-12-09)
+
+- **After "Not lifted." the next close goes out.** The server reports contact as soon as one jaw lags the close, so a
+  jaw that only touched the top edge of the cube counted as a grip: the phone pulsed twice and refused every later
+  close with "Already touching. Lift to check." until an open or a reset, even after its own lift check had said
+  "Not lifted.". That verdict now ends the grip, in every mode and for a spoken close too, and a pad hold goes back to
+  the path for empty jaws. Before the lift a second close is still refused, since on the SO-101 it loosens a real grip.
+
 ## 1.10.0 (2026-12-08)
 
 A sentence that repeats is said once, and a spoken move the server stops for a contact or a joint limit is followed by a
