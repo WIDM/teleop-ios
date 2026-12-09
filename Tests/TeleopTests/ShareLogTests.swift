@@ -297,5 +297,10 @@ final class ShareLogTests: XCTestCase {
         XCTAssertEqual(Presenter.step(shown: two, open: one), .dismiss)
         XCTAssertEqual(Presenter.step(shown: one, open: one), .nothing)
         XCTAssertEqual(Presenter.step(shown: nil, open: nil), .nothing)
+        // While the sheet is moving UIKit ignores a request, so nothing is asked; the end of the move asks again.
+        XCTAssertEqual(Presenter.step(shown: nil, open: one, moving: true), .nothing)
+        XCTAssertEqual(Presenter.step(shown: one, open: nil, moving: true), .nothing)
+        XCTAssertEqual(Presenter.step(shown: two, open: one, moving: true), .nothing)
+        XCTAssertEqual(Presenter.step(shown: nil, open: one, moving: false), .dismiss, "after the move it closes")
     }
 }
