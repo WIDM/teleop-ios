@@ -66,6 +66,18 @@ struct LogSharePresenter: UIViewControllerRepresentable {
                 }
             case .dismiss:
                 guard let url = open else { return }
+                guard controller.presentedViewController != nil else {
+                    finish(url)
+                    return
+                }
+                // A sheet already moving (the person swiped it or tapped outside) is left to finish: UIKit ignores a
+                // dismiss then and never calls its completion. Once the move ends, the picture is compared again.
+                if let transition = controller.transitionCoordinator {
+                    transition.animate(alongsideTransition: nil) { [weak self] _ in
+                        DispatchQueue.main.async { self?.reconcile() }
+                    }
+                    return
+                }
                 moving = true
                 // The presenter closes everything it presented, also a screen the sheet opened on top of itself.
                 controller.dismiss(animated: true) { [weak self] in
