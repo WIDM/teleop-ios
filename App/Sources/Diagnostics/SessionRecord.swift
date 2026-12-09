@@ -28,8 +28,13 @@ final class SessionRecord: @unchecked Sendable {
             .appendingPathComponent("session.log")
     }
 
+    /// Copies made for sharing: a folder of their own in the system's temporary folder, never beside the record.
+    static let defaultShareFolder = FileManager.default.temporaryDirectory.appendingPathComponent("shared-log")
+
     /// The file the lines are appended to; nil keeps no file.
     let url: URL?
+    /// Where the copies made for sharing go.
+    let shareFolder: URL
     /// Where a full file is set aside: `session.1.log` beside `session.log`.
     let asideURL: URL?
     private let delay: TimeInterval
@@ -63,8 +68,13 @@ final class SessionRecord: @unchecked Sendable {
     ///   - url: the file the lines are appended to; nil keeps no file.
     ///   - delay: how long after the first line of a batch the batch is written.
     ///   - limit: the size in bytes the file never grows past.
-    init(url: URL?, delay: TimeInterval = 0.2, limit: Int = SessionRecord.defaultLimit) {
+    ///   - shareFolder: where the copies made for sharing go.
+    init(
+        url: URL?, delay: TimeInterval = 0.2, limit: Int = SessionRecord.defaultLimit,
+        shareFolder: URL = SessionRecord.defaultShareFolder
+    ) {
         self.url = url
+        self.shareFolder = shareFolder
         self.delay = delay
         self.limit = limit
         asideURL = url.map { url in
@@ -109,6 +119,7 @@ final class SessionRecord: @unchecked Sendable {
         launchNoted = true
         lock.unlock()
         guard first else { return }
+        queue.async { [shareFolder] in try? FileManager.default.removeItem(at: shareFolder) }
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "?"
         let build = info["CFBundleVersion"] as? String ?? "?"
@@ -132,6 +143,46 @@ final class SessionRecord: @unchecked Sendable {
         ]
     }
 
+    /// Adds `line` as the record's newest line and, on the writer's queue, writes every line added so far with it
+    /// last, then joins `session.1.log` and `session.log`, oldest first, into a new file `name` in `shareFolder`,
+    /// after removing every copy made before. Calls `done` on the main queue with the copy, or nil when the record
+    /// keeps no file, the line could not be written or the copy could not be made. Returns at once: the calling
+    /// thread never waits (a `flush()` that comes while the copy is being made, as on entering the background, does).
+    func copyForSharing(line: String, name: String, done: @escaping (URL?) -> Void) {
+        queue.async { [self] in
+            let copy = makeCopy(line: line, name: name)
+            DispatchQueue.main.async { done(copy) }
+        }
+    }
+
+    /// Used on `queue` only.
+    private func makeCopy(line: String, name: String) -> URL? {
+        guard let url, let asideURL else { return nil }
+        let last = Line(date: Date(), uptime: ProcessInfo.processInfo.systemUptime, words: { line })
+        guard write(takePending(adding: last)) else { return nil }
+        let manager = FileManager.default
+        try? manager.removeItem(at: shareFolder)
+        do {
+            try manager.createDirectory(at: shareFolder, withIntermediateDirectories: true)
+            var joined = Data()
+            if manager.fileExists(atPath: asideURL.path) { joined.append(try Data(contentsOf: asideURL)) }
+            joined.append(try Data(contentsOf: url))
+            let copy = shareFolder.appendingPathComponent(name)
+            try joined.write(to: copy, options: .atomic)
+            return copy
+        } catch {
+            return nil
+        }
+    }
+
+    /// teleop-log-<yyyy-MM-dd>-<version>.txt, the date in the phone's time zone.
+    static func shareName(date: Date, version: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "teleop-log-" + formatter.string(from: date) + "-" + version + ".txt"
+    }
+
     private func left(_ words: String, waiting: Bool) {
         note(words)
         if waiting {
@@ -142,28 +193,42 @@ final class SessionRecord: @unchecked Sendable {
     }
 
     private func writePending() {
+        write(takePending())
+    }
+
+    /// Takes every line added so far and lets the next line schedule a write again.
+    private func takePending(adding last: Line? = nil) -> [Line] {
         lock.lock()
+        if let last { pending.append(last) }
         let batch = pending
         pending = []
         writeScheduled = false
         lock.unlock()
-        guard !batch.isEmpty, url != nil else { return }
+        return batch
+    }
+
+    /// Writes `batch` to the file, setting the file aside first when the batch would take it past the limit. False
+    /// when a line that should have gone to the file did not; true when it was written or the batch was empty.
+    @discardableResult
+    private func write(_ batch: [Line]) -> Bool {
+        guard !batch.isEmpty, url != nil else { return true }
         var text = ""
         for line in batch {
             let words = Self.withoutAddresses(line.words())
             text += clock.string(from: line.date) + " +" + Self.seconds(line.uptime - started) + " " + words + "\n"
         }
         let data = Data(text.utf8)
-        guard var file = openFile() else { return }
+        guard var file = openFile() else { return false }
         if size > 0, size + data.count > limit {
-            guard let fresh = setAside() else { return }
+            guard let fresh = setAside() else { return false }
             file = fresh
         }
         do {
             try file.write(contentsOf: data)
             size += data.count
+            return true
         } catch {
-            return
+            return false
         }
     }
 
