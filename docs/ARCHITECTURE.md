@@ -99,7 +99,7 @@ where a press the session accepts goes live at once and no message is sent.
 | `VolumeKeys/` | The volume keys' raw press and release events. |
 | `Input/` | `TouchSurfaceView`, a UIKit view that reports every raw touch with its radius and time. |
 | `Pose/` | `PoseTracker`: the phone's position and attitude from ARKit world tracking. |
-| `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
+| `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), which also makes the copy that Settings' Share log hands to the share sheet, and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
 | `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceListener`: the one listen the voice check and voice fine control share (below). `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). `VoiceControlModel` and `VoiceControlWords`: voice fine control's switch, its listen, its hand-over to the spoken door, its result and its words (below). |
 | `Haptics/`, `Audio/` | `CuePlayer`, and the players it drives: Core Haptics patterns, three synthesised sounds, and speech. The players play what they are told and decide nothing. |
 | `Localization/`, `Permissions/`, `Theme/` | The in-app language choice, the camera permission request, colours and sizes. |
@@ -109,11 +109,33 @@ The camera run starts a new attitude frame. A waiting touch anchors at the first
 A wrist hold already committed to an axis ends on the frame change. If the app restarted the camera after its
 interruption, a frame stamped after the restart clears the interruption notice even before normal tracking returns.
 
-The diagnostic record receives the app's events on a background write queue. The app never reads this record.
+The diagnostic record receives the app's events on a background write queue. Nothing the app decides, sends, shows or
+plays reads this record; its one reader is Settings' Share log (below).
 It retains each control-surface touch's starting point, the panel it began over, its duration and farthest travel,
 along with camera, slow-link, settings, screen and speech events. Addresses are masked before writing. The record is
 `Documents/session.log`, appended across launches and set aside as `session.1.log` when it reaches 2 MB
 (`SessionRecord`).
+
+Share log. The About section of the Settings form holds the version and, under it, a Share log row; the section's
+footer says what the log holds (the times of the tester's actions, where they touched and the words speech recognition
+heard; no audio, no server address). A press asks `SessionRecord.copyForSharing`, which on the write queue adds the
+line `share log` as the newest line, writes what has gathered, joins `session.1.log` and `session.log`, oldest first,
+into `teleop-log-<date>-<version>.txt` in `shared-log/` of the temporary folder (after removing every earlier copy), and
+calls back on the main queue. Only then does `RootView`'s `LogSharePresenter` open a `UIActivityViewController` on the
+copy; `AppModel.logShare` (`idle`, `copying`, `showing`) holds where this stands. The copy is removed at the next share
+and when the app next starts. If the copy cannot be made, no sheet opens and the footer says so.
+
+The sheet is the one screen of the app that covers the STOP band, so the row can be pressed only while the arm cannot
+move: in practice (there is no arm), while stopped, and while not connected or with the link lost. While the link is
+connecting or the arm is connected the row is grey and the footer says to disconnect or tap Start practice first
+(`AppModel.mayShareLog`, a `switch` over the operating states in which a new state is "no" until it is added). If the
+state changes while the sheet is open, or Settings is left, `AppModel` puts `logShare` back to idle in the same
+`refreshOperating()` and the presenter closes the sheet, so the STOP band is uncovered again.
+
+The form scrolls on a small phone and its last screenful does not promise to hold the Recording section. What
+`ShareLogUITests` measures, at 667 pt and at 874 pt, in practice, connected and stopped, in both languages, is that the
+last screenful shows the Share log row and its whole footer under the title bar and above the STOP band, and that the
+row can be pressed.
 
 The fixed aiming layout reports the drawn rectangle of each view. A rear tap changes height while keeping depth.
 Inside the column around the jaws it keeps both horizontal coordinates. During a tapped move, touching a view

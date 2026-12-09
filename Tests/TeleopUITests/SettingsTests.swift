@@ -1,6 +1,7 @@
 import XCTest
 
-/// Settings (§7.3): version 1 rows only, and each one changes what the operating screen does.
+/// Settings (§7.3): the rows of version 1, and each one changes what the operating screen does. The Share log row under
+/// the version is tested in ShareLogUITests.
 final class SettingsTests: XCTestCase {
     private var app: XCUIApplication!
 

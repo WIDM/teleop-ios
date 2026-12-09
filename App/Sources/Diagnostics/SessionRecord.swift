@@ -3,7 +3,10 @@ import UIKit
 
 /// A small record kept on the phone: one line per event, in `Documents/session.log` in the app's container, appended
 /// across launches. Each line starts with the wall-clock time to the millisecond and the seconds since the record
-/// started in this process. It only records: nothing the app decides, sends, shows or plays reads it.
+/// started in this process. Nothing the app decides, sends, shows or plays reads it. The one reader is Settings' Share
+/// log: when the tester presses it, the record first gets the line `share log`, then `session.1.log` and `session.log`
+/// are joined, oldest first, into one copy in a folder of its own in the temporary folder, and that copy goes to the
+/// system share sheet. The copy is removed at the next share and when the app next starts.
 ///
 /// The file rotates around `limit`: when a launch finds it at the limit, or a batch would take it past, it is
 /// renamed `session.1.log`, replacing an older one. A single large batch may exceed the limit.
@@ -13,7 +16,10 @@ import UIKit
 ///
 /// Any thread may add a line, at the cost of one append under a lock. A background queue writes what has gathered a
 /// fifth of a second after the first line of a batch, and at once when the app leaves the active state, so the main
-/// thread never waits for the file while the operator can still press anything.
+/// thread never waits for the file while the operator can still press anything. The copy for sharing is made on the
+/// same queue, so no line and no rename comes between the last write and the join. While the tester can still press
+/// anything the main thread does not wait for it either; only the flush on leaving the active state waits for a copy
+/// being made, and by then nothing can be pressed.
 final class SessionRecord: @unchecked Sendable {
     static let shared = SessionRecord(url: defaultURL())
 

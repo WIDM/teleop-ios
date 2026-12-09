@@ -1,11 +1,29 @@
 # Changelog
 
-What each version of the iOS app does. The version shows at the bottom of Settings.
+What each version of the iOS app does. The version shows in Settings, in the About section.
 
 Rules: every build installed on a phone gets a new version here first. `0.x.0` adds or changes behaviour;
 `0.x.y` only fixes. From 1.0.0 on the same holds one place up: `1.x.0` adds or changes behaviour, `1.x.y` only
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
+
+## 1.11.0 (unreleased)
+
+Settings has a Share log row, so a tester can send the record the app keeps on the phone without a computer.
+
+- **Where it is.** In Settings, in the About section, in the row under the version. Under the section a small text says
+  what the log holds: the times of the tester's actions, where they touched, and the words speech recognition heard.
+  It holds no audio and no server address.
+- **When it can be pressed.** While the arm is not connected, while the robot is stopped, and in practice. While the
+  arm is connected or the link is connecting the row is grey and the text under the section says to disconnect or tap
+  Start practice first. The share sheet covers the STOP band, which is why it is offered only while the arm cannot
+  move. If the state changes while the sheet is open, or Settings is left, the app closes the sheet itself.
+- **What a press does.** It adds the line `share log` to the record, joins `session.1.log` and `session.log` into one
+  file named `teleop-log-<date>-<version>.txt`, and opens the system share sheet on it. If the file cannot be made, no
+  sheet opens and the text under the section says so.
+- **How long the copy stays.** The copy lies in the temporary folder, apart from the record. It is removed at the next
+  share and when the app next starts. The record itself is not changed or cleared.
+- **No upload.** The app sends nothing anywhere; the tester chooses where the file goes in the share sheet.
 
 ## 1.10.0 (2026-12-08)
 

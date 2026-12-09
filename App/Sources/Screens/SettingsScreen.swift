@@ -1,10 +1,10 @@
 import SwiftUI
 import TeleopCore
 
-/// Settings (§7.3), version 1 rows only, with a STOP band pinned to the bottom edge. The hands-free aids have a page of
-/// their own, opened from the header, which takes the form's place under the same header and above the same band; the
-/// voice settings have a page of their own in turn, opened from the Aids page's last row, which takes that page's place
-/// the same way.
+/// Settings (§7.3), the rows of version 1 and, under the version, Share log, with a STOP band pinned to the bottom
+/// edge. The hands-free aids have a page of their own, opened from the header, which takes the form's place under the
+/// same header and above the same band; the voice settings have a page of their own in turn, opened from the Aids
+/// page's last row, which takes that page's place the same way.
 struct SettingsScreen: View {
     @Bindable var model: AppModel
     /// Five taps on the version show the developer log.
