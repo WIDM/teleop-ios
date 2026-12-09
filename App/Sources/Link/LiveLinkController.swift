@@ -349,11 +349,12 @@ final class LiveLinkController {
     var estopConfirmed: Bool { link?.estopConfirmed == true || observer?.estopConfirmed == true }
     /// The operator's hold the feedback belongs to, if one is engaged.
     var engagedHold: Int? { monitor.engagedHold }
-    /// A close ended in contact and nothing has opened since, no scene reset and no new server run.
+    /// A close ended in contact and nothing has opened since, no scene reset, no new server run, and the grasp hints have
+    /// not seen the target outside the jaws.
     var gripping: Bool { monitor.gripping }
     /// The server reported contact for the last close and nothing has let go since: no open the server ran, no scene
-    /// reset and no reconnect. An emergency stop keeps it: the jaws stay closed on the object. While it holds, the
-    /// pad's holds take the gripper link's path.
+    /// reset, no reconnect and no "Not lifted." or "Dropped." from the grasp hints. An emergency stop keeps it: the jaws
+    /// stay closed on the object. While it holds, the pad's holds take the gripper link's path.
     var holdingObject: Bool { objectHold.holding }
     /// A scene reset is waiting to go out or for its answer; every start is refused meanwhile.
     var resetPending: Bool { link?.resetPending == true }

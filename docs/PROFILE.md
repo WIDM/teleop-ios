@@ -377,7 +377,7 @@ between, the readings that count at all, and the two thresholds the feedback rul
 | `valid_min`, `valid_max` | reading | the readings that count as a jaw reading; a `gripper_deg` outside them is read as if the server had not sent it. The wrist joints have their own bound (a full turn either way) | -360 and 360: wide enough for any reading the S4 jaw gives, and it keeps a number an integer cannot hold from reaching the guide |
 | `fully_open_at` | reading | a reading at or above this while opening counts as fully open | 97 |
 | `empty_at` | reading | at or below this when a close has ended with no contact, the jaws closed on nothing; below `fully_open_at` | 2: an empty close settled at 0.4 degrees on the S4 simulator, and a check on the device may set it later |
-| `reclose_loosens_grip` | yes/no | a second close while gripping is refused until the jaws have opened, because a close starts from the measured reading and so loosens the grip | true; a robot that must squeeze harder to hold would set it false |
+| `reclose_loosens_grip` | yes/no | a second close while gripping is refused until the jaws have opened or the grasp hints say "Not lifted." or "Dropped.", because a close starts from the measured reading and so loosens the grip | true; a robot that must squeeze harder to hold would set it false |
 
 How to measure on a new arm:
 

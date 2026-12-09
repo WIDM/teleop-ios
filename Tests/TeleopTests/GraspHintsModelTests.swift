@@ -200,17 +200,27 @@ final class GraspHintsModelTests: XCTestCase {
         }
     }
 
-    /// In buttons mode and in the phone mode: a close that ends in contact grips, a second close before `verdict` is
-    /// refused, and the first close after it goes out.
+    /// In buttons mode and in the phone mode, by the volume key and by voice: a close that ends in contact grips and
+    /// holds the object, a second close before `verdict` is refused, and after it the jaws hold nothing and the next
+    /// close goes out. The voice pass grips with the volume key and says the later closes.
     private func closeGoesOutAfter(_ verdict: [CueKey], lift: () -> Void) {
-        for mode in [ControlMode.buttons, .screenTurns] {
+        for (mode, voice) in [(ControlMode.buttons, false), (.screenTurns, false), (.screenTurns, true)] {
+            let name = voice ? "voice" : "\(mode)"
             bringUp(mode: mode)
             if mode != .buttons { model.setPrecisionPanelOpen(false) }
-            func pressClose() {
-                if mode == .buttons { model.buttonDown(.close) } else { model.keyEvent(.lower, down: true) }
+            func pressClose(saying: Bool = false) {
+                if saying {
+                    model.controller.spoken(.gripper(.close))
+                } else if mode == .buttons {
+                    model.buttonDown(.close)
+                } else {
+                    model.keyEvent(.lower, down: true)
+                }
             }
-            func releaseClose() {
-                if mode == .buttons { model.buttonUp(.close) } else { model.keyEvent(.lower, down: false) }
+            func releaseClose(saying: Bool = false) {
+                if !saying {
+                    if mode == .buttons { model.buttonUp(.close) } else { model.keyEvent(.lower, down: false) }
+                }
                 if let seq = wire.messages("gripper_jog_start").last?["seq"] as? Int {
                     wire.receive("ack", ["seq": seq, "status": "ok", "reason": "gripper_jog_stopped"])
                 }
@@ -221,23 +231,25 @@ final class GraspHintsModelTests: XCTestCase {
             state(pinch: cube, jaws: "close", degrees: 30, ik: "gripper_contact")
             releaseClose()
             state(pinch: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
-            XCTAssertTrue(model.gripping, "\(mode)")
+            XCTAssertTrue(model.gripping, name)
+            XCTAssertTrue(model.link.holdingObject, name)
             var starts = wire.messages("gripper_jog_start").count
-            pressClose()
-            releaseClose()
-            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "\(mode): refused before the verdict")
-            XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping), "\(mode)")
+            pressClose(saying: voice)
+            releaseClose(saying: voice)
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "\(name): refused before the verdict")
+            XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping), name)
 
             lift()
-            XCTAssertEqual(graspCues, verdict, "\(mode)")
-            XCTAssertFalse(model.gripping, "\(mode)")
+            XCTAssertEqual(graspCues, verdict, name)
+            XCTAssertFalse(model.gripping, name)
+            XCTAssertFalse(model.link.holdingObject, "\(name): a pad hold takes the path for empty jaws")
             starts = wire.messages("gripper_jog_start").count
             let refused = refusals()
-            pressClose()
-            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 1, "\(mode): the next close goes out")
-            XCTAssertEqual(model.session.state.gripperMoving, .closed, "\(mode)")
-            XCTAssertEqual(refusals(), refused, "\(mode)")
-            releaseClose()
+            pressClose(saying: voice)
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 1, "\(name): the next close goes out")
+            XCTAssertEqual(model.session.state.gripperMoving, .closed, name)
+            XCTAssertEqual(refusals(), refused, name)
+            releaseClose(saying: voice)
         }
     }
 
