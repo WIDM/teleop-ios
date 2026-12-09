@@ -19,13 +19,8 @@ final class ShareLogUITests: XCTestCase {
         return app
     }
 
-    /// Scrolls the form up 100 points at a time, with no fling, down the left margin beside the rows, until `done`.
     private func scroll(_ app: XCUIApplication, until done: () -> Bool) {
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.6))
-        let to = from.withOffset(CGVector(dx: 0, dy: -100))
-        for _ in 0..<25 where !done() {
-            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
-        }
+        scrollFormUp(app, until: done)
     }
 
     private func scrollTo(_ app: XCUIApplication, _ element: XCUIElement) {

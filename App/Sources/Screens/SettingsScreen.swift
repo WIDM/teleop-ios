@@ -441,7 +441,7 @@ struct SettingsScreen: View {
                 }
             }
         } header: {
-            Text("settings.recording").accessibilityIdentifier("settings.recording_header")
+            Text("settings.recording")
         }
     }
 

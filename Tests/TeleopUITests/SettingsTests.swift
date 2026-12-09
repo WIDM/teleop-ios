@@ -72,9 +72,8 @@ final class SettingsTests: XCTestCase {
         }
         XCTAssertTrue(app.element("stop").exists, "a STOP band is pinned to the bottom")
         // The share row at the end of About pushes the recording row above the bottom of the form, so it is
-        // checked on the way down.
-        app.swipeUp()
-        if !app.element("settings.rec_status").exists { app.swipeUp() }
+        // checked on the way down, by slow drags that stop as soon as it is there.
+        scrollFormUp(app) { app.element("settings.rec_status").exists }
         XCTAssertTrue(app.element("settings.rec_status").exists, "settings.rec_status")
         app.swipeUp()
         app.swipeUp()
