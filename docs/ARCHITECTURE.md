@@ -423,7 +423,7 @@ offers coordinated height, the coordinated one. Once the server has reported con
 since, it is the gripper link origin's, for every direction, with neither: carrying the simulator's cube on the pinch
 point's path lifted it in 1 trial of 10, and on the gripper link's path it reached the goal in 9 of 10. `ObjectHold`
 changes only on contact reported, an open sent or refused, a state showing the jaws opening, a scene reset (the
-answer, or a state naming a new episode) and a new control connection; an emergency stop changes nothing, since the
+answer, or a state naming a new episode), a new control connection and the grasp hints' "Not lifted." or "Dropped."; an emergency stop changes nothing, since the
 jaws stay shut on what they hold. A free phone move (no axis chosen) and a move to a tapped point always take the gripper link's path.
 A hold on the pinch point caps its lead at 5 mm and resyncs after 0.5 s (`robot.motion.tool_max_lead_m` and `server.resync.tool_after_ms` in the profile; 5 mm and 0.5 s are the SO-101's); a
 coordinated height hold keeps one server hold and one reference. `docs/PROTOCOL.md`, "Pinch-point holds and
@@ -1304,6 +1304,10 @@ the hints can no longer run (off the real server, the link lost, or new grasp ru
   pulses, since the server's contact report misses some real grips) and "Held." when the target rose `followShare` of
   the pinch point's rise, else NO and "Not lifted.". After "Held." no other verdict comes in the
   attempt; while the jaws stay closed, a target that leaves the pinch point by more than its size says "Dropped.".
+  "Not lifted." and "Dropped." also end the grip, since the target is not in the jaws (for "Not lifted.", the server
+  reports contact as soon as one jaw lags the close, so that contact was no grip): the jaws count as holding nothing
+  (`FeedbackMonitor.targetLeftJaws`, `ObjectHold.Change.targetLeftJaws`), and the next close goes out instead of being
+  refused as a second close while gripping.
 
 The hints are spoken at voice level P2 (`SpeechLevel.p2`: queued, never cutting in), kept while they still hold. A newer
 hint drops one still waiting for the voice and lets one being spoken finish; a stop, a lost link, a scene reset, a new

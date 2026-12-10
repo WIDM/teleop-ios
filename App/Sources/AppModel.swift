@@ -1858,6 +1858,8 @@ final class AppModel {
         guard statesSeen != graspLookedAt else { return }
         graspLookedAt = statesSeen
         guard !graspStopped, let hint = graspHints?.observe(look) else { return }
+        // The target is not in the jaws: the next close is not refused as a second one.
+        if hint == .notLifted || hint == .dropped { link.targetLeftJaws() }
         raise(.grasp(hint))
     }
 
