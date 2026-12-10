@@ -108,6 +108,13 @@ final class AppModel {
     var gripping: Bool { session.state.liveLink && link.gripping }
     /// Everything the operating screen draws.
     private(set) var operating: OperatingDisplay
+    /// Where Share log stands: nothing; a copy being made; a copy handed to the share sheet.
+    enum LogShare: Equatable {
+        case idle, copying, showing(URL)
+    }
+    private(set) var logShare: LogShare = .idle
+    /// The last copy could not be made; cleared by the next tap.
+    private(set) var shareLogFailed = false
     /// UI tests only: `-operatingFixture <name>` shows that display, and nothing overwrites it.
     @ObservationIgnored private let fixture: OperatingDisplay?
     private var modeSetting: ControlMode
@@ -1719,8 +1726,66 @@ final class AppModel {
         refreshOperating()
     }
 
+    // MARK: Share log
+
+    /// Share log can be pressed only while the arm cannot move: in practice, stopped, or with no connection. A
+    /// connection that is opening counts as connected, and so does every state not named here, so a state added later
+    /// is refused until someone decides.
+    static func mayShareLog(_ display: OperatingDisplay) -> Bool {
+        if display.practice { return true }
+        switch display.state {
+        case .stopped, .simulatorStalled(stopped: true), .simulatorPaused(stopped: true), .notConnected, .linkLost:
+            return true
+        case .connecting, .ready, .moving, .locked, .going, .turning, .tilting, .opening, .closing, .wait,
+            .trackingLost, .refused, .serverRefused, .ended, .slowLink, .simulatorStalled(stopped: false),
+            .simulatorPaused(stopped: false), .saved:
+            return false
+        }
+    }
+
+    var mayShareLog: Bool { Self.mayShareLog(operating) }
+
+    /// The copy the share sheet shows now: nil once sharing is no longer allowed or Settings is left, which closes it.
+    var logShareShown: URL? {
+        guard case .showing(let url) = logShare, mayShareLog, session.route == .s6 else { return nil }
+        return url
+    }
+
+    /// The row's action: writes `share log` as the record's last line, makes the copy, then shows the share sheet.
+    func shareLog() {
+        guard mayShareLog, logShare == .idle else { return }
+        shareLogFailed = false
+        logShare = .copying
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let name = SessionRecord.shareName(date: Date(), version: version)
+        sessionRecord.copyForSharing(line: "share log", name: name) { [weak self] copy in
+            guard let self else { return }
+            guard let copy else {
+                logShare = .idle
+                shareLogFailed = true
+                return
+            }
+            // The copy stays until the next share or launch, whichever comes first.
+            logShare = mayShareLog && session.route == .s6 ? .showing(copy) : .idle
+        }
+    }
+
+    /// The sheet for `url` went, or never came: by the operator, the app or UIKit. A late call for an older copy
+    /// changes nothing.
+    func logShareEnded(_ url: URL) {
+        guard logShare == .showing(url) else { return }
+        logShare = .idle
+    }
+
+    /// Back to idle once the sheet may no longer show, so that nothing waits on the sheet to say it went.
+    private func settleLogShare() {
+        guard case .showing = logShare, !(mayShareLog && session.route == .s6) else { return }
+        logShare = .idle
+    }
+
     /// Recomputes what the operating screen draws, and writes it only on a change: every write redraws.
     private func refreshOperating() {
+        defer { settleLogShare() }
         cues.refreshReadiness()
         guard fixture == nil, let controller else { return }
         let s = session.state

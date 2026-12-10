@@ -31,6 +31,17 @@ enum UITestWaits {
 }
 
 extension XCTestCase {
+    /// Scrolls the form up 100 points at a time, with no fling, down the left margin beside the rows, until `done`.
+    /// A fling lands a different distance on every run and can carry a row past the top edge, where it leaves the
+    /// element tree; a slow drag moves the same distance each time.
+    func scrollFormUp(_ app: XCUIApplication, until done: () -> Bool) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.6))
+        let to = from.withOffset(CGVector(dx: 0, dy: -100))
+        for _ in 0..<25 where !done() {
+            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+    }
+
     /// Waits for `id` to appear. The wait ends as soon as it does, so the default only has to outlast a slow CI
     /// machine, where a page after a system prompt took over 5 s.
     func expect(

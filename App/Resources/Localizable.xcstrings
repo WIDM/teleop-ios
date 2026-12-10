@@ -1617,6 +1617,22 @@
         }
       }
     },
+    "settings.share_log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share log"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享紀錄"
+          }
+        }
+      }
+    },
     "state.sim_stalled": {
       "localizations": {
         "en": {
@@ -2333,6 +2349,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "伺服器"
+          }
+        }
+      }
+    },
+    "settings.share_log_failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The log could not be copied. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紀錄複製失敗，請再試一次。"
+          }
+        }
+      }
+    },
+    "settings.share_log_help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The log has the times of your actions, where you touched and the words speech recognition heard. It has no audio and no server address."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紀錄有操作時間、觸控位置和聽到的語音文字，沒有聲音和伺服器位址。"
+          }
+        }
+      }
+    },
+    "settings.share_log_while_connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect or tap Start practice first: the log cannot be shared while the arm is connected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先中斷連線或按「開始練習」：連著手臂時不能分享紀錄。"
           }
         }
       }
