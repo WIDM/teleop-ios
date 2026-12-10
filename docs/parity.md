@@ -42,6 +42,19 @@ form itself is unchanged. Until frames are drawn, these screens and states diffe
 - The reference page: its states, words, cues and strings are those of 1.0.0, without the latch's pattern, the
   spoken endings and the new strings.
 
+## Share log
+
+Share log is part of the Settings form (`docs/ARCHITECTURE.md`, "Share log"). Frames S6a, S6b and S6c draw it, as an
+iPhone frame and an Android frame each:
+
+- The About section holds a second row under the version, Share log, and a footer under it saying what the log holds.
+- While the arm is connected the row is grey and the footer starts with a line saying to disconnect or tap Start
+  practice first (S6b); in practice and while stopped the row can be pressed and there is no such line (S6a, S6c).
+- The form scrolls to the footer on every screen height; its last screenful holds the footer, not the Recording section.
+
+The frames still show version 1.0.0 (build 13) and no Aids button in the header, as the other Settings frames do. The
+Android frames keep their 380-point cards, so the footer wraps one word differently from the iPhone frames.
+
 ## The aids' page
 
 Frame S6d, "Settings · aids", as an iPhone frame and an Android frame, draws the page the Aids button opens, in the

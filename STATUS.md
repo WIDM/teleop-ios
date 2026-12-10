@@ -49,7 +49,15 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 - On the first move of an episode with the jaws shut and nothing held, the operating screen shows a line to open the
   gripper first. It is shown only, for 4 s: nothing is spoken or felt, and the move is not held back.
 - A record on the phone, `Documents/session.log`, kept across launches and set aside as
-  `session.1.log` at 2 MB, with server addresses written as `<server>`; nothing in the app reads it.
+  `session.1.log` at 2 MB, with server addresses written as `<server>`. Settings → About → Share log sends it out
+  through the system share sheet (only while the arm is not connected, the robot is stopped or in practice); the app reads it for
+  nothing else.
+- Share log, a row under the version in Settings' About section. A press adds the line `share log` to the record,
+  joins `session.1.log` and `session.log` into `teleop-log-<date>-<version>.txt` in a folder of its own in the
+  temporary folder, and opens the share sheet on that copy. Its footer says what the log holds (the times of the
+  tester's actions, where they touched, the words speech recognition heard; no audio, no server address). The row is
+  grey while the arm is connected, with a line saying to disconnect or start practice; the sheet closes by itself if
+  the arm could move. Nothing is uploaded by the app.
 - The recorder: the REC line, Settings → Recording, and the spoken news of each take.
 - A vibration, a sound or a spoken phrase for every feedback event (`CueTable`); every string in English and
   Traditional Chinese.
@@ -59,7 +67,7 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   opens, on by default; with it off, lock, tap-to-go and the guide's additions do nothing, a hold that a
   slow link stops is shown on the screen only, and the operating screen in a phone mode says "Hands-free aids off:
   taps do nothing". The app's unit tests pass unedited in a test plan that turns it off. The Settings form itself has
-  no row for the aids.
+  no row for the aids; its About section holds the version and Share log.
 - Voice fine control (語音微調), a switch on the Voice page that the aids' page's last row opens, off by default and
   offered only for a robot whose profile has a `voice` section; only one of it and the voice check can be on. On and
   ready, a phone mode draws a microphone in the bottom row's left slot (not with the fine panel open, the camera

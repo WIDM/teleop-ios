@@ -1,10 +1,10 @@
 import SwiftUI
 import TeleopCore
 
-/// Settings (§7.3), version 1 rows only, with a STOP band pinned to the bottom edge. The hands-free aids have a page of
-/// their own, opened from the header, which takes the form's place under the same header and above the same band; the
-/// voice settings have a page of their own in turn, opened from the Aids page's last row, which takes that page's place
-/// the same way.
+/// Settings (§7.3), the rows of version 1 and, under the version, Share log, with a STOP band pinned to the bottom
+/// edge. The hands-free aids have a page of their own, opened from the header, which takes the form's place under the
+/// same header and above the same band; the voice settings have a page of their own in turn, opened from the Aids
+/// page's last row, which takes that page's place the same way.
 struct SettingsScreen: View {
     @Bindable var model: AppModel
     /// Five taps on the version show the developer log.
@@ -45,8 +45,9 @@ struct SettingsScreen: View {
             } else if showsAids {
                 aidsPage
             } else {
-                // The form's last screenful must hold the rows from Recording to the version, as in version 1.0.1, so
-                // nothing is added to the form: the aids' settings, a later aid's included, go on their own page.
+                // The form scrolls on a small phone and its last screenful does not promise to hold Recording. What
+                // ShareLogUITests measures is that the last screenful shows the share row and its footer whole, above
+                // the STOP band. The aids' settings, a later aid's included, go on their own page, not into the form.
                 Form {
                     control
                     taskAid
@@ -558,8 +559,27 @@ struct SettingsScreen: View {
                 .onTapGesture { versionTaps += 1 }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("settings.version")
+            // Its own row, so the five taps above stay on the version's text alone.
+            Button {
+                model.shareLog()
+            } label: {
+                Text("settings.share_log")
+            }
+            .disabled(!model.mayShareLog || model.logShare != .idle)
+            .accessibilityIdentifier("settings.share_log")
         } header: {
             Text("settings.about")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if !model.mayShareLog {
+                    Text("settings.share_log_while_connected")
+                        .accessibilityIdentifier("settings.share_log_while_connected")
+                }
+                if model.shareLogFailed {
+                    Text("settings.share_log_failed").accessibilityIdentifier("settings.share_log_failed")
+                }
+                Text("settings.share_log_help").accessibilityIdentifier("settings.share_log_help")
+            }
         }
     }
 
