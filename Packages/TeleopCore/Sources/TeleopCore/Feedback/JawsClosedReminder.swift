@@ -20,7 +20,8 @@ public struct JawsClosedReminder: Equatable, Sendable {
         public var jawDeg: Double?
         /// The jaws hold an object (`ObjectHold.holding`).
         public var holding: Bool
-        /// A close ended in contact and nothing has opened since (`FeedbackMonitor.gripping`).
+        /// A close ended in contact and nothing has let go since (`FeedbackMonitor.gripping`): no open, no reset, no new
+        /// server run, and the grasp hints have not seen the target outside the jaws.
         public var gripping: Bool
         /// The emergency stop is latched, or the newest state reports one.
         public var stopped: Bool

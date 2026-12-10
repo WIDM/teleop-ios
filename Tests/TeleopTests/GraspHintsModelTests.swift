@@ -182,6 +182,77 @@ final class GraspHintsModelTests: XCTestCase {
         XCTAssertTrue(speech.spoken.contains("Not lifted."))
     }
 
+    /// The server reports contact as soon as one jaw lags the close. Before the lift a second close is refused, since on
+    /// this arm it loosens a real grip; once the lift leaves the cube behind, the contact was no grip and the next close
+    /// goes out: by the pad's button, and in the phone mode by the volume key, with the pad closed.
+    func testNotLiftedEndsTheGripSoTheNextCloseGoesOut() {
+        closeGoesOutAfter([.grasp(.notLifted)]) {
+            state(pinch: cube + SIMD3(0, 0, 0.013), object: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
+        }
+    }
+
+    /// A cube that falls out after "Held." leaves the jaws holding nothing: the next close goes out.
+    func testDroppedEndsTheGripSoTheNextCloseGoesOut() {
+        closeGoesOutAfter([.grasp(.held), .grasp(.dropped)]) {
+            state(pinch: cube + SIMD3(0, 0, 0.012), object: cube + SIMD3(0, 0, 0.011), jaws: "close", degrees: 14)
+            XCTAssertTrue(model.gripping, "held")
+            state(pinch: cube + SIMD3(0, 0, 0.05), jaws: "close", degrees: 14)
+        }
+    }
+
+    /// In buttons mode and in the phone mode, by the volume key and by voice: a close that ends in contact grips and
+    /// holds the object, a second close before `verdict` is refused, and after it the jaws hold nothing and the next
+    /// close goes out. The voice pass grips with the volume key and says the later closes.
+    private func closeGoesOutAfter(_ verdict: [CueKey], lift: () -> Void) {
+        for (mode, voice) in [(ControlMode.buttons, false), (.screenTurns, false), (.screenTurns, true)] {
+            let name = voice ? "voice" : "\(mode)"
+            bringUp(mode: mode)
+            if mode != .buttons { model.setPrecisionPanelOpen(false) }
+            func pressClose(saying: Bool = false) {
+                if saying {
+                    model.controller.spoken(.gripper(.close))
+                } else if mode == .buttons {
+                    model.buttonDown(.close)
+                } else {
+                    model.keyEvent(.lower, down: true)
+                }
+            }
+            func releaseClose(saying: Bool = false) {
+                if !saying {
+                    if mode == .buttons { model.buttonUp(.close) } else { model.keyEvent(.lower, down: false) }
+                }
+                if let seq = wire.messages("gripper_jog_start").last?["seq"] as? Int {
+                    wire.receive("ack", ["seq": seq, "status": "ok", "reason": "gripper_jog_stopped"])
+                }
+            }
+            func refusals() -> Int { model.cueLog.filter { $0.event == .limit(.alreadyGripping) }.count }
+            state(pinch: cube, jaws: "open", degrees: 90)
+            pressClose()
+            state(pinch: cube, jaws: "close", degrees: 30, ik: "gripper_contact")
+            releaseClose()
+            state(pinch: cube, jaws: "close", degrees: 14, ik: "gripper_contact")
+            XCTAssertTrue(model.gripping, name)
+            XCTAssertTrue(model.link.holdingObject, name)
+            var starts = wire.messages("gripper_jog_start").count
+            pressClose(saying: voice)
+            releaseClose(saying: voice)
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts, "\(name): refused before the verdict")
+            XCTAssertEqual(model.cueLog.last?.event, .limit(.alreadyGripping), name)
+
+            lift()
+            XCTAssertEqual(graspCues, verdict, name)
+            XCTAssertFalse(model.gripping, name)
+            XCTAssertFalse(model.link.holdingObject, "\(name): a pad hold takes the path for empty jaws")
+            starts = wire.messages("gripper_jog_start").count
+            let refused = refusals()
+            pressClose(saying: voice)
+            XCTAssertEqual(wire.messages("gripper_jog_start").count, starts + 1, "\(name): the next close goes out")
+            XCTAssertEqual(model.session.state.gripperMoving, .closed, name)
+            XCTAssertEqual(refusals(), refused, name)
+            releaseClose(saying: voice)
+        }
+    }
+
     func testOpeningBeginsANewAttempt() {
         bringUp()
         let beside = cube + SIMD3(-0.03, 0, 0)
