@@ -7,7 +7,7 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
-## 1.11.0 (unreleased)
+## 1.11.0 (2026-12-10)
 
 Settings has a Share log row, so a tester can send the record the app keeps on the phone without a computer.
 
