@@ -437,7 +437,7 @@ final class VoiceControlModel {
         case .jaws(.contact), .jaws(.still), .jaws(.fullyOpen), .jaws(.timeLimit): return .keep
         case .move(.timeLimit), .move(.blocked): return .stoppedShort
         case .input, .stop, .linkLost, .slowLink, .leftScreen, .appInactive, .cameraStopped, .sceneReset,
-            .endedByLink:
+            .surfaceResized, .endedByLink:
             return .ready
         }
     }

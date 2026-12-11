@@ -123,6 +123,9 @@ final class OperatingController {
         case axis(TranslationAxis?)
         /// The pad's running hold ends with its stop, and its button stays dead until lifted (I-11).
         case endButtonHold
+        /// The pad's running hold ends with its stop, and every button on it counts as lifted: the pad was laid out
+        /// anew under the finger.
+        case releasePad
         /// A spoken command handed to the door.
         case spoken(VoiceCommand)
         /// The running spoken hold ends for this reason, its stop sent first.
@@ -306,6 +309,17 @@ final class OperatingController {
         releaseAllButtons()
         padTouches = []
         feed([.modeChanged(Self.scheme(mode) ?? arbiter.scheme, hand)], at: now())
+    }
+
+    /// The screen changed size (a fold or an unfold): every move ends with its stop, held or not, as on leaving the
+    /// app, and every button on the pad counts as lifted, since the pad under the finger was laid out anew.
+    func surfaceResized() {
+        model.sessionRecord.note("surface resized: every move ends")
+        model.disableVoiceAxis(reason: "surface_resized")
+        giveUpPendingLift(why: "surface_resized")
+        enqueue(.releasePad)
+        enqueue(.endSpokenHold(.surfaceResized))
+        feed([.holdsEnded(.unnamed)], at: now())
     }
 
     /// The aids' configuration changed in Settings. Ends every hold, as a mode change does.
@@ -537,6 +551,9 @@ final class OperatingController {
                 for command in commands { carry(command, starts: &starts) }
             case .endButtonHold:
                 endButtonHold()
+            case .releasePad:
+                endButtonHold()
+                releaseAllButtons()
             case .spoken(let command):
                 handleSpoken(command)
             case .endSpokenHold(let ending):

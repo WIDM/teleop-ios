@@ -40,6 +40,11 @@ public struct OperatingPlacement: Equatable, Sendable {
     public struct Target: Equatable, Sendable {
         public var name: String
         public var rect: Rect
+
+        public init(name: String, rect: Rect) {
+            self.name = name
+            self.rect = rect
+        }
     }
 
     public let layout: SurfaceLayout

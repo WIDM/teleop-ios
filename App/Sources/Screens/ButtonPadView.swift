@@ -27,6 +27,8 @@ struct ButtonPadView: View {
     var onWristUp: (WristButton) -> Void = { _ in }
     var onWristDragOut: (WristButton) -> Void = { _ in }
     var onPage: (PanelPage) -> Void = { _ in }
+    /// The system's corner with its margin, in the pad's coordinates (`ButtonPadLayout.make`).
+    var keepOut: PadRect? = nil
 
     static let space = "buttonPad"
 
@@ -39,7 +41,7 @@ struct ButtonPadView: View {
     var body: some View {
         GeometryReader { proxy in
             let layout = ButtonPadLayout.make(
-                width: proxy.size.width, height: proxy.size.height, nearSideIsRight: nearSideIsRight
+                width: proxy.size.width, height: proxy.size.height, nearSideIsRight: nearSideIsRight, keepOut: keepOut
             )
             ZStack(alignment: .topLeading) {
                 ForEach(keys, id: \.self) { key in
