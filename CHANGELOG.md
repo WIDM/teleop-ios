@@ -7,6 +7,27 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
+## 1.11.1 (2026-12-12)
+
+On an iPhone Duo the operating screen keeps clear of the corner the system takes for its pill (the camera, the time
+and Wi-Fi), and folding or unfolding the phone stops the arm. Checked on the iPhone Duo simulator only, not on a
+phone.
+
+- **Nothing to press under the pill.** The pill sits in the top right corner of both screens, 84 pt wide, down to
+  174 pt on the outer screen and 124 pt on the inner one. The link dot and the mode chip now end left of it, and the
+  rest of the top band still resets. In buttons mode Up starts 8 pt under the pill and Up and Down share the rest of
+  their column, about 103 pt each on the outer screen (125 pt before); the Fine controls panel does the same. The
+  release and reconnect buttons and the state words keep 92 pt from both sides where they are level with the pill, so
+  they stay centred.
+- **A touch that begins in the pill's corner does nothing**, in all three modes, as the strip above STOP does.
+- **STOP on Connect, Settings, the tutorial and Permissions reaches the right edge**, under the pill's side, as on the
+  operating screen.
+- **Folding or unfolding stops every move**: a held button or key, a wrist turn, and a follow or a move to a tapped
+  point that runs on its own. A button held through it counts as let go.
+- **Other iPhones are unchanged**: with no pill the layout is the same as in 1.11.0.
+- **Limits.** The inner screen still shows the outer screen's layout stretched wide. Only the simulator was used: the
+  corner's size is what the iOS 27.1 simulator reports.
+
 ## 1.11.0 (2026-12-11)
 
 Settings has a Share log row, so a tester can send the record the app keeps on the phone without a computer.

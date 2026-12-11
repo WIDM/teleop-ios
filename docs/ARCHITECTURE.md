@@ -74,7 +74,7 @@ protocols (`HapticsPlaying`, `SoundPlaying`, `SpeechPlaying`, `LinkTransport`, `
 |---|---|
 | `TeleopSession.swift`, `FakeTeleopState.swift`, `Route.swift`, `TeleopNavigator.swift`, `BackStackRules.swift`, `HeldControls.swift` | The session: what was asked for (`TeleopAction`), the state the screens and the link follow, and which screen is up. |
 | `HapticPattern.swift` | `Haptic`, the vibration patterns the operator feels, and the session's own haptic requests (`HapticCue`, `HapticCommand`). |
-| `Input/` | The input rules for the two phone schemes: `InputArbiter` decides what each key press, touch and phone turn means; `Engagement` says who drives the arm now; `SurfaceLayout` gives the screen's zones; `RotationMapper` turns the phone's rotation into a wrist angle; `ThumbSlide` judges a thumb slid up the glass; `TranslationAxis` is the movement axis the voice experiment can choose; `InputConstants` holds every threshold. |
+| `Input/` | The input rules for the two phone schemes: `InputArbiter` decides what each key press, touch and phone turn means; `Engagement` says who drives the arm now; `SurfaceLayout` gives the screen's zones and `OperatingPlacement` where the operating screen's controls go; `SystemCorner` turns the side safe area and the system's bar region into the corner to keep clear of; `RotationMapper` turns the phone's rotation into a wrist angle; `ThumbSlide` judges a thumb slid up the glass; `TranslationAxis` is the movement axis the voice experiment can choose; `InputConstants` holds every threshold. |
 | `Assist/` | The hands-free aids: `Assist`, their one configuration; `GoPanel`, the guide's view from above as a tap is judged against it; `GoMove`, the path of a move to a tapped point. |
 | `Guide/` | `GuideProjection`, the guide's projection, which the drawing and the tap both use. |
 | `Buttons/` | Buttons mode: `ButtonArbiter` (one button at a time), `ButtonRamp` (the target a held direction button moves), `ButtonPadLayout` (where each button sits), `OperatorDirection` (the six directions; which robot axis each one is comes from the profile's `Frames`), `WristButtons` (the Wrist page's four buttons, and `WristButtonRamp`, the angle a held one asks for). |
@@ -193,6 +193,20 @@ The screen is split into zones by `SurfaceLayout`, from the screen size and safe
 - **Bottom safe area**: the strip under STOP where the home indicator sits and the system's swipe home begins.
   It is drawn like the gap, and a touch that begins there does nothing, even when it slides up into the band. A
   phone without a home indicator has none, and its band reaches the bottom of the glass.
+- **System corner**: on a phone with a side safe area (iPhone Duo), the corner the system keeps for its pill (the
+  camera, the time, Wi-Fi) at the top of that safe area. `SystemCornerReader` reads it from UIKit: the side safe
+  area's strip from the top of the screen to where the system's bar region on that side begins
+  (`UIView.LayoutRegion.bar(onEdge:extent:)`, iOS 27.1). A touch that begins there does nothing, as in the gap. A
+  phone without a side safe area, or an iOS without that region, has none, and nothing below changes.
+
+Nothing a finger can press comes within 8 pt of the system corner. `OperatingPlacement` (core) decides where the
+pressable parts go beyond the zones: the top row ends short of the corner, the lift column starts under it (Up and
+Down share the rest of their column, never under 60 pt), and the wide release and reconnect buttons and the state
+words keep the corner's width and margin from both sides where they are level with it, so what is centred stays
+centred. The screen draws from it and `SystemCornerTests` checks every plan against the corner.
+
+When the screen's width or height changes (folding or unfolding), every move ends with its stop, held or not, as on
+leaving the app, and every pad button counts as lifted. A new corner or new insets alone end nothing.
 
 One `TouchSurfaceView` covers the whole screen, safe areas included, and everything drawn over it lets touches
 through. The input rules hit-test the same `SurfaceLayout` rectangles the screen draws, so a band cannot be drawn
