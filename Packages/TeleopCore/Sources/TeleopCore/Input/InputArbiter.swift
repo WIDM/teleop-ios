@@ -488,7 +488,7 @@ public struct InputArbiter: Sendable {
             // It also ends every latch attempt, so a slide begun before it never latches the hold, in this call or a
             // later one. A NO an attempt withheld plays after the stop's own cues.
             endAttempts()
-        case .gap:
+        case .gap, .systemCorner:
             if case .going? = engaged, assist.views?.maxRetargetedMoveS != nil { endLoose(.byYou) }
             touches[s.id] = .ignored
         case .gear, .topBand:

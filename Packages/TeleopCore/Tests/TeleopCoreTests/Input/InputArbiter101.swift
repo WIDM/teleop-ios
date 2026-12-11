@@ -338,7 +338,7 @@ public struct InputArbiter101: Sendable {
             }
             out.append(.emergencyStop)
             if !facts.connectionUp { cue(.refused(.notStopped)) }
-        case .gap:
+        case .gap, .systemCorner:
             touches[s.id] = .ignored
         case .gear, .topBand:
             if palm || layout.isAtSideEdge(x: s.x) {
