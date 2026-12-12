@@ -126,7 +126,8 @@ final class OperatingController {
         /// The pad's running hold ends with its stop, and every button on it counts as lifted: the pad was laid out
         /// anew under the finger.
         case releasePad
-        /// The input rules forget every touch down now, after the steps queued before it have ended their holds.
+        /// The input rules forget every touch down now, after the steps queued before it have ended their holds, and a
+        /// finger on a wrist button, or one that slid off a pad button, counts as lifted with them.
         case forgetTouches
         /// A spoken command handed to the door.
         case spoken(VoiceCommand)
@@ -315,8 +316,8 @@ final class OperatingController {
 
     /// The screen changed size (a fold or an unfold): every move ends with its stop, held or not, as on leaving the
     /// app, and every button on the pad counts as lifted, since the pad under the finger was laid out anew. Every touch
-    /// down now is forgotten: the platform may never end a touch on a screen that went dark, and one it does end later
-    /// is unknown by then and ignored.
+    /// down now is forgotten, a finger on a wrist button or one that slid off a pad button included: the platform may
+    /// never end a touch on a screen that went dark, and one it does end later is unknown by then and ignored.
     func surfaceResized() {
         model.sessionRecord.note("surface resized: every move ends")
         model.disableVoiceAxis(reason: "surface_resized")
@@ -566,6 +567,8 @@ final class OperatingController {
                 releaseAllButtons()
             case .forgetTouches:
                 arbiter.forgetTouches()
+                wristDown = []
+                slippedFingers = []
             case .spoken(let command):
                 handleSpoken(command)
             case .endSpokenHold(let ending):

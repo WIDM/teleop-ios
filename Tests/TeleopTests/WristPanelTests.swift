@@ -189,6 +189,48 @@ final class WristPanelTests: XCTestCase {
         XCTAssertEqual(wire.count("orient_stop"), 1, "the lift has nothing left to stop")
     }
 
+    /// A finger on a wrist button, or one that slid off a button, whose lift never comes after the screen changed size
+    /// holds nothing: the page changes, another wrist button starts its hold, and the late lift does nothing.
+    func testAPanelFingerWhoseLiftNeverCameAcrossASizeChangeBlocksNothing() {
+        bringUp()
+        openWristPage()
+        model.wristButtonDown(.turnRight)
+        tickFollowing(5)
+        XCTAssertTrue(model.controller.holdsAnything)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertFalse(model.controller.holdsAnything, "the wrist button counts as lifted")
+        XCTAssertFalse(model.session.state.wristMoving)
+        // The server answers the stop, as before any next start.
+        let start = wire.last("orient_start")!["seq"] as! Int
+        wire.server("ack", seq: start, ["seq": start, "status": "ok", "reason": "orient_stopped"])
+        wire.server("state", state)
+        model.wristButtonDown(.turnLeft)
+        XCTAssertEqual(wire.count("orient_start"), 2, "another wrist button starts its hold")
+        XCTAssertEqual(model.operating.heldWrist, .turnLeft)
+        model.wristButtonUp(.turnRight)
+        XCTAssertEqual(wire.count("orient_stop"), 1, "the old finger's late lift does nothing")
+        model.wristButtonUp(.turnLeft)
+        XCTAssertEqual(wire.count("orient_stop"), 2)
+
+        bringUp()
+        openWristPage()
+        model.wristButtonDown(.turnLeft)
+        tick(3)
+        model.wristButtonSlipped(.turnLeft)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        model.setPanelPage(.move)
+        XCTAssertEqual(model.operating.panelPage, .move, "the finger that slid off a wrist button is forgotten")
+        model.buttonDown(.open)
+        model.buttonSlipped(.open)
+        XCTAssertTrue(model.controller.holdsAnything)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34)
+        XCTAssertFalse(model.controller.holdsAnything, "and the one that slid off a move page button")
+        model.setPanelPage(.wrist)
+        XCTAssertEqual(model.operating.panelPage, .wrist)
+        model.buttonUp(.open)
+        XCTAssertFalse(model.controller.holdsAnything)
+    }
+
     // MARK: The wrist buttons
 
     func testEachWristButtonSendsItsAxisAtItsRateFromWhenTheStartWentOut() {

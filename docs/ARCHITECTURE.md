@@ -209,7 +209,8 @@ centred. The screen draws from it and `SystemCornerTests` checks every plan agai
 When the screen's width or height changes (folding or unfolding), every move ends with its stop, held or not, as on
 leaving the app, a listen in progress ends uncounted as on a camera stop (a continuous-listening session ends with
 it), and every pad button counts as lifted. Every touch down at that moment is forgotten, as on returning
-to the app: the platform may never end a touch on a screen that went dark, and an end that arrives later is ignored.
+to the app, and so is a finger on one of the fine panel's wrist buttons or one that slid off a button: the platform
+may never end a touch on a screen that went dark, and an end that arrives later is ignored.
 A volume key held across it stays dead until released. A new corner or new insets alone end nothing.
 
 One `TouchSurfaceView` covers the whole screen, safe areas included, and everything drawn over it lets touches
