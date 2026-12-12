@@ -54,6 +54,12 @@ final class SystemCornerLayoutTests: XCTestCase {
         XCTAssertNil(parseScreenFrame("375x667x20x0+edge=1,2,3,4"))
     }
 
+    func testAnEmptyOrSizelessScreenFrameIsNil() {
+        for text in ["", "+", "+corner=382,0,84,174"] {
+            XCTAssertNil(parseScreenFrame(text), "\"\(text)\"")
+        }
+    }
+
     func testNoFixtureDrawsAControlWithin8PointsOfTheCorner() throws {
         let profiles = try everyProfile()
         XCTAssertTrue(profiles.contains { $0.id == "so101-s4-sim" }, "\(profiles.map(\.id))")

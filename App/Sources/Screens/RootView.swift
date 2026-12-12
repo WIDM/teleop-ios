@@ -111,7 +111,8 @@ struct ScreenFrame: Equatable {
 /// `-screenFrame`'s value, or nil when it is not one.
 func parseScreenFrame(_ text: String) -> ScreenFrame? {
     let pieces = text.split(separator: "+", maxSplits: 1)
-    let parts = pieces[0].split(separator: "x").compactMap { Double($0) }
+    guard let size = pieces.first else { return nil }
+    let parts = size.split(separator: "x").compactMap { Double($0) }
     guard parts.count == 4 else { return nil }
     var corner: SurfaceLayout.Rect?
     if pieces.count == 2 {
