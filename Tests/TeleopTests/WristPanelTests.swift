@@ -159,6 +159,36 @@ final class WristPanelTests: XCTestCase {
         XCTAssertEqual(model.operating.panelPage, .wrist)
     }
 
+    /// The screen changing size (a fold or an unfold) ends a hold of the panel's move button and of a wrist button with
+    /// its stop; the button counts as lifted, so its late lift sends nothing.
+    func testASizeChangeEndsAPanelButtonHoldWithItsStop() {
+        bringUp()
+        model.setPrecisionPanelOpen(true)
+        model.buttonDown(.up)
+        tick(3)
+        XCTAssertTrue(model.session.state.armMoving)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertFalse(model.session.state.armMoving, "the move button's hold ended")
+        XCTAssertEqual(wire.count("pose_stop"), 1)
+        XCTAssertNil(model.operating.heldButton)
+        model.buttonUp(.up)
+        XCTAssertEqual(wire.count("pose_stop"), 1, "the lift has nothing left to stop")
+
+        bringUp()
+        openWristPage()
+        model.wristButtonDown(.turnRight)
+        tickFollowing(5)
+        XCTAssertTrue(model.session.state.wristMoving)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertFalse(model.session.state.wristMoving, "the wrist button's hold ended")
+        XCTAssertEqual(wire.count("orient_stop"), 1)
+        let sent = wire.sent.count
+        tick(10)
+        XCTAssertFalse(wire.sent.dropFirst(sent).contains { $0["type"] as? String == "orient_update" })
+        model.wristButtonUp(.turnRight)
+        XCTAssertEqual(wire.count("orient_stop"), 1, "the lift has nothing left to stop")
+    }
+
     // MARK: The wrist buttons
 
     func testEachWristButtonSendsItsAxisAtItsRateFromWhenTheStartWentOut() {

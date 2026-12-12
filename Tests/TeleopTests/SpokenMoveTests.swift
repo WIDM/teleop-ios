@@ -852,6 +852,30 @@ final class SpokenMoveTests: XCTestCase {
         }
     }
 
+    /// The screen changing size (a fold or an unfold) ends a spoken move and a spoken jaw hold with their stops, once,
+    /// recorded as `surface_resized`.
+    func testASizeChangeEndsASpokenMoveOrJawHoldWithItsStop() {
+        bringUp()
+        say(little(.left))
+        run(ms: 300)
+        XCTAssertTrue(model.session.state.armMoving)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertEqual(ended()?["verdict"] as? String, "surface_resized")
+        XCTAssertFalse(model.controller.spokenHoldLive)
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertEqual(wire.count("pose_stop"), 1)
+
+        bringUp()
+        say(.gripper(.close))
+        run(ms: 300)
+        XCTAssertNotNil(model.session.state.gripperMoving)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertEqual(ended()?["verdict"] as? String, "surface_resized", "the jaws")
+        XCTAssertFalse(model.controller.spokenHoldLive)
+        XCTAssertNil(model.session.state.gripperMoving)
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 1)
+    }
+
     /// A finger on the control surface whose end never came across a size change does not keep the door shut.
     func testAFingerWhoseEndNeverCameAcrossASizeChangeDoesNotKeepTheDoorShut() {
         bringUp()
@@ -2616,6 +2640,15 @@ final class SpokenMoveTests: XCTestCase {
             assertGivenUp(why)
             XCTAssertEqual(trying(told(since: mark)), 0, "\(why): nothing said")
         }
+    }
+
+    /// The screen changing size ends the owed lift: nothing lifts on the new screen.
+    func testASizeChangeEndsTheOwedLift() {
+        owedLift()
+        let mark = model.cueLog.count
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        assertGivenUp("surface_resized")
+        XCTAssertEqual(trying(told(since: mark)), 0, "nothing said")
     }
 
     /// The operator starting a hold of their own while the lift waits ends it: a key, a button, a tap, the jaws, the
