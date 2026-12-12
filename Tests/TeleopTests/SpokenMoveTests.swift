@@ -852,6 +852,20 @@ final class SpokenMoveTests: XCTestCase {
         }
     }
 
+    /// A finger on the control surface whose end never came across a size change does not keep the door shut.
+    func testAFingerWhoseEndNeverCameAcrossASizeChangeDoesNotKeepTheDoorShut() {
+        bringUp()
+        touch(1, .began, at: centre(model.operating.layout!.controlSurface))
+        let mark = model.cueLog.count
+        say(little(.left))
+        XCTAssertEqual(told(since: mark), [.refused(.letGoFirst)], "held before the change")
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        events = []
+        say(little(.left))
+        XCTAssertNotNil(accepted(), "the forgotten finger holds nothing")
+        XCTAssertNil(refused())
+    }
+
     /// The link lost and a slow link end it; the session dropped the hold, and the let-go words are not said.
     func testALostOrSlowLinkEndsItWithoutTheLetGoWords() {
         bringUp(aids: true)
