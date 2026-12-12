@@ -201,7 +201,8 @@ The screen is split into zones by `SurfaceLayout`, from the screen size and safe
 
 Nothing a finger can press comes within 8 pt of the system corner. `OperatingPlacement` (core) decides where the
 pressable parts go beyond the zones: the top row ends short of the corner, the lift column starts under it (Up and
-Down share the rest of their column, never under 60 pt), and the wide release and reconnect buttons and the state
+Down share the rest of their column; where that rest is too short for two 60 pt buttons the column stays where it
+was rather than run into the gripper row), and the wide release and reconnect buttons and the state
 words keep the corner's width and margin from both sides where they are level with it, so what is centred stays
 centred. The screen draws from it and `SystemCornerTests` checks every plan against the corner.
 

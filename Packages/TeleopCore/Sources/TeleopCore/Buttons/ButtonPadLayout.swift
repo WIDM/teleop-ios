@@ -69,7 +69,9 @@ public struct ButtonPadLayout: Equatable, Sendable {
     ///     button, goes on the right, as in scheme B.
     ///   - keepOut: in the pad's coordinates, the system's corner with its margin (`SurfaceLayout.cornerKeepOut`).
     ///     A lift column that would reach into it starts under it instead, Up and Down sharing what is left down to
-    ///     where Down ended, neither under `minimumTargetPt`. Nothing else moves.
+    ///     where Down ended. Where that room is too short for two buttons of `minimumTargetPt`, the column stays where
+    ///     it was, reaching into the keep-out, rather than run into the gripper row or out of the pad. Nothing else
+    ///     moves.
     public static func make(
         width: Double, height: Double, nearSideIsRight: Bool = true, keepOut: PadRect? = nil
     ) -> ButtonPadLayout {
@@ -103,8 +105,10 @@ public struct ButtonPadLayout: Equatable, Sendable {
         let speedW = width - 2 * margin
         var up = PadRect(x: liftX, y: liftY, width: liftW, height: liftH)
         var down = PadRect(x: liftX, y: liftY + liftH + rowGap, width: liftW, height: liftH)
-        if let keepOut, up.intersects(keepOut) || down.intersects(keepOut) {
-            let each = max(minimumTargetPt, (down.maxY - keepOut.maxY - rowGap) / 2)
+        if let keepOut, up.intersects(keepOut) || down.intersects(keepOut),
+            (down.maxY - keepOut.maxY - rowGap) / 2 >= minimumTargetPt
+        {
+            let each = (down.maxY - keepOut.maxY - rowGap) / 2
             up = PadRect(x: liftX, y: keepOut.maxY, width: liftW, height: each)
             down = PadRect(x: liftX, y: up.maxY + rowGap, width: liftW, height: each)
         }

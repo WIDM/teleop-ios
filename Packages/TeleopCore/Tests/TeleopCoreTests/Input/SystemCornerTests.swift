@@ -266,6 +266,33 @@ final class SystemCornerTests: XCTestCase {
         }
     }
 
+    /// A keep-out that leaves too little room under it for two buttons of the minimum height moves nothing: Down never
+    /// runs into the gripper row and Up never leaves the pad. Just enough room still moves the column.
+    func testAKeepOutThatLeavesNoRoomForTwoButtonsMovesNothing() {
+        let plain = ButtonPadLayout.make(width: 402, height: 530)
+        let down = plain.buttons[.down]!
+        let gripperTop = min(plain.buttons[.open]!.y, plain.buttons[.close]!.y)
+        let rowGap = down.y - plain.buttons[.up]!.maxY
+        let column = PadRect(x: down.x - 10, y: -300, width: down.width + 20, height: 0)
+        let room = 2 * ButtonPadLayout.minimumTargetPt + rowGap
+        for bottom in [down.maxY - room + 0.5, down.maxY - 40, down.maxY + 30, plain.buttons[.close]!.maxY + 50] {
+            var keepOut = column
+            keepOut.height = bottom - keepOut.y
+            let layout = ButtonPadLayout.make(width: 402, height: 530, keepOut: keepOut)
+            XCTAssertEqual(layout, plain, "keep-out down to \(bottom)")
+        }
+        var keepOut = column
+        keepOut.height = down.maxY - room - keepOut.y
+        let moved = ButtonPadLayout.make(width: 402, height: 530, keepOut: keepOut)
+        XCTAssertEqual(moved.buttons[.up]!.y, keepOut.maxY, accuracy: 1e-9)
+        XCTAssertEqual(moved.buttons[.up]!.height, ButtonPadLayout.minimumTargetPt, accuracy: 1e-9)
+        XCTAssertEqual(moved.buttons[.down]!.maxY, down.maxY, accuracy: 1e-9)
+        for layout in [moved] + [plain] {
+            XCTAssertLessThanOrEqual(layout.buttons[.down]!.maxY, gripperTop)
+            XCTAssertGreaterThanOrEqual(layout.buttons[.up]!.y, 0)
+        }
+    }
+
     func testAKeepOutThePadDoesNotReachChangesNothing() {
         let plain = ButtonPadLayout.make(width: 402, height: 530)
         XCTAssertEqual(ButtonPadLayout.make(width: 402, height: 530, keepOut: nil), plain)
