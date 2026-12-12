@@ -95,13 +95,13 @@ cannot tell which way forward points in the room (`docs/PROFILE.md`, "Before the
 `python3 scripts/check-profile-doc.py` fails when the file printed in the guide is not a bundled profile file (the scripts'
 unit tests run it, so CI does too).
 
-The core package has 1214 test methods, the app tests 992 and the UI tests 131. The Default plan skips the 13
-live ones by name (`OperatorLiveTests` has 5, `ServerMotionTests` 8), so it runs 979 app tests and the 131 UI tests.
+The core package has 1217 test methods, the app tests 1002 and the UI tests 131. The Default plan skips the 13
+live ones by name (`OperatorLiveTests` has 5, `ServerMotionTests` 8), so it runs 989 app tests and the 131 UI tests.
 The counts are the `func test...` methods in `Packages/TeleopCore/Tests`, `Tests/TeleopTests` and
-`Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 1109 (979 app and 131 UI
-tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 979 and `swift test`
-1232 (more than the 1214 methods, because test classes that other test classes inherit run again in each). The 1232 is
-the number of `Test Case … passed` lines; XCTest's last summary line counts only the `TeleopCoreTests` target (1114,
+`Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 1119 (989 app and 131 UI
+tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 989 and `swift test`
+1235 (more than the 1217 methods, because test classes that other test classes inherit run again in each). The 1235 is
+the number of `Test Case … passed` lines; XCTest's last summary line counts only the `TeleopCoreTests` target (1117,
 without the 118 of `TeleopServerModelTests`), so do not check against that line.
 
 Two more checks sit beside the tests:
@@ -212,7 +212,7 @@ iPhone simulator is set to and whatever language the app last saved there. Each 
 with `-appLanguage en`, and a UI test names the app's language at every launch: one that needs Traditional Chinese
 asks for it (`-appLanguage zh-Hant`, below).
 
-On a recent Mac the test phase of the Default plan takes about 75 minutes (979 app unit tests and 131 UI tests) and
+On a recent Mac the test phase of the Default plan takes about 75 minutes (989 app unit tests and 131 UI tests) and
 the AssistOff plan about 17 minutes, each plus its build.
 Two things make a run fail for reasons that have nothing to do with the code:
 
