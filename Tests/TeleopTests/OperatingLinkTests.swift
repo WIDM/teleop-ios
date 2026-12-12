@@ -855,6 +855,146 @@ final class OperatingLinkTests: XCTestCase {
         XCTAssertEqual(model.operating.state, .connecting(address: "100.64.0.1:8765"))
     }
 
+    // MARK: The screen changing size (an iPhone Duo folded or unfolded)
+
+    private static let cover = SurfaceLayout.Rect(x: 382, y: 0, width: 84, height: 174)
+    private static let inner = SurfaceLayout.Rect(x: 867, y: 0, width: 84, height: 124)
+
+    /// A pad hold ends with its stop when the screen changes size; its button counts as lifted, so the lift that
+    /// comes later sends nothing and another button works at once.
+    func testAPadHoldEndsWithItsStopWhenTheScreenChangesSize() {
+        bringUp(.buttons, state: ["ee_pos": [0.02, -0.14, 0.16]])
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: Self.cover)
+        step()
+        model.buttonDown(.forward)
+        step(3)
+        XCTAssertTrue(model.session.state.armMoving)
+        let before = transport.sent.count
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+        XCTAssertFalse(model.session.state.armMoving, "the move ended")
+        XCTAssertTrue(transport.types.dropFirst(before).contains("pose_stop"), "and its stop went out")
+        XCTAssertNil(model.operating.heldButton)
+        let stopped = transport.sent.count
+        step(10)
+        XCTAssertFalse(transport.types.dropFirst(stopped).contains("pose_update"), "nothing keeps it moving")
+        model.buttonUp(.forward)
+        XCTAssertEqual(transport.sent.count, stopped, "the lift has nothing left to stop")
+        model.buttonDown(.close)
+        XCTAssertEqual(model.session.state.gripperMoving, .closed, "the pad works again")
+        model.buttonUp(.close)
+    }
+
+    /// The phone modes: a held key's move and a wrist hold end with their stops, and the key held across the change
+    /// stays dead until it is let go.
+    func testAPhoneModeHoldEndsWithItsStopWhenTheScreenChangesSize() {
+        bringUp(.screenTurns)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+        step()
+        model.keyEvent(.upper, down: true)
+        step(3)
+        XCTAssertTrue(model.session.state.armMoving)
+        let before = transport.sent.count
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: Self.cover)
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertTrue(transport.types.dropFirst(before).contains("pose_stop"))
+        step(5)
+        XCTAssertFalse(model.session.state.armMoving, "the key held across stays dead")
+        model.keyEvent(.upper, down: false)
+
+        bringUp(.keyTurns, state: ["wrist_roll_deg": 90.0, "wrist_flex_deg": 40.0])
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: Self.cover)
+        step()
+        model.keyEvent(.lower, down: true)
+        turn(to: 4)
+        step(3)
+        XCTAssertTrue(model.session.state.wristMoving)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+        XCTAssertFalse(model.session.state.wristMoving)
+        XCTAssertEqual(transport.types.filter { $0 == "orient_stop" }.count, 1)
+        model.keyEvent(.lower, down: false)
+    }
+
+    /// Only the corner or the insets changing, the size the same, is no fold: the hold goes on.
+    func testANewCornerOrNewInsetsAloneEndNothing() {
+        bringUp(.buttons, state: ["ee_pos": [0.02, -0.14, 0.16]])
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+        step()
+        model.buttonDown(.up)
+        step(3)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: nil)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 20, safeBottom: 21, corner: Self.inner)
+        step(3)
+        XCTAssertTrue(model.session.state.armMoving)
+        XCTAssertFalse(transport.types.contains("pose_stop"))
+        model.buttonUp(.up)
+        XCTAssertFalse(model.session.state.armMoving)
+    }
+
+    private func surfaceMiddle() -> (x: Double, y: Double) {
+        let surface = model.operating.layout!.controlSurface
+        return (surface.x + surface.width / 2, surface.y + surface.height / 2)
+    }
+
+    /// A finger on the control surface whose end never comes after the screen changed size holds nothing: the next
+    /// touch starts a wrist hold, the fine panel opens, and the old touch's late end does nothing.
+    func testATouchWhoseEndNeverCameAcrossASizeChangeBlocksNothing() {
+        bringUp(.screenTurns, state: ["wrist_roll_deg": 90.0, "wrist_flex_deg": 40.0])
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: Self.cover)
+        step()
+        var middle = surfaceMiddle()
+        touch(1, .began, x: middle.x, y: middle.y)
+        step(3)
+        XCTAssertTrue(model.controller.holdsAnything)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+        XCTAssertFalse(model.controller.holdsAnything, "the touch is forgotten")
+        middle = surfaceMiddle()
+        touch(2, .began, x: middle.x, y: middle.y)
+        step(7)
+        for degrees in stride(from: Float(2), through: 14, by: 2) {
+            turn(to: degrees)
+            step()
+        }
+        XCTAssertTrue(model.session.state.wristMoving, "a new touch starts a wrist hold")
+        touch(1, .ended, x: middle.x, y: middle.y)
+        step()
+        XCTAssertTrue(model.session.state.wristMoving, "the old touch's late end does nothing")
+        touch(2, .ended, x: middle.x, y: middle.y)
+        XCTAssertFalse(model.session.state.wristMoving)
+
+        bringUp(.screenTurns)
+        turn(to: 0)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: Self.cover)
+        step()
+        middle = surfaceMiddle()
+        touch(1, .began, x: middle.x, y: middle.y)
+        step(3)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+        step(30)
+        model.setPrecisionPanelOpen(true)
+        XCTAssertTrue(model.controller.precisionPanelOpen, "the fine panel opens")
+    }
+
+    /// The pad's touches, the gear's and the top band's are forgotten too, in the buttons mode as in the phone modes:
+    /// nothing counts as held once the screen changed size.
+    func testThePadGearAndTopBandTouchesAreForgottenAcrossASizeChange() {
+        for mode in [ControlMode.buttons, .screenTurns] {
+            bringUp(mode)
+            model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: Self.cover)
+            step()
+            let layout = model.operating.layout!
+            let middle = surfaceMiddle()
+            touch(1, .began, x: middle.x, y: middle.y)
+            for (id, rect) in [(2, layout.gear), (3, layout.topBand)] {
+                touch(id, .began, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
+            }
+            XCTAssertTrue(model.controller.holdsAnything, "\(mode)")
+            model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: Self.inner)
+            XCTAssertFalse(model.controller.holdsAnything, "\(mode): every touch is forgotten")
+            for id in 1...3 { touch(id, .cancelled, x: middle.x, y: middle.y) }
+            XCTAssertFalse(model.controller.holdsAnything, "\(mode): their late ends are ignored")
+        }
+    }
+
     func testTheModeCannotChangeWhileAHoldIsEngaged() {
         bringUp(.screenTurns)
         step()

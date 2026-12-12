@@ -437,7 +437,7 @@ final class VoiceControlModel {
         case .jaws(.contact), .jaws(.still), .jaws(.fullyOpen), .jaws(.timeLimit): return .keep
         case .move(.timeLimit), .move(.blocked): return .stoppedShort
         case .input, .stop, .linkLost, .slowLink, .leftScreen, .appInactive, .cameraStopped, .sceneReset,
-            .endedByLink:
+            .surfaceResized, .endedByLink:
             return .ready
         }
     }
@@ -482,6 +482,7 @@ final class VoiceControlModel {
         case appInactive = "app_inactive"
         case sceneReset = "scene_reset"
         case cameraStopped = "camera_stopped"
+        case surfaceResized = "surface_resized"
         case switchOff = "switch_off"
 
         enum InSession {
@@ -501,12 +502,13 @@ final class VoiceControlModel {
             case .appInactive: return .ends(.appInactive)
             case .sceneReset: return .ends(.sceneReset)
             case .cameraStopped: return .ends(.cameraStopped)
+            case .surfaceResized: return .ends(.surfaceResized)
             case .switchOff: return .ends(.switchOff)
             }
         }
     }
 
-    /// Why a session ended, as recorded. The first seven are also the reasons of the cancel that ends it.
+    /// Why a session ended, as recorded. The first eight are also the reasons of the cancel that ends it.
     enum SessionEnd: String {
         case tappedAgain = "tapped_again"
         case controlGone = "control_gone"
@@ -514,6 +516,7 @@ final class VoiceControlModel {
         case appInactive = "app_inactive"
         case sceneReset = "scene_reset"
         case cameraStopped = "camera_stopped"
+        case surfaceResized = "surface_resized"
         case switchOff = "switch_off"
         case settingOff = "setting_off"
         case idle

@@ -523,6 +523,23 @@ final class VoiceControlTests: XCTestCase {
         }
     }
 
+    /// The screen changing size (a fold or an unfold) ends a listen in progress, as a camera stop does: the phrase
+    /// said before the fold and recognised after it starts no move.
+    func testASizeChangeEndsTheListenAndItsLateResultStartsNothing() {
+        bringUp()
+        press()
+        XCTAssertTrue(model.voiceControl.listening)
+        let old = ears.starts.last!.epoch
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertFalse(model.voiceControl.listening)
+        XCTAssertNil(model.voiceListener.user)
+        XCTAssertEqual(listen("cancelled")?["reason"] as? String, "surface_resized")
+        ears.send(.transcript("前進一點", final: true, capturedAt: 0), epoch: old)
+        ears.send(.ended(.finalResult), epoch: old)
+        XCTAssertTrue(door.isEmpty, "nothing reaches the door")
+        XCTAssertFalse(model.session.state.armMoving, "no move starts")
+    }
+
     // MARK: What a listen hands back (item 6)
 
     func testWhatAListenHandsBack() {
