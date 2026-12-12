@@ -2,8 +2,8 @@ import TeleopCore
 import XCTest
 @testable import Teleop
 
-/// Every operating fixture on both iPhone Duo screens: nothing a finger can press reaches within 8 pt of the system's
-/// corner, in all three modes, with the fine panel open or not. The corners are the ones the iOS 27.1 simulator
+/// Every operating fixture of every valid arm profile on both iPhone Duo screens: nothing a finger can press reaches
+/// within 8 pt of the system's corner, in all three modes, with the fine panel open or not. The corners are the ones the iOS 27.1 simulator
 /// reports: the cover screen 466 × 678 pt with (382, 0, 84, 174), the inner screen 951 × 669 pt with (867, 0, 84, 124).
 final class SystemCornerLayoutTests: XCTestCase {
     typealias Rect = SurfaceLayout.Rect
@@ -13,11 +13,32 @@ final class SystemCornerLayoutTests: XCTestCase {
         ("inner", "951x669x0x34+corner=867,0,84,124"),
     ]
 
-    private func layout(_ frame: String) -> SurfaceLayout {
+    private func layout(_ frame: String, profile: RobotProfile) -> SurfaceLayout {
         let parsed = parseScreenFrame(frame)!
         return SurfaceLayout(
             width: parsed.width, height: parsed.height, safeTop: parsed.insets.top, safeBottom: parsed.insets.bottom,
-            systemCorner: parsed.insets.corner, constants: ProfileLoader.current.inputConstants)
+            systemCorner: parsed.insets.corner, constants: profile.inputConstants)
+    }
+
+    /// Every valid profile in the repository: each one the app bundles, which must load, and each one the tests bundle
+    /// that loads. The guide's pictures take their proportions from the arm's work area, so each arm draws them anew.
+    private func everyProfile() throws -> [(id: String, profile: RobotProfile)] {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func ids(_ folder: String) throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(folder).path)
+                .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }.sorted()
+        }
+        var found: [(String, RobotProfile)] = []
+        for id in try ids("App/Resources/Profiles") {
+            found.append((id, try ProfileLoader.load(id: id, bundle: Bundle(for: AppModel.self))))
+        }
+        for id in try ids("Tests/TeleopTests/Profiles") {
+            if let profile = try? ProfileLoader.load(id: id, bundle: Bundle(for: SystemCornerLayoutTests.self)) {
+                found.append((id, profile))
+            }
+        }
+        return found
     }
 
     func testTheScreenFrameArgumentCarriesTheCorner() {
@@ -33,11 +54,25 @@ final class SystemCornerLayoutTests: XCTestCase {
         XCTAssertNil(parseScreenFrame("375x667x20x0+edge=1,2,3,4"))
     }
 
-    func testNoFixtureDrawsAControlWithin8PointsOfTheCorner() {
-        let fixtures = OperatingFixtures(profile: ProfileLoader.current).displays
+    func testNoFixtureDrawsAControlWithin8PointsOfTheCorner() throws {
+        let profiles = try everyProfile()
+        XCTAssertTrue(profiles.contains { $0.id == "so101-s4-sim" }, "\(profiles.map(\.id))")
+        XCTAssertTrue(profiles.contains { $0.id == "bench-arm-b" }, "\(profiles.map(\.id))")
+        for (id, profile) in profiles {
+            checkEveryFixture(profile: profile, named: id)
+        }
+    }
+
+    private func checkEveryFixture(profile: RobotProfile, named id: String) {
+        let fixtures = OperatingFixtures(profile: profile).displays
         XCTAssertTrue(Set(fixtures.values.map(\.mode)) == Set(ControlMode.allCases), "all three modes are covered")
+        // The fixtures draw the guide without the views' aim, so its fixed layout is built here as the app builds it
+        // with the aids on. Its proportions come from the profile alone, wherever the arm is.
+        let reading = ArmReading(pinchPoint: (profile.workspaceMin + profile.workspaceMax) / 2, gripping: false)
+        let fixed = GuidePicture(reading: reading, profile: profile, views: profile.assist.views)
+        XCTAssertTrue(fixed.fixedLayout, "\(id) has the views' aim")
         for (screen, frame) in Self.duo {
-            let layout = layout(frame)
+            let layout = layout(frame, profile: profile)
             let keepOut = layout.cornerKeepOut!
             let scale = layout.height / 874
             let cs = layout.controlSurface
@@ -55,7 +90,8 @@ final class SystemCornerLayoutTests: XCTestCase {
                         // The not-connected word is drawn at the top of the control surface.
                         let words = Rect(x: 120, y: cs.y + 10 * scale, width: layout.width - 240, height: 80)
                         var targets = placement.targets(words: plan.buttonsMode ? nil : words)
-                        if display.mode != .buttons, let picture = display.guide, picture.fixedLayout {
+                        if display.mode != .buttons, display.guide != nil {
+                            let picture = fixed
                             for footer in [0.0, 48] {
                                 let slots = GuideLayout(
                                     surface: layout, aboveAspect: picture.aboveAspect,
@@ -76,7 +112,7 @@ final class SystemCornerLayoutTests: XCTestCase {
                         }
                         let what =
                             "\(name)\(index == 1 ? " with the fine panel open" : "")"
-                            + "\(voiceEntry ? " with the axis control" : "") on the \(screen) screen"
+                            + "\(voiceEntry ? " with the axis control" : "") on the \(screen) screen, \(id)"
                         for target in targets {
                             XCTAssertFalse(
                                 target.rect.intersects(keepOut),
