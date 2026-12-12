@@ -152,7 +152,7 @@ final class StopBandTests: XCTestCase {
     /// The band reaches the right edge, under the side safe area, and stops there. The test frame gives these screens
     /// no bottom safe area (as at 667 pt), so the band sits on the frame's bottom edge.
     func testOnEveryOtherScreenWithASideSafeAreaTheBandRunsEdgeToEdge() {
-        for screen in Self.otherScreens where screen.name != "Permissions" {
+        for screen in Self.otherScreens {
             let app = open(screen, ["-screenFrame", "402x678x0x0+corner=318,0,84,174"])
             let band = app.element("stop").frame
             XCTAssertEqual(band.minX, 0, accuracy: 0.5, "\(screen.name): from the left edge")
