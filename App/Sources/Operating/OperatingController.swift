@@ -320,6 +320,8 @@ final class OperatingController {
     func surfaceResized() {
         model.sessionRecord.note("surface resized: every move ends")
         model.disableVoiceAxis(reason: "surface_resized")
+        // A listen in progress ends, as a spoken hold does (`SpokenEnding.surfaceResized`).
+        model.cancelVoiceListen(reason: .surfaceResized)
         giveUpPendingLift(why: "surface_resized")
         enqueue(.releasePad)
         enqueue(.endSpokenHold(.surfaceResized))

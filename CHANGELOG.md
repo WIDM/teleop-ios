@@ -23,7 +23,8 @@ phone.
 - **STOP on Connect, Settings, the tutorial and Permissions reaches the right edge**, under the pill's side, as on the
   operating screen.
 - **Folding or unfolding stops every move**: a held button or key, a wrist turn, and a follow or a move to a tapped
-  point that runs on its own. A button held through it counts as let go.
+  point that runs on its own. A button held through it counts as let go. Voice listening stops too, so words said
+  just before the fold start nothing; continuous listening has to be turned on again.
 - **Other iPhones are unchanged**: with no pill the layout is the same as in 1.11.0.
 - **Limits.** The inner screen still shows the outer screen's layout stretched wide. Only the simulator was used: the
   corner's size is what the iOS 27.1 simulator reports.
