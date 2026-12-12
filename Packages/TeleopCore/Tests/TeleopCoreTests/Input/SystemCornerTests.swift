@@ -170,7 +170,22 @@ final class SystemCornerTests: XCTestCase {
     /// Nothing a finger can press reaches within 8 pt of the corner, on either screen, in any plan. The not-connected
     /// word sits at the top of the control surface, where the state words begin.
     func testNoControlReachesWithin8PointsOfTheCorner() {
-        for screen in Self.duo {
+        assertNoControlReachesTheCorner(on: Self.duo)
+    }
+
+    /// The same with the corner on the left, as on a phone whose bar is on the leading side.
+    func testNoControlReachesWithin8PointsOfACornerOnTheLeft() {
+        let mirrored = Self.duo.map { screen in
+            var left = screen
+            left.name += ", corner on the left"
+            left.corner.x = 0
+            return left
+        }
+        assertNoControlReachesTheCorner(on: mirrored)
+    }
+
+    private func assertNoControlReachesTheCorner(on screens: [Screen]) {
+        for screen in screens {
             let layout = layout(screen)
             let keepOut = layout.cornerKeepOut!
             let scale = screen.height / 874
