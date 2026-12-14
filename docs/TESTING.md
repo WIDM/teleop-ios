@@ -95,12 +95,12 @@ cannot tell which way forward points in the room (`docs/PROFILE.md`, "Before the
 `python3 scripts/check-profile-doc.py` fails when the file printed in the guide is not a bundled profile file (the scripts'
 unit tests run it, so CI does too).
 
-The core package has 1217 test methods, the app tests 1003 and the UI tests 131. The Default plan skips the 13
+The core package has 1222 test methods, the app tests 1003 and the UI tests 131. The Default plan skips the 13
 live ones by name (`OperatorLiveTests` has 5, `ServerMotionTests` 8), so it runs 990 app tests and the 131 UI tests.
 The counts are the `func test...` methods in `Packages/TeleopCore/Tests`, `Tests/TeleopTests` and
 `Tests/TeleopUITests`; a test plan's own list (below) says what it runs. A run of the Default plan passes 1120 (990 app and 131 UI
 tests less the 1 skipped by design, `OffPlanTests` outside the AssistOff plan), the AssistOff plan 990 and `swift test`
-1235 (more than the 1217 methods, because test classes that other test classes inherit run again in each). The 1235 is
+1235 (more than the 1222 methods, because test classes that other test classes inherit run again in each). The 1235 is
 the number of `Test Case … passed` lines; XCTest's last summary line counts only the `TeleopCoreTests` target (1117,
 without the 118 of `TeleopServerModelTests`), so do not check against that line.
 

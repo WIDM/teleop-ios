@@ -1,6 +1,6 @@
 # Status
 
-What the app does at version 1.11.0 (46), what is known not to work, and what version 1 leaves out. How each part works
+What the app does at version 1.11.1 (47), what is known not to work, and what version 1 leaves out. How each part works
 is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 
 ## Works, and the default tests cover it
@@ -17,6 +17,13 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 - The operating screen in all three control modes (screen turns, key turns, buttons), driven through the input
   rules. A scripted pick-and-place in each mode, through raw inputs only, passes against the server model in every
   default run.
+- The system corner on an iPhone Duo, a folding iPhone: the corner at the top right of both screens that the system
+  keeps for its pill (the camera, the time, Wi-Fi). Nothing a finger can press comes within 8 pt of it, a touch that
+  begins in it does nothing, and the STOP band on every screen reaches the right edge under it
+  (`SystemCornerTests`, `SystemCornerLayoutTests`, `SystemCornerUITests`, `StopBandTests`). When the screen changes
+  size, a fold or an unfold, every move ends with its stop, a held button counts as let go and voice listening stops
+  (`OperatingLinkTests`, `AssistLinkTests`, `WristPanelTests`, `VoiceContinuousTests`). A phone without that corner
+  is laid out as before (`docs/ARCHITECTURE.md`, "The operating screen").
 - The link: two connections, holds, final acks, resets, the emergency stop and its two ways out, and a STOP pressed
   before the server's welcome or lost with the link before the server confirmed it. The server model it is tested against is
   checked against 18 recordings of the real server.
@@ -188,6 +195,11 @@ no hand traces have set yet; whether the robot profile's numbers for the lock an
 the reported pinch point has been run only against the server model, in the tests: not yet in Isaac Sim, and not by
 hand.
 
+The iPhone Duo has been tried on the iOS 27.1 simulator only, with the corner's size as that simulator reports it
+(84 pt wide, down to 174 pt on the outer screen and 124 pt on the inner one). Not yet checked on a phone: the
+corner's size there, how a thumb reaches the buttons beside it, and what a real fold does with a finger that is on
+the glass (the tests change the screen's size; they do not fold a phone).
+
 The Live test plan has no test of the Wrist page or of coordinated height. The app tests that cover them use scripted
 fake transports, and the Wrist page's UI tests also use the local server model.
 
@@ -208,6 +220,8 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
 - With a server that reports no pinch point, the lift is not judged in the scripted runs: the estimate is rough away
   from the grasp point, and the grasp hints keep quiet then. The thresholds of the grasp hints come from one operator's
   30 attempts on the simulator; they are in the profile so they can be set again from more people's records.
+- On an iPhone Duo's inner screen the operating screen is the outer screen's layout stretched wide: the buttons and
+  the guide are not arranged for two hands on an open phone.
 - A new arm still needs code for: a third wrist direction, a base mounted at an angle that is not a quarter turn,
   grippers that are not two jaws, objects that are not a box, and tasks that are not pick and place. The loader refuses
   a direction file the app cannot express with a sentence that says so.
