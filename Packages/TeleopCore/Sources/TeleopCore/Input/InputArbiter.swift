@@ -201,6 +201,13 @@ public struct InputArbiter: Sendable {
         commandedTiltSinceReset += degrees
     }
 
+    /// The touch surface was laid out anew (the screen changed size) after `holdsEnded`: every touch down now is
+    /// forgotten and its later samples are ignored, as on `becameActive`, since the platform may never deliver their
+    /// ends. A key held across it stays as `holdsEnded` left it, dead until released: its release still arrives.
+    public mutating func forgetTouches() {
+        touches.removeAll()
+    }
+
     /// A follow nobody holds reports `.translation`, the hold the session runs for it.
     public var engagedHold: HoldKind? { engaged?.holdKind }
 
@@ -488,7 +495,7 @@ public struct InputArbiter: Sendable {
             // It also ends every latch attempt, so a slide begun before it never latches the hold, in this call or a
             // later one. A NO an attempt withheld plays after the stop's own cues.
             endAttempts()
-        case .gap:
+        case .gap, .systemCorner:
             if case .going? = engaged, assist.views?.maxRetargetedMoveS != nil { endLoose(.byYou) }
             touches[s.id] = .ignored
         case .gear, .topBand:

@@ -16,6 +16,11 @@ public struct PadRect: Equatable, Sendable {
     public var midX: Double { x + width / 2 }
     public var midY: Double { y + height / 2 }
 
+    /// The two share some area; rectangles that only touch along an edge do not.
+    public func intersects(_ other: PadRect) -> Bool {
+        x < other.maxX && other.x < maxX && y < other.maxY && other.y < maxY
+    }
+
     /// How far a point lies outside this rectangle, in points; 0 inside or on the edge.
     public func distance(toX px: Double, y py: Double) -> Double {
         let dx = max(minX - px, 0, px - maxX)
@@ -59,9 +64,17 @@ public struct ButtonPadLayout: Equatable, Sendable {
     public var fineSegment: PadRect
     public var coarseSegment: PadRect
 
-    /// - Parameter nearSideIsRight: the holding hand is the right one (Settings → Hand), so Close, the near-side
-    ///   gripper button, goes on the right, as in scheme B.
-    public static func make(width: Double, height: Double, nearSideIsRight: Bool = true) -> ButtonPadLayout {
+    /// - Parameters:
+    ///   - nearSideIsRight: the holding hand is the right one (Settings → Hand), so Close, the near-side gripper
+    ///     button, goes on the right, as in scheme B.
+    ///   - keepOut: in the pad's coordinates, the system's corner with its margin (`SurfaceLayout.cornerKeepOut`).
+    ///     A lift column that would reach into it starts under it instead, Up and Down sharing what is left down to
+    ///     where Down ended. Where that room is too short for two buttons of `minimumTargetPt`, the column stays where
+    ///     it was, reaching into the keep-out, rather than run into the gripper row or out of the pad. Nothing else
+    ///     moves.
+    public static func make(
+        width: Double, height: Double, nearSideIsRight: Bool = true, keepOut: PadRect? = nil
+    ) -> ButtonPadLayout {
         let scale = scale(width: width, height: height)
         let cell = max(minimumTargetPt, crossCell * scale)
         let liftW = max(minimumTargetPt, liftWidth * scale)
@@ -90,14 +103,23 @@ public struct ButtonPadLayout: Equatable, Sendable {
 
         let speedY = gripperY + gripperH + rowGap
         let speedW = width - 2 * margin
+        var up = PadRect(x: liftX, y: liftY, width: liftW, height: liftH)
+        var down = PadRect(x: liftX, y: liftY + liftH + rowGap, width: liftW, height: liftH)
+        if let keepOut, up.intersects(keepOut) || down.intersects(keepOut),
+            (down.maxY - keepOut.maxY - rowGap) / 2 >= minimumTargetPt
+        {
+            let each = (down.maxY - keepOut.maxY - rowGap) / 2
+            up = PadRect(x: liftX, y: keepOut.maxY, width: liftW, height: each)
+            down = PadRect(x: liftX, y: up.maxY + rowGap, width: liftW, height: each)
+        }
         return ButtonPadLayout(
             buttons: [
                 .forward: cross(1, 0),
                 .left: cross(0, 1),
                 .right: cross(2, 1),
                 .back: cross(1, 2),
-                .up: PadRect(x: liftX, y: liftY, width: liftW, height: liftH),
-                .down: PadRect(x: liftX, y: liftY + liftH + rowGap, width: liftW, height: liftH),
+                .up: up,
+                .down: down,
                 .open: nearSideIsRight ? leftGripper : rightGripper,
                 .close: nearSideIsRight ? rightGripper : leftGripper,
             ],

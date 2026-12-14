@@ -786,6 +786,22 @@ final class AssistLinkTests: XCTestCase {
         }
     }
 
+    /// The screen changing size (a fold or an unfold) ends a move to a tapped point with its stop, and its ending is
+    /// heard; nothing keeps it going afterwards.
+    func testASizeChangeEndsAMoveToATappedPointWithItsStop() {
+        tapAMove()
+        tick()
+        let before = transport.sent.count
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertNil(model.controller.arbiter.engagement, "the move ended")
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertTrue(transport.types.dropFirst(before).contains("pose_stop"), "and its stop went out")
+        XCTAssertEqual(endings, [.ended(.unnamed)])
+        let stopped = transport.sent.count
+        run(ticks: 10)
+        XCTAssertFalse(transport.types.dropFirst(stopped).contains("pose_update"), "nothing keeps it moving")
+    }
+
     /// A move streams the input rules' offsets through the lead cap every hold has. While the arm is within the cap
     /// each update is the rules' offset; with the arm not seen to move the command runs ahead at the move's speed, no
     /// update ever asks for more than 8 cm, and the hold counts as paused once one is held at the cap.

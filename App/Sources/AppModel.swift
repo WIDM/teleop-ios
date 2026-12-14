@@ -596,12 +596,17 @@ final class AppModel {
 
     // MARK: Operating screen intents
 
-    /// The operating screen's size and safe-area insets, in points, whenever they change.
-    func surfaceChanged(width: Double, height: Double, safeTop: Double, safeBottom: Double) {
+    /// The operating screen's size, safe-area insets and the system's corner, in points, whenever they change. A new
+    /// width or height (a fold or an unfold) ends every move first; new insets or a new corner alone do not.
+    func surfaceChanged(
+        width: Double, height: Double, safeTop: Double, safeBottom: Double, corner: SurfaceLayout.Rect? = nil
+    ) {
         let layout = SurfaceLayout(
-            width: width, height: height, safeTop: safeTop, safeBottom: safeBottom, constants: profile.inputConstants
+            width: width, height: height, safeTop: safeTop, safeBottom: safeBottom, systemCorner: corner,
+            constants: profile.inputConstants
         )
         guard layout != surfaceLayout else { return }
+        if let old = surfaceLayout, old.width != width || old.height != height { controller.surfaceResized() }
         surfaceLayout = layout
         controller.layoutChanged(layout)
         refreshOperating()

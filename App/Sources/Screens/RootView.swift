@@ -68,12 +68,16 @@ struct RootView: View {
 
 /// UI tests only: `-screenFrame 375x667x20x0` draws the app in a frame of that width and height, at the top left,
 /// with those top and bottom safe-area insets, so a smaller phone's layout can be checked on the test device.
+/// `+corner=x,y,width,height` after it adds the system's corner, and a side safe area as wide as the corner on its
+/// side, so an iPhone Duo's layout can be checked too: `466x678x0x34+corner=382,0,84,174`.
 private struct TestFrame<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         if let frame = testScreenFrame {
             content
+                .safeAreaPadding(.leading, frame.sideSafeArea.leading)
+                .safeAreaPadding(.trailing, frame.sideSafeArea.trailing)
                 .environment(\.surfaceInsets, frame.insets)
                 .frame(width: frame.width, height: frame.height)
                 .clipped()
@@ -87,9 +91,36 @@ private struct TestFrame<Content: View>: View {
     }
 }
 
-private let testScreenFrame: (width: Double, height: Double, insets: SurfaceInsets)? = {
+private let testScreenFrame: ScreenFrame? = {
     guard let text = UserDefaults.standard.string(forKey: "screenFrame") else { return nil }
-    let parts = text.split(separator: "x").compactMap { Double($0) }
-    guard parts.count == 4 else { return nil }
-    return (parts[0], parts[1], SurfaceInsets(top: parts[2], bottom: parts[3]))
+    return parseScreenFrame(text)
 }()
+
+struct ScreenFrame: Equatable {
+    var width: Double
+    var height: Double
+    var insets: SurfaceInsets
+
+    /// The side safe area a corner stands for: its width, on its side.
+    var sideSafeArea: (leading: Double, trailing: Double) {
+        guard let corner = insets.corner else { return (0, 0) }
+        return corner.x + corner.width / 2 > width / 2 ? (0, corner.width) : (corner.width, 0)
+    }
+}
+
+/// `-screenFrame`'s value, or nil when it is not one.
+func parseScreenFrame(_ text: String) -> ScreenFrame? {
+    let pieces = text.split(separator: "+", maxSplits: 1)
+    guard let size = pieces.first else { return nil }
+    let parts = size.split(separator: "x").compactMap { Double($0) }
+    guard parts.count == 4 else { return nil }
+    var corner: SurfaceLayout.Rect?
+    if pieces.count == 2 {
+        guard pieces[1].hasPrefix("corner=") else { return nil }
+        let numbers = pieces[1].dropFirst("corner=".count).split(separator: ",").compactMap { Double($0) }
+        guard numbers.count == 4 else { return nil }
+        corner = SurfaceLayout.Rect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+    }
+    return ScreenFrame(
+        width: parts[0], height: parts[1], insets: SurfaceInsets(top: parts[2], bottom: parts[3], corner: corner))
+}

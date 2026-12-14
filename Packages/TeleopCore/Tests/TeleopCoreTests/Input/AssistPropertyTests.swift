@@ -816,7 +816,7 @@ final class AssistPropertyTests: XCTestCase {
                     }
                 case .gear, .topBand:
                     if Self.passesTheFilters(s) { return [.stoppedByYou] }
-                case .gap, .bottomSafeArea:
+                case .gap, .systemCorner, .bottomSafeArea:
                     break
                 }
             case .holdsEnded(let reason):
@@ -849,7 +849,7 @@ final class AssistPropertyTests: XCTestCase {
                 switch ArbiterRig.layout.zone(x: s.x, y: s.y) {
                 case .bottomBand: return nil
                 case .controlSurface, .gear, .topBand: if passesTheFilters(s) { return .touch(s.id) }
-                case .gap, .bottomSafeArea: break
+                case .gap, .systemCorner, .bottomSafeArea: break
                 }
             case .holdsEnded, .becameActive, .modeChanged, .assistChanged:
                 return nil
@@ -1831,7 +1831,7 @@ struct GoWatch {
                 case .controlSurface, .gear, .topBand:
                     let palm = InputConstants.appendixA.palmRadiusPt
                     if s.majorRadius < palm, !ArbiterRig.layout.isAtSideEdge(x: s.x) { return "a touch" }
-                case .gap, .bottomSafeArea:
+                case .gap, .systemCorner, .bottomSafeArea:
                     break
                 }
             case .holdsEnded, .becameActive, .modeChanged, .assistChanged:

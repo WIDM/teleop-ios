@@ -74,7 +74,7 @@ protocols (`HapticsPlaying`, `SoundPlaying`, `SpeechPlaying`, `LinkTransport`, `
 |---|---|
 | `TeleopSession.swift`, `FakeTeleopState.swift`, `Route.swift`, `TeleopNavigator.swift`, `BackStackRules.swift`, `HeldControls.swift` | The session: what was asked for (`TeleopAction`), the state the screens and the link follow, and which screen is up. |
 | `HapticPattern.swift` | `Haptic`, the vibration patterns the operator feels, and the session's own haptic requests (`HapticCue`, `HapticCommand`). |
-| `Input/` | The input rules for the two phone schemes: `InputArbiter` decides what each key press, touch and phone turn means; `Engagement` says who drives the arm now; `SurfaceLayout` gives the screen's zones; `RotationMapper` turns the phone's rotation into a wrist angle; `ThumbSlide` judges a thumb slid up the glass; `TranslationAxis` is the movement axis the voice experiment can choose; `InputConstants` holds every threshold. |
+| `Input/` | The input rules for the two phone schemes: `InputArbiter` decides what each key press, touch and phone turn means; `Engagement` says who drives the arm now; `SurfaceLayout` gives the screen's zones and `OperatingPlacement` where the operating screen's controls go; `SystemCorner` turns the side safe area and the system's bar region into the corner to keep clear of; `RotationMapper` turns the phone's rotation into a wrist angle; `ThumbSlide` judges a thumb slid up the glass; `TranslationAxis` is the movement axis the voice experiment can choose; `InputConstants` holds every threshold. |
 | `Assist/` | The hands-free aids: `Assist`, their one configuration; `GoPanel`, the guide's view from above as a tap is judged against it; `GoMove`, the path of a move to a tapped point. |
 | `Guide/` | `GuideProjection`, the guide's projection, which the drawing and the tap both use. |
 | `Buttons/` | Buttons mode: `ButtonArbiter` (one button at a time), `ButtonRamp` (the target a held direction button moves), `ButtonPadLayout` (where each button sits), `OperatorDirection` (the six directions; which robot axis each one is comes from the profile's `Frames`), `WristButtons` (the Wrist page's four buttons, and `WristButtonRamp`, the angle a held one asks for). |
@@ -193,6 +193,25 @@ The screen is split into zones by `SurfaceLayout`, from the screen size and safe
 - **Bottom safe area**: the strip under STOP where the home indicator sits and the system's swipe home begins.
   It is drawn like the gap, and a touch that begins there does nothing, even when it slides up into the band. A
   phone without a home indicator has none, and its band reaches the bottom of the glass.
+- **System corner**: on a phone with a side safe area (iPhone Duo), the corner the system keeps for its pill (the
+  camera, the time, Wi-Fi) at the top of that safe area. `SystemCornerReader` reads it from UIKit: the side safe
+  area's strip from the top of the screen to where the system's bar region on that side begins
+  (`UIView.LayoutRegion.bar(onEdge:extent:)`, iOS 27.1). A touch that begins there does nothing, as in the gap. A
+  phone without a side safe area, or an iOS without that region, has none, and nothing below changes.
+
+Nothing a finger can press comes within 8 pt of the system corner. `OperatingPlacement` (core) decides where the
+pressable parts go beyond the zones: the top row ends short of the corner, the lift column starts under it (Up and
+Down share the rest of their column; where that rest is too short for two 60 pt buttons the column stays where it
+was rather than run into the gripper row), and the wide release and reconnect buttons and the state
+words keep the corner's width and margin from both sides where they are level with it, so what is centred stays
+centred. The screen draws from it and `SystemCornerTests` checks every plan against the corner.
+
+When the screen's width or height changes (folding or unfolding), every move ends with its stop, held or not, as on
+leaving the app, a listen in progress ends uncounted as on a camera stop (a continuous-listening session ends with
+it), and every pad button counts as lifted. Every touch down at that moment is forgotten, as on returning
+to the app, and so is a finger on one of the fine panel's wrist buttons or one that slid off a button: the platform
+may never end a touch on a screen that went dark, and an end that arrives later is ignored.
+A volume key held across it stays dead until released. A new corner or new insets alone end nothing.
 
 One `TouchSurfaceView` covers the whole screen, safe areas included, and everything drawn over it lets touches
 through. The input rules hit-test the same `SurfaceLayout` rectangles the screen draws, so a band cannot be drawn
@@ -540,7 +559,7 @@ through the shared `VoiceListener` (next section), with its `AxisSpeechRecognize
 preparesAudio: false)`, only when `AppModel.voiceListenAllowed` holds: the app in front, an operating route, no cue
 audio, and input idle as the hidden control needs it (no hold, no pad button, the panel closed, nothing moving). A
 volume key, any input that is not idle, a cue, leaving the screen or the app, a scene reset (from the server or in
-practice), the camera stopped, or a second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
+practice), the camera stopped, the screen changing size, or a second tap ends a listen uncounted. Otherwise it ends at a phrase of the table (`VoiceAxisEndpoint.phraseEndWait`,
 0.5 s after a partial that is one), at the recogniser's final result, or after `listenLimit`, 6 s. The recogniser
 reports which (`AxisSpeechEvent.ended(AxisSpeechEnd)`: `finalResult`, `phraseEnd`, `limit`, `noSpeech`, `cancelled`)
 right after the final result, if one came; the voice check counts the try then. For the voice check's vocabulary it
@@ -766,7 +785,7 @@ spoken move and a spoken jaw hold alike unless the row names one:
 | `stop` | STOP, pressed or the server's | the alarm, as always |
 | `link_lost` | the link went | the link-lost sound and words, as always |
 | `slow_link` | the link stayed slow | nothing: the let-go words of a held hold are not said |
-| `left_screen`, `app_inactive`, `camera_stopped`, `scene_reset` | the app ended it; it sends the stop | nothing new |
+| `left_screen`, `app_inactive`, `camera_stopped`, `scene_reset`, `surface_resized` | the app ended it; it sends the stop | nothing new |
 | `ended_by_link` | the server or the link ended it (watchdog, refusal, success, stopped simulator; for a move also a resync's timeout and the coordinated-height path without a fresh state) | the hold is loose, so the link tells it once as a move's own ending ("Stopped here." and why, or the server's ending of a move nobody holds), or not at all when the server's reason has another cue (`FeedbackMonitor.isToldElsewhere`: the alarm for a stopped robot, a success's narration; `LiveLinkController.toldOnce`, for a jaw hold only when it is spoken, `jawHoldIsSpoken`); never the let-go words; see "The lift after a refused move" for the two reasons that are followed by a lift |
 
 **The lift after a refused move.** A spoken move that ends `ended_by_link` with a server reason of class
@@ -806,7 +825,7 @@ lift.
 `accepted` and `ended` lines with `command=lift_after_refusal` and `trigger=<the server's reason>` (`AppModel.liftRecord`;
 voice fine control is not told), and `voice_move abandoned command=lift_after_refusal trigger=… reason=… blocked_by=…`
 when it is given up (`reason` is `timeout`, `stop`, `link_lost`, `left_screen`, `scene_reset`, `mode_changed`,
-`app_inactive`, `camera_stopped`, `operator_input` or `not_started`; `blocked_by` is what last held it back, or `none`:
+`app_inactive`, `camera_stopped`, `surface_resized`, `operator_input` or `not_started`; `blocked_by` is what last held it back, or `none`:
 the door's refusal code as it is, or the link's own refusal of the start with the prefix `link_`, for example
 `link_busy`, so the two cannot be mistaken). A lift whose hold the link cannot start writes `not_started` and nothing
 else: no pad refusal is told, because no button was pressed.
@@ -1000,7 +1019,7 @@ it (`CueScheduler.dropListenAgain`).
 | The cancel's reason, or the event | Session |
 |---|---|
 | `cue_audio`, `volume_key`, `input`, `press` | stays on, paused |
-| `control_gone`, `left_screen`, `app_inactive`, `scene_reset`, `camera_stopped`, `switch_off`, the setting turned off, `tapped_again` | ends |
+| `control_gone`, `left_screen`, `app_inactive`, `scene_reset`, `camera_stopped`, `surface_resized`, `switch_off`, the setting turned off, `tapped_again` | ends |
 | 2 minutes with no accepted command and no hand on the controls (`idleLimitMs`; a refused command does not count) | ends, and says 「語音聆聽關了。」 (`.voiceControl(.sessionIdleEnded)`) |
 | a listen that could not start | ends, showing 「語音不能用」, NO |
 | three listens in a row that broke off | ends, showing 「再說一次」, NO |

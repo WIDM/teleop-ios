@@ -143,6 +143,42 @@ final class StopBandTests: XCTestCase {
         }
     }
 
+    // MARK: A side safe area (iPhone Duo)
+
+    /// The cover screen's height, bottom safe area and corner, narrowed to the test device's width so all of it is on
+    /// the glass: the corner stands for an 84 pt safe area on the right, as on the phone.
+    static let duoFrame = "402x678x0x34+corner=318,0,84,174"
+
+    /// The band reaches the right edge, under the side safe area, and stops there. The test frame gives these screens
+    /// no bottom safe area (as at 667 pt), so the band sits on the frame's bottom edge.
+    func testOnEveryOtherScreenWithASideSafeAreaTheBandRunsEdgeToEdge() {
+        for screen in Self.otherScreens {
+            let app = open(screen, ["-screenFrame", "402x678x0x0+corner=318,0,84,174"])
+            let band = app.element("stop").frame
+            XCTAssertEqual(band.minX, 0, accuracy: 0.5, "\(screen.name): from the left edge")
+            XCTAssertEqual(band.maxX, 402, accuracy: 0.5, "\(screen.name): to the right edge, past the safe area")
+            XCTAssertEqual(band.maxY, 678, accuracy: 0.5, "\(screen.name): on the frame's bottom edge")
+            let picture = Picture(XCUIScreen.main.screenshot().image)
+            for x in [4.0, 360, 398] {
+                XCTAssertTrue(picture.isRed(at: CGPoint(x: x, y: band.midY)), "\(screen.name): red at x \(x)")
+            }
+            attachScreenshot("stop-band-\(screen.name)-side-safe-area")
+            expectStoppedWhileHolding(app, at: CGPoint(x: 396, y: band.midY), "\(screen.name) at the right edge")
+            app.terminate()
+        }
+    }
+
+    /// The operating screen's band runs edge to edge too, under the corner's side, and ends above the strip.
+    func testOnTheOperatingScreenWithACornerTheBandRunsEdgeToEdge() {
+        let app = launchOperating(["-screenFrame", Self.duoFrame])
+        let band = stopBandRows(app)
+        XCTAssertEqual(band.bottom, 678 - Self.safeBottom, accuracy: 0.5)
+        let picture = Picture(XCUIScreen.main.screenshot().image)
+        XCTAssertTrue(picture.isRed(at: CGPoint(x: 398, y: (band.top + band.bottom) / 2)), "red at the right edge")
+        assertNothingRed(under: band.bottom, down: 678, across: 402, "operating screen with a corner")
+        expectStoppedWhileHolding(app, at: CGPoint(x: 396, y: band.bottom - 3))
+    }
+
     // MARK: Pressing and looking
 
     private func point(_ app: XCUIApplication, _ p: CGPoint) -> XCUICoordinate {

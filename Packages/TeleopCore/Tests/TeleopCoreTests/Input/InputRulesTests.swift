@@ -348,6 +348,22 @@ final class InputRulesTests: XCTestCase {
         XCTAssertEqual(keyTurns.wait(0.5), [.startGripper(.open)])
     }
 
+    func testForgettingTouchesFreesTheSurfaceAndKeepsAHeldKeyDead() {
+        var rig = Rig(.screenTurns)
+        rig.press(.upper)
+        rig.touchDown(1, at: Rig.middle)
+        XCTAssertEqual(rig.send(.endAllHolds, after: 0.2), [.stopTranslation])
+        rig.arbiter.forgetTouches()
+        XCTAssertEqual(rig.phase(.key(.upper)), .dead, "the key's release still comes")
+        XCTAssertEqual(rig.lift(1), [], "the forgotten touch's late end does nothing")
+        XCTAssertEqual(rig.release(.upper, after: 0.2), [])
+        XCTAssertFalse(rig.arbiter.isHoldingAnInput)
+        rig.touchDown(2, at: Rig.leftHalf, after: 1)
+        rig.wait(0.2)
+        XCTAssertEqual(rig.rotate(turn: 8).withoutUpdates, [.startWrist])
+        XCTAssertEqual(rig.lift(2), [.stopWrist])
+    }
+
     func testReturningEndsAHoldThatWasNotEndedOnLeaving() {
         var rig = Rig(.screenTurns)
         rig.press(.upper)

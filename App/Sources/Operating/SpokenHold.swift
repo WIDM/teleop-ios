@@ -74,6 +74,8 @@ enum SpokenEnding: Equatable {
     case appInactive
     case cameraStopped
     case sceneReset
+    /// The screen changed size: a fold or an unfold.
+    case surfaceResized
     /// The link or the server ended the hold: a refusal, the watchdog, a success, a stopped simulator, a resync's
     /// timeout, the coordinated-height path without a fresh state.
     case endedByLink
@@ -90,6 +92,7 @@ enum SpokenEnding: Equatable {
         case .appInactive: return "app_inactive"
         case .cameraStopped: return "camera_stopped"
         case .sceneReset: return "scene_reset"
+        case .surfaceResized: return "surface_resized"
         case .endedByLink: return "ended_by_link"
         }
     }

@@ -3,7 +3,9 @@ import TeleopCore
 
 /// The red STOP band pinned to the bottom of every screen that is not the operating screen (§2.8). It acts on
 /// touch-down, as the operating screen's band does: a stop must not wait for the finger to lift. It ends where the
-/// bottom safe area begins, red only where a touch stops; the strip under it belongs to the system's swipe home.
+/// bottom safe area begins, red only where a touch stops; the strip under it belongs to the system's swipe home. It
+/// runs from the left edge of the screen to the right, side safe areas included (an iPhone Duo keeps one on the
+/// right for its pill, which sits at the top, far from the band).
 struct StopBand: View {
     let action: () -> Void
     @State private var down = false
@@ -31,6 +33,7 @@ struct StopBand: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
             .accessibilityIdentifier("stop")
+            .ignoresSafeArea(.container, edges: .horizontal)
     }
 }
 

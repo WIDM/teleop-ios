@@ -15,15 +15,18 @@ struct GuideLayout {
     ) {
         let scale = surface.height / 874
         let contentWidth = max(0, surface.width - 32)
+        // The state words keep clear of the system's corner as the flowing layout's do.
+        let wordsInset = OperatingPlacement(layout: surface, plan: .init(buttonsMode: false)).stateWordsInset
+        let wordsWidth = max(0, surface.width - 2 * wordsInset)
         let surfaceHeight = max(0, surface.controlSurface.height - footerHeight)
         let practiceHeight = practice ? max(18, 22 * scale) : 0
         let top = 10 * scale
         self.practice =
             practice
-            ? .init(x: 16, y: top, width: contentWidth, height: practiceHeight)
+            ? .init(x: wordsInset, y: top, width: wordsWidth, height: practiceHeight)
             : nil
-        word = .init(x: 16, y: top + practiceHeight, width: contentWidth, height: max(30, 44 * scale) * 1.194)
-        detail = .init(x: 16, y: word.maxY + 4, width: contentWidth, height: max(15, 20 * scale) * 1.194)
+        word = .init(x: wordsInset, y: top + practiceHeight, width: wordsWidth, height: max(30, 44 * scale) * 1.194)
+        detail = .init(x: wordsInset, y: word.maxY + 4, width: wordsWidth, height: max(15, 20 * scale) * 1.194)
         let hintHeight = max(14, 18 * scale)
         hint = .init(x: 16, y: surfaceHeight - top - hintHeight, width: contentWidth, height: hintHeight)
 

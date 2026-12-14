@@ -11,17 +11,23 @@ import UIKit
 struct OperatingScreen: View {
     let model: AppModel
     @Environment(\.surfaceInsets) private var insetsOverride
+    /// The system's corner, as the screen reports it (`SystemCornerReader`).
+    @State private var corner: SurfaceLayout.Rect?
 
     var body: some View {
         // The outer reader keeps to the safe area, so it knows the insets; the inner one covers the whole screen.
         GeometryReader { safe in
             GeometryReader { proxy in
                 let insets =
-                    insetsOverride ?? SurfaceInsets(top: safe.safeAreaInsets.top, bottom: safe.safeAreaInsets.bottom)
+                    insetsOverride
+                    ?? SurfaceInsets(top: safe.safeAreaInsets.top, bottom: safe.safeAreaInsets.bottom, corner: corner)
                 let surface = SurfaceSize(width: proxy.size.width, height: proxy.size.height, insets: insets)
                 OperatingSurface(model: model, display: model.operating, surface: surface)
                     .onAppear { report(surface) }
                     .onChange(of: surface) { _, new in report(new) }
+            }
+            .background {
+                if insetsOverride == nil { SystemCornerReader { corner = $0 } }
             }
             .ignoresSafeArea()
         }
@@ -37,7 +43,9 @@ struct OperatingScreen: View {
 
     private func report(_ surface: SurfaceSize) {
         model.surfaceChanged(
-            width: surface.width, height: surface.height, safeTop: surface.insets.top, safeBottom: surface.insets.bottom
+            width: surface.width, height: surface.height, safeTop: surface.insets.top,
+            safeBottom: surface.insets.bottom,
+            corner: surface.insets.corner
         )
     }
 }
@@ -45,6 +53,8 @@ struct OperatingScreen: View {
 struct SurfaceInsets: Equatable {
     var top: Double
     var bottom: Double
+    /// The system's corner (`SurfaceLayout.systemCorner`), nil on a phone without one.
+    var corner: SurfaceLayout.Rect? = nil
 }
 
 private struct SurfaceInsetsKey: EnvironmentKey {
@@ -53,7 +63,7 @@ private struct SurfaceInsetsKey: EnvironmentKey {
 
 extension EnvironmentValues {
     /// Set only when the app is drawn in a smaller frame than the device (UI tests at 667 pt): the safe-area
-    /// insets that frame stands for.
+    /// insets and the system's corner that frame stands for.
     var surfaceInsets: SurfaceInsets? {
         get { self[SurfaceInsetsKey.self] }
         set { self[SurfaceInsetsKey.self] = newValue }
@@ -68,7 +78,8 @@ struct SurfaceSize: Equatable {
     /// The zones before the model has reported its own, from the same inputs, so the first frame is already right.
     func layout(_ constants: InputConstants) -> SurfaceLayout {
         SurfaceLayout(
-            width: width, height: height, safeTop: insets.top, safeBottom: insets.bottom, constants: constants)
+            width: width, height: height, safeTop: insets.top, safeBottom: insets.bottom, systemCorner: insets.corner,
+            constants: constants)
     }
 }
 
@@ -88,18 +99,21 @@ private struct OperatingSurface: View {
         let layout = display.layout ?? surface.layout(model.profile.inputConstants)
         let look = OperatingWords.look(display)
         let scale = layout.height / 874
+        let placement = OperatingPlacement(
+            layout: layout, plan: OperatingDrawing.plan(display, scale: scale, voiceEntry: model.voiceEntryShown))
         ZStack(alignment: .topLeading) {
             ZoneFills(layout: layout, colour: look.colour, practice: display.practice)
             TouchLayer { sample, time in model.touch(sample, at: time) }
             OperatingDrawing(
-                display: display, layout: layout, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter
+                display: display, placement: placement, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter
             )
             .allowsHitTesting(false)
         }
         .overlayPreferenceValue(StateWordsBounds.self) { words in
             GeometryReader { proxy in
                 OperatingControls(
-                    model: model, display: display, layout: layout, scale: scale, words: words.map { proxy[$0] }
+                    model: model, display: display, placement: placement, scale: scale,
+                    words: words.map { proxy[$0] }
                 )
             }
         }
@@ -231,22 +245,24 @@ private struct TouchLayer: UIViewRepresentable {
 
 /// Everything drawn over the touch surface. It takes no touches (the caller turns hit testing off), but each part a
 /// person or a test needs to find is an accessibility element.
-private struct OperatingDrawing: View {
+struct OperatingDrawing: View {
     let display: OperatingDisplay
-    let layout: SurfaceLayout
+    let placement: OperatingPlacement
     let look: OperatingWords.Look
     let scale: Double
     var voiceCheckFooter: Double?
 
     var body: some View {
+        let layout = placement.layout
         ZStack(alignment: .topLeading) {
             TopBand(display: display, layout: layout, scale: scale)
-            if display.mode == .buttons {
-                ButtonsStrip(display: display, look: look, scale: scale)
-                    .place(Self.strip(display, layout: layout, scale: scale))
+            if let strip = placement.strip {
+                ButtonsStrip(display: display, look: look, scale: scale, inset: placement.stateWordsInset)
+                    .place(strip)
             } else {
                 PhoneSurface(
-                    display: display, layout: layout, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter
+                    display: display, layout: layout, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter,
+                    wordsInset: placement.stateWordsInset
                 )
                 .place(layout.controlSurface)
             }
@@ -254,9 +270,19 @@ private struct OperatingDrawing: View {
         }
     }
 
-    /// Buttons mode: the state strip at the top of the control surface (§3.2), taller while stopped so the cause,
-    /// the reset prompt and the release button fit.
-    static func strip(_ display: OperatingDisplay, layout: SurfaceLayout, scale: Double) -> SurfaceLayout.Rect {
+    /// What decides where the controls go (`OperatingPlacement`), from the display.
+    static func plan(_ display: OperatingDisplay, scale: Double, voiceEntry: Bool) -> OperatingPlacement.Plan {
+        OperatingPlacement.Plan(
+            buttonsMode: display.mode == .buttons, stripHeight: stripHeight(display, scale: scale),
+            wideButton: OperatingWords.offersReconnect(display)
+                ? .reconnect : OperatingWords.offersRelease(display) ? .release : nil,
+            precisionPanelOpen: display.precisionPanelOpen, linkUp: display.linkUp, voiceEntry: voiceEntry,
+            nearSideIsRight: display.hand == .right)
+    }
+
+    /// Buttons mode: the state strip's height at the top of the control surface (§3.2), taller while stopped so the
+    /// cause, the reset prompt and the release button fit.
+    static func stripHeight(_ display: OperatingDisplay, scale: Double) -> Double {
         var height = 96 * scale
         if display.practice { height += 24 * scale }
         if case .simulatorPaused(stopped: true) = display.state { height += 34 * scale }
@@ -268,8 +294,7 @@ private struct OperatingDrawing: View {
         if OperatingWords.offersReconnect(display) {
             height += 34 * scale + ReconnectButton.height(scale) + 12 * scale
         }
-        let cs = layout.controlSurface
-        return SurfaceLayout.Rect(x: cs.x, y: cs.y, width: cs.width, height: min(height, cs.height))
+        return height
     }
 }
 
@@ -282,11 +307,7 @@ private struct TopBand: View {
 
     var body: some View {
         let gear = layout.gear
-        let safeTop = gear.y - (layout.topBand.maxY - gear.y - gear.height)
-        let row = SurfaceLayout.Rect(
-            x: gear.maxX + 4, y: max(0, safeTop), width: layout.width - gear.maxX - 16,
-            height: layout.topBand.maxY - max(0, safeTop)
-        )
+        let row = layout.topRow
         ZStack(alignment: .topLeading) {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: max(20, 26 * scale)))
@@ -425,6 +446,8 @@ private struct PhoneSurface: View {
     let scale: Double
     /// The voice check's room at the bottom, while it shows (`VoiceCheckControls.footerHeight`).
     var voiceCheckFooter: Double?
+    /// How far the state words keep from each side (`OperatingPlacement.stateWordsInset`).
+    var wordsInset = 16.0
 
     /// Smaller than §7.2's 56 pt, so the guide has room under it.
     static func wordSize(_ scale: Double) -> Double { max(30, 44 * scale) }
@@ -519,7 +542,9 @@ private struct PhoneSurface: View {
             VStack(spacing: 8 * scale) {
                 StateWords(
                     look: look, practice: display.practice, wordSize: Self.wordSize(scale),
-                    detailSize: max(15, 20 * scale))
+                    detailSize: max(15, 20 * scale)
+                )
+                .padding(.horizontal, wordsInset - 16)
                 if display.taskAid, let picture = display.guide {
                     GuideView(picture: picture, scale: scale)
                 } else {
@@ -608,6 +633,8 @@ private struct ButtonsStrip: View {
     let display: OperatingDisplay
     let look: OperatingWords.Look
     let scale: Double
+    /// How far the words keep from each side (`OperatingPlacement.stateWordsInset`).
+    var inset = 16.0
 
     var body: some View {
         VStack(spacing: 6 * scale) {
@@ -620,7 +647,7 @@ private struct ButtonsStrip: View {
                 Color.clear.frame(height: ReconnectButton.height(scale))
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, inset)
         .padding(.vertical, 8 * scale)
     }
 }
@@ -647,17 +674,15 @@ private struct BottomBandLabel: View {
 private struct OperatingControls: View {
     let model: AppModel
     let display: OperatingDisplay
-    let layout: SurfaceLayout
+    let placement: OperatingPlacement
     let scale: Double
     /// Where the state words are drawn, in this view's coordinates.
     let words: CGRect?
 
     var body: some View {
-        let cs = layout.controlSurface
         ZStack(alignment: .topLeading) {
             if case .notConnected = display.state, let words {
                 // With no link every other touch is refused, so the word is the one thing worth tapping.
-                let height = max(60, words.height + 16)
                 Button {
                     model.send(.changeServer)
                 } label: {
@@ -667,73 +692,56 @@ private struct OperatingControls: View {
                 .accessibilityLabel(Text("detail.tap_to_connect"))
                 .accessibilityIdentifier("operating.connect")
                 .place(
-                    SurfaceLayout.Rect(x: cs.x + 16, y: words.midY - height / 2, width: cs.width - 32, height: height))
+                    placement.connectButton(
+                        around: SurfaceLayout.Rect(
+                            x: words.minX, y: words.minY, width: words.width, height: words.height)))
             }
-            if display.mode == .buttons {
-                let strip = OperatingDrawing.strip(display, layout: layout, scale: scale)
-                ButtonPadView(
-                    held: display.heldButton, speed: display.speed, nearSideIsRight: display.hand == .right,
-                    onTouchDown: { model.buttonDown($0) },
-                    onTouchUp: { model.buttonUp($0) },
-                    onDragOut: { model.buttonUp($0) },
-                    onSpeed: { model.selectSpeed($0) }
-                )
-                .place(SurfaceLayout.Rect(x: cs.x, y: strip.maxY, width: cs.width, height: cs.maxY - strip.maxY))
-                if OperatingWords.offersRelease(display) {
-                    ReleaseButton(scale: scale) { model.send(.releaseStop) }
-                        .place(
-                            SurfaceLayout.Rect(
-                                x: cs.x + 16, y: strip.maxY - 8 * scale - ReleaseButton.height(scale),
-                                width: cs.width - 32, height: ReleaseButton.height(scale)
-                            ))
+            if let pad = placement.pad {
+                if let panel = placement.precisionPanel {
+                    ButtonPadView(
+                        held: display.heldButton, speed: .fine, nearSideIsRight: display.hand == .right,
+                        onTouchDown: { model.buttonDown($0) },
+                        onTouchUp: { model.buttonUp($0) },
+                        onDragOut: { model.buttonSlipped($0) },
+                        onSpeed: { _ in },
+                        onClose: { model.setPrecisionPanelOpen(false) },
+                        page: display.panelPage,
+                        heldWrist: display.heldWrist,
+                        onWristDown: { model.wristButtonDown($0) },
+                        onWristUp: { model.wristButtonUp($0) },
+                        onWristDragOut: { model.wristButtonSlipped($0) },
+                        onPage: { model.setPanelPage($0) },
+                        keepOut: keepOut(in: panel)
+                    )
+                    .background(TeleopColors.band.opacity(0.97))
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("precision.panel")
+                    .place(panel)
+                } else {
+                    ButtonPadView(
+                        held: display.heldButton, speed: display.speed, nearSideIsRight: display.hand == .right,
+                        onTouchDown: { model.buttonDown($0) },
+                        onTouchUp: { model.buttonUp($0) },
+                        onDragOut: { model.buttonUp($0) },
+                        onSpeed: { model.selectSpeed($0) },
+                        keepOut: keepOut(in: pad)
+                    )
+                    .place(pad)
                 }
-                if OperatingWords.offersReconnect(display) {
-                    ReconnectButton(scale: scale) { reconnect() }
-                        .place(
-                            SurfaceLayout.Rect(
-                                x: cs.x + 16, y: strip.maxY - 8 * scale - ReconnectButton.height(scale),
-                                width: cs.width - 32, height: ReconnectButton.height(scale)
-                            ))
+            }
+            // Above the pad and the fine panel: reconnect is the one way on while the simulator is not responding.
+            if let wide = placement.wideButton {
+                switch placement.plan.wideButton {
+                case .reconnect: ReconnectButton(scale: scale) { reconnect() }.place(wide)
+                case .release: ReleaseButton(scale: scale) { model.send(.releaseStop) }.place(wide)
+                case nil: EmptyView()
                 }
-            } else if OperatingWords.offersReconnect(display) {
-                // Above the precision panel too: it is the one way on while the simulator is not responding.
-                ReconnectButton(scale: scale) { reconnect() }
-                    .place(
-                        SurfaceLayout.Rect(
-                            x: cs.x + 16, y: cs.maxY - 10 * scale - ReconnectButton.height(scale),
-                            width: cs.width - 32, height: ReconnectButton.height(scale)
-                        ))
-            } else if display.precisionPanelOpen {
-                let height = min(400.0, cs.height - 64)
-                ButtonPadView(
-                    held: display.heldButton, speed: .fine, nearSideIsRight: display.hand == .right,
-                    onTouchDown: { model.buttonDown($0) },
-                    onTouchUp: { model.buttonUp($0) },
-                    onDragOut: { model.buttonSlipped($0) },
-                    onSpeed: { _ in },
-                    onClose: { model.setPrecisionPanelOpen(false) },
-                    page: display.panelPage,
-                    heldWrist: display.heldWrist,
-                    onWristDown: { model.wristButtonDown($0) },
-                    onWristUp: { model.wristButtonUp($0) },
-                    onWristDragOut: { model.wristButtonSlipped($0) },
-                    onPage: { model.setPanelPage($0) }
-                )
-                .background(TeleopColors.band.opacity(0.97))
-                .contentShape(Rectangle())
-                .onTapGesture {}
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("precision.panel")
-                .place(SurfaceLayout.Rect(x: cs.x, y: cs.maxY - height, width: cs.width, height: height))
-            } else if OperatingWords.offersRelease(display) {
-                ReleaseButton(scale: scale) { model.send(.releaseStop) }
-                    .place(
-                        SurfaceLayout.Rect(
-                            x: cs.x + 16, y: cs.maxY - 10 * scale - ReleaseButton.height(scale),
-                            width: cs.width - 32, height: ReleaseButton.height(scale)
-                        ))
-            } else if display.linkUp {
-                if model.voiceEntryShown {
+            }
+            if let open = placement.precisionOpen {
+                let cs = placement.layout.controlSurface
+                if let axis = placement.voiceAxis {
                     Button {
                         model.toggleVoiceAxis()
                     } label: {
@@ -749,8 +757,7 @@ private struct OperatingControls: View {
                     .foregroundStyle(TeleopColors.textPrimary)
                     .accessibilityHint(Text(verbatim: L10n.string("voice.hint")))
                     .accessibilityIdentifier("voice.axis")
-                    .place(
-                        SurfaceLayout.Rect(x: cs.x + 16, y: cs.maxY - 52, width: max(100, cs.width - 176), height: 44))
+                    .place(axis)
                 } else if model.voiceCheck.showsMic {
                     VoiceCheckControls(check: model.voiceCheck, surface: cs)
                 } else if model.voiceControlDrawn {
@@ -767,8 +774,15 @@ private struct OperatingControls: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(TeleopColors.textPrimary)
                 .accessibilityIdentifier("precision.open")
-                .place(SurfaceLayout.Rect(x: cs.maxX - 144, y: cs.maxY - 52, width: 128, height: 44))
+                .place(open)
             }
+        }
+    }
+
+    /// The system's corner with its margin, in the coordinates of the pad drawn at `pad`.
+    private func keepOut(in pad: SurfaceLayout.Rect) -> PadRect? {
+        placement.layout.cornerKeepOut.map {
+            PadRect(x: $0.x - pad.x, y: $0.y - pad.y, width: $0.width, height: $0.height)
         }
     }
 
@@ -807,7 +821,7 @@ private struct ReleaseButton: View {
     let action: () -> Void
 
     /// A hold the operator needs while stopped: never under 60 pt.
-    static func height(_ scale: Double) -> Double { max(60, 60 * scale) }
+    static func height(_ scale: Double) -> Double { OperatingPlacement.wideButtonHeight(scale: scale) }
 
     var body: some View {
         HoldButton(

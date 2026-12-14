@@ -308,6 +308,30 @@ final class VoiceContinuousTests: XCTestCase {
         }
     }
 
+    /// The screen changing size ends a session, listening or paused, as a camera stop does: it does not listen again
+    /// by itself afterwards.
+    func testASizeChangeEndsTheSession() {
+        for paused in [false, true] {
+            bringUp()
+            press()
+            XCTAssertTrue(control.listening)
+            if paused {
+                touch(.began, id: 5, at: gear)
+                run(ms: 66)
+                XCTAssertEqual(result.outcome, .paused)
+            }
+            model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+            XCTAssertFalse(control.sessionOn, "paused \(paused)")
+            XCTAssertFalse(control.listening)
+            XCTAssertEqual(session("ended").last?["why"] as? String, "surface_resized")
+            let starts = ears.starts.count
+            run(ms: 3000)
+            letTheCueTimerRun()
+            run(ms: 500)
+            XCTAssertEqual(ears.starts.count, starts, "paused \(paused): nothing listens until a press")
+        }
+    }
+
     /// The recogniser fails inside the start of a listen the session began by itself: the session ends, and says so on
     /// the control.
     func testAListenThatCannotStartEndsTheSessionListeningOrPaused() {
