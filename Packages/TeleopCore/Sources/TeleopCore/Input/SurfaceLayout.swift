@@ -121,20 +121,23 @@ public struct SurfaceLayout: Equatable, Sendable {
     /// The system's corner grown by `systemCornerMarginPt`: no control may reach into it.
     public var cornerKeepOut: Rect? { systemCorner?.outset(by: Self.systemCornerMarginPt) }
 
-    /// How far a row from `top` to `bottom` keeps from each side: `inset`, or where the row is level with the corner,
-    /// the corner's width and its margin, on both sides alike so what is centred stays centred.
-    public func sideInset(from top: Double, to bottom: Double, atLeast inset: Double) -> Double {
-        guard let corner = systemCorner, let keepOut = cornerKeepOut, top < keepOut.maxY, bottom > keepOut.y else {
-            return inset
-        }
-        let fromEdge = corner.x + corner.width / 2 > width / 2 ? width - keepOut.x : keepOut.maxX
+    /// How far a row from `top` to `bottom` keeps from each side of `area` (the whole width by default): `inset`, or
+    /// where the row is level with the corner and the corner reaches into `area`, the corner's width and its margin,
+    /// on both sides alike so what is centred stays centred.
+    public func sideInset(in area: Rect? = nil, from top: Double, to bottom: Double, atLeast inset: Double) -> Double {
+        let left = area?.x ?? 0, right = area?.maxX ?? width
+        guard let corner = systemCorner, let keepOut = cornerKeepOut, top < keepOut.maxY, bottom > keepOut.y,
+            left < keepOut.maxX, right > keepOut.x
+        else { return inset }
+        let fromEdge = corner.x + corner.width / 2 > width / 2 ? right - keepOut.x : keepOut.maxX - left
         return max(inset, fromEdge)
     }
 
-    /// A full-width row from `y`, `height` high, kept `inset` from each side and clear of the corner.
-    public func row(y: Double, height: Double, inset: Double) -> Rect {
-        let side = sideInset(from: y, to: y + height, atLeast: inset)
-        return Rect(x: side, y: y, width: max(0, width - 2 * side), height: height)
+    /// A row across `area` (the whole width by default) from `y`, `height` high, kept `inset` from each side and clear
+    /// of the corner.
+    public func row(in area: Rect? = nil, y: Double, height: Double, inset: Double) -> Rect {
+        let side = sideInset(in: area, from: y, to: y + height, atLeast: inset)
+        return Rect(x: (area?.x ?? 0) + side, y: y, width: max(0, (area?.width ?? width) - 2 * side), height: height)
     }
 
     /// The top band's row right of the gear, below the status bar: the REC line, the reset hint, the link dot and the
