@@ -74,7 +74,7 @@ protocols (`HapticsPlaying`, `SoundPlaying`, `SpeechPlaying`, `LinkTransport`, `
 |---|---|
 | `TeleopSession.swift`, `FakeTeleopState.swift`, `Route.swift`, `TeleopNavigator.swift`, `BackStackRules.swift`, `HeldControls.swift` | The session: what was asked for (`TeleopAction`), the state the screens and the link follow, and which screen is up. |
 | `HapticPattern.swift` | `Haptic`, the vibration patterns the operator feels, and the session's own haptic requests (`HapticCue`, `HapticCommand`). |
-| `Input/` | The input rules for the two phone schemes: `InputArbiter` decides what each key press, touch and phone turn means; `Engagement` says who drives the arm now; `SurfaceLayout` gives the screen's zones and `OperatingPlacement` where the operating screen's controls go; `SystemCorner` turns the side safe area and the system's bar region into the corner to keep clear of; `RotationMapper` turns the phone's rotation into a wrist angle; `ThumbSlide` judges a thumb slid up the glass; `TranslationAxis` is the movement axis the voice experiment can choose; `InputConstants` holds every threshold. |
+| `Input/` | The input rules for the two phone schemes: `InputArbiter` decides what each key press, touch and phone turn means; `Engagement` says who drives the arm now; `SurfaceLayout` gives the screen's zones, `OperatingPanes` the two halves of a wide screen and `OperatingPlacement` where the operating screen's controls go; `SystemCorner` turns the side safe area and the system's bar region into the corner to keep clear of; `RotationMapper` turns the phone's rotation into a wrist angle; `ThumbSlide` judges a thumb slid up the glass; `TranslationAxis` is the movement axis the voice experiment can choose; `InputConstants` holds every threshold. |
 | `Assist/` | The hands-free aids: `Assist`, their one configuration; `GoPanel`, the guide's view from above as a tap is judged against it; `GoMove`, the path of a move to a tapped point. |
 | `Guide/` | `GuideProjection`, the guide's projection, which the drawing and the tap both use. |
 | `Buttons/` | Buttons mode: `ButtonArbiter` (one button at a time), `ButtonRamp` (the target a held direction button moves), `ButtonPadLayout` (where each button sits), `OperatorDirection` (the six directions; which robot axis each one is comes from the profile's `Frames`), `WristButtons` (the Wrist page's four buttons, and `WristButtonRamp`, the angle a held one asks for). |
@@ -206,6 +206,29 @@ was rather than run into the gripper row), and the wide release and reconnect bu
 words keep the corner's width and margin from both sides where they are level with it, so what is centred stays
 centred. The screen draws from it and `SystemCornerTests` checks every plan against the corner.
 
+### Two halves
+
+A screen wider than 700 pt, which is an iPhone Duo's inner screen (951 by 669 pt), is laid out in two halves
+(`OperatingPanes`, core). The fold is its middle; each half keeps 8 pt from it, and `OperatingPlacement` puts every
+button whole inside one half. Only the top band, STOP and the phone modes' gestures cross the fold. At 700 pt and
+under there are no halves, and nothing is laid out differently.
+
+- **The controls' half** is on the side of the hand set in Settings. It holds buttons mode's strip and pad, the fine
+  panel, Release, Reconnect, the word that opens Connect, and the Fine controls button at the screen's outer edge.
+- **The half for looking** holds the bottom row's other slot: the microphone, the voice check's buttons with their
+  card, or the hidden axis control. While both views stand there, the slot is beside the Fine controls button instead.
+- **The guide** (`OperatingPlacement.guidePlace`) has one view in each half while the phone moves the arm
+  (`BothHalvesLayout`): the state and the view from above on the left, the view from behind and the read-outs on the
+  right, for either hand, both on one scale. In buttons mode, with the fine panel open, and while the state takes
+  several lines and no hold can start (`OperatingRules.stateNeedsRoom`), both views stand one over the other in the
+  half for looking (`GuideSlots.looking`), and the controls' half has the words and the buttons.
+- **Touches.** In buttons mode and with the fine panel open, a touch that begins on the half for looking is ignored
+  until it lifts (`OperatingController.restsOnLookingHalf`): it is the thumb that holds the phone, and it must not keep
+  the wrist buttons dead as a finger on the pad does. It still ends a spoken hold, as any touch does, and STOP is in
+  neither half.
+
+`OperatingPanesTests` (core) and `PanesLayoutTests` check the halves, for every plan, fixture and arm profile.
+
 When the screen's width or height changes (folding or unfolding), every move ends with its stop, held or not, as on
 leaving the app, a listen in progress ends uncounted as on a camera stop (a continuous-listening session ends with
 it), and every pad button counts as lifted. Every touch down at that moment is forgotten, as on returning
@@ -277,7 +300,7 @@ Settings → Control → Mode picks one of three control modes (`ControlMode`), 
 | a thumb on the control surface | held while the phone turns: the wrist follows; slid up 10 mm and held: the jaws open | held on the half under the thumb: the jaws close; on the other half: they open; the centre band does nothing | the pad: Forward, Back, Left, Right, Up, Down, Open, Close, and a Fine / Coarse switch |
 | vol+ pressed, with lock set to press then press (aid) | the arm follows the phone with no key held, until any key or touch stops it | the same | changes the volume |
 | a thumb slid up the control surface while vol+ is held, with lock set to hold then slide (aid) | the follow goes on with no key held, until any key or touch stops it | the same, the centre band included | nothing |
-| a short, still tap on the guide's view from above or from behind (aid) | the jaws go to the point tapped, at a travel height above the table; a tap on the view from behind sets the left-right place and the height; not while the camera is stopped | the same; on a half the tap must lift before the half's dwell | nothing: no guide is drawn |
+| a short, still tap on the guide's view from above or from behind (aid) | the jaws go to the point tapped, at a travel height above the table; a tap on the view from behind sets the left-right place and the height; not while the camera is stopped | the same; on a half the tap must lift before the half's dwell | nothing, also on a screen in two halves, which draws the guide |
 | any key press or new touch while a follow or a move nobody holds runs (aid) | stops it, and does nothing else until released; with the `views` aid, a touch on a guide view during a move to a tapped point instead holds the move, and a prompt lift retargets it | the same | cannot happen |
 | Fine controls while a follow or a move nobody holds runs (aid) | stops it, and opens the panel once the stop is confirmed (1.5 s at most, else no) | the same | cannot happen |
 | Fine controls, Wrist page: Tilt up, Tilt down, Turn left, Turn right held | the wrist turns at 20°/s or tilts at 10°/s within the wrist gesture's limits until released | the same | cannot happen |
@@ -325,8 +348,9 @@ first arm position the server reports: the pinch point of the newest position ei
 whether the link is pausing the hold, whether a position from after the server finished the last hold this phone
 ended has been heard, the gripper link point of the same position, and whether the server reported the pinch point
 there (a usable `tool_pos`) or it is the profile's estimate. And they carry the guide's view from above as drawn
-(`GoPanel`), only while the guide is drawn and the camera is not stopped. In buttons mode the input rules still judge
-the bands. Each command they return becomes a session action (`model.send`), a link call, or a cue (`model.raise`).
+(`GoPanel`), only in a phone mode, while the guide is drawn and the camera is not stopped. In buttons mode the input
+rules still judge the bands. Each command they return becomes a session action (`model.send`), a link call, or a cue
+(`model.raise`).
 
 Leaving the operating routes (Settings, Connect, the tutorial), the app leaving the active state, and an ARKit
 interruption each end every hold with its stop. An input held across any of them stays dead until it is released.
@@ -1071,8 +1095,9 @@ the handling of a paused simulator, stay as they are; the aids' page still shows
 be turned back on. A test checks by reflection that `Assist.off` has every member nil, so a
 new aid can only be added as a member that is nil when off; `docs/TESTING.md` says how the rest is held to 1.0.1.
 
-`Assist` has no mode in it: in buttons mode no key reaches the input rules and no guide is drawn, so nothing latches
-or is tapped there. The guide's cues follow translation holds in every mode, the pad's included.
+`Assist` has no mode in it: in buttons mode no key reaches the input rules and they are given no guide to tap
+(`AppModel.goPanel`), so nothing latches or is tapped there. The guide's cues follow translation holds in every mode,
+the pad's included.
 
 ### Who holds a hold
 
