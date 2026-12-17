@@ -1491,8 +1491,7 @@ final class SpokenMoveTests: XCTestCase {
     }
 
     /// A finger resting on the gear and one on the top band when the operating screen goes away, with no touch end:
-    /// the new screen's touch ids start again at 1, so the door must not keep the old ones. Back on the screen, a
-    /// spoken command is accepted.
+    /// the end may never come, so the door must not keep them. Back on the screen, a spoken command is accepted.
     func testFingersLeftOnTheBandAndGearWhenTheScreenGoesDoNotBlockTheDoor() {
         bringUp()
         let layout = model.operating.layout!

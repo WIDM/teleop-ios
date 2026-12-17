@@ -299,6 +299,49 @@ final class WristPanelTests: XCTestCase {
         XCTAssertFalse(model.controller.holdsAnything, "the thumb on the other half is forgotten with the rest")
     }
 
+    /// A finger left down when the operating screen goes away, whose end never comes: on the pad of a phone, on either
+    /// half of a wide screen, and on the control surface of a phone mode. Back on the screen nothing counts as held, and
+    /// the first touch on STOP stops, even one with the old finger's id.
+    func testAFingerLeftWhenTheScreenGoesNeverSwallowsTheNextStop() {
+        for (name, mode, wide, x) in [
+            ("the pad", ControlMode.buttons, false, 200.0), ("the half for looking", .buttons, true, 200),
+            ("the pad's half", .buttons, true, 750), ("a phone mode", .keyTurns, false, 300),
+        ] {
+            bringUp()
+            model.controlMode = mode
+            if wide { unfold() }
+            finger(.began, x: x)
+            tick(10)
+            model.send(.openSettings)
+            model.operatingScreenLeft()
+            model.send(.settingsDone)
+            tick(10)
+            XCTAssertFalse(model.controller.holdsAnything, name)
+            XCTAssertEqual(wire.count("estop"), 0, name)
+            let stop = model.operating.layout!.bottomBand
+            finger(.began, x: 230, y: stop.y + stop.height / 2)
+            tick()
+            XCTAssertEqual(wire.count("estop"), 1, "\(name): the first touch on STOP")
+        }
+    }
+
+    /// The same finger, back in a phone mode: the next thumb on the control surface moves the jaws again.
+    func testAFingerLeftWhenTheScreenGoesDoesNotDeadenTheNextThumb() {
+        bringUp()
+        wire.server("state", state.merging(["gripper": "closed"]) { $1 })
+        finger(.began, x: 200, id: 1)
+        tick(2)
+        model.send(.openSettings)
+        model.operatingScreenLeft()
+        model.send(.settingsDone)
+        tick(10)
+        finger(.began, x: 200, id: 2)
+        tick(10)
+        finger(.moved, x: 200, y: 200, id: 2)
+        XCTAssertEqual(model.session.state.gripperMoving, .open)
+        finger(.ended, x: 200, y: 200, id: 2)
+    }
+
     /// A finger on a wrist button, or one that slid off a button, whose lift never comes after the screen changed size
     /// holds nothing: the page changes, another wrist button starts its hold, and the late lift does nothing.
     func testAPanelFingerWhoseLiftNeverCameAcrossASizeChangeBlocksNothing() {

@@ -826,13 +826,16 @@ final class OperatingController {
     /// An ending closes the panel: not the operator's press, so a spoken hold ends for that ending's own reason.
     private func closePanel() { enqueue(.precision(false, byOperator: false)) }
 
-    /// The operating screen went away: its panel closes, which no finger pressed, and the fingers it last saw on the
-    /// top band and the gear are forgotten. Its touch surface goes with it and the next one numbers its touches from 1
-    /// again, so an old id would never see its end and would hold the door and the panel shut.
+    /// The operating screen went away: its panel closes, which no finger pressed, and every finger it last saw is
+    /// forgotten. Its touch surface goes with it, so their ends may never come, and one kept would hold the door and the
+    /// panel shut. Leaving the operating routes has ended every hold by now (`sessionChanged`).
     func screenLeft() {
         closePanel()
-        topBandTouchEpochs = [:]
+        enqueue(.forgetTouches)
+        padTouches = []
+        restingTouches = []
         gearTouches = []
+        topBandTouchEpochs = [:]
     }
 
     /// Something is engaged or held, as the door judges it: a hold of either set of rules, a key, a pad or wrist button,

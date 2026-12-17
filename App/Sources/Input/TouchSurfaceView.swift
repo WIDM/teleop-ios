@@ -12,7 +12,9 @@ final class TouchSurfaceView: UIView {
 
     /// Each live touch's id, stable from `began` to `ended` or `cancelled`.
     private var ids: [ObjectIdentifier: Int] = [:]
-    private var nextID = 1
+    /// Counted across every surface the app makes: the operating screen makes a new one each time it comes back, and a
+    /// touch left on the old one, whose end may never come, must not share its id with a new touch.
+    private static var nextID = 1
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -35,8 +37,8 @@ final class TouchSurfaceView: UIView {
             let key = ObjectIdentifier(touch)
             let id: Int
             if phase == .began {
-                id = nextID
-                nextID += 1
+                id = Self.nextID
+                Self.nextID += 1
                 ids[key] = id
             } else if let known = ids[key] {
                 id = known

@@ -791,11 +791,12 @@ readings are the newest state's `gripper_deg` dated by its arrival.
 the gear or the top band, a pad or wrist button, the panel's page and opening or closing the panel end it before any
 other routing, and that press does nothing else until it lifts (the key in `precisionKeys`, the touch in `padTouches`, a
 pad button left down and dead). STOP is STOP. The screen going away closes the panel as no one's press
-(`AppModel.operatingScreenLeft`), so a spoken hold then ends for leaving the operating routes, not as an input; the
-fingers that screen saw on the top band and the gear are forgotten with it, since the next screen numbers its touches
-from 1 again. A spoken hold ends by sending its own stop (`pose_stop` or `gripper_jog_stop`) before the owner is
-forgotten, and the owner is cleared only once the session no longer runs the hold. Everything that ends a pad hold ends
-a spoken one; nothing listens while one runs (`isEngaged`, so `voiceInputIdle` is false).
+(`AppModel.operatingScreenLeft`), so a spoken hold then ends for leaving the operating routes, not as an input; every
+finger that screen saw is forgotten with it, since its touch surface is gone and their ends may never come, and no
+touch on the next surface has an old one's id (`TouchSurfaceView`). A spoken hold ends by sending its own stop
+(`pose_stop` or `gripper_jog_stop`) before the owner is forgotten, and the owner is cleared only once the session no
+longer runs the hold. Everything that ends a pad hold ends a spoken one; nothing listens while one runs (`isEngaged`,
+so `voiceInputIdle` is false).
 
 **Endings and what is said.** The record's verdicts (`SpokenEnding.code`) and the cue each produces today, for a
 spoken move and a spoken jaw hold alike unless the row names one:
