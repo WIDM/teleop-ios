@@ -26,9 +26,10 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   is laid out as before (`docs/ARCHITECTURE.md`, "The operating screen").
 - The iPhone Duo's inner screen in two halves: the buttons and the words on the side of the hand set in Settings, the
   guide on the other, in buttons mode too; one view in each half while the phone moves the arm. No button lies on the
-  fold, and a thumb resting on the half for looking does nothing while the other half is for pressing
-  (`OperatingPanesTests`, `PanesLayoutTests`, `WristPanelTests`; `docs/ARCHITECTURE.md`, "Two halves"). A screen of
-  700 pt and under has no halves.
+  fold, and a thumb resting on the half for looking does nothing while the other half is for pressing, except that
+  spoken commands are refused while it rests, as with any finger on the screen (`OperatingPanesTests`,
+  `PanesLayoutTests`, `WristPanelTests`; `docs/ARCHITECTURE.md`, "Two halves"). A screen of 700 pt and under has no
+  halves.
 - The link: two connections, holds, final acks, resets, the emergency stop and its two ways out, and a STOP pressed
   before the server's welcome or lost with the link before the server confirmed it. The server model it is tested against is
   checked against 18 recordings of the real server.

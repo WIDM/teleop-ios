@@ -147,7 +147,8 @@ hand; E3 Buttons, ready; E4 Fine controls open on Move; E5 stopped, with the rel
   set in Settings; the other is for looking.
 - While the phone moves the arm, each half has one view: from above on the left, from behind on the right, for either
   hand.
-- In Buttons and with Fine controls open, both views are on the half for looking, and a touch there does nothing.
+- In Buttons and with Fine controls open, both views are on the half for looking, and a touch there does nothing,
+  except that it ends a spoken move and spoken commands are refused while it rests.
 - While stopped, not connected or with the link lost, both views are on the half for looking, and the words and the
   button are on the other.
 - The top band and STOP run across both halves.

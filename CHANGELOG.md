@@ -22,8 +22,14 @@ instead of the outer screen's layout stretched wide. Checked on the iPhone Duo s
   lost, the simulator stalled or paused), the guide moves to one half and the other holds the panel or the words and
   their buttons.
 - **A thumb resting on the half for looking does nothing** in buttons mode and with the panel open: the buttons, the
-  Wrist page included, work as if it were not there. If it is still down when the panel closes it moves nothing until
-  it lifts.
+  Wrist page included, work as if it were not there. The strip along the fold counts with that half. Spoken commands
+  are the exception: as with any finger on the screen, coming down it ends a spoken move, and while it rests they are
+  refused. If it is still down when the panel closes it moves nothing until it lifts.
+- **The first touch on STOP always counts after leaving the operating screen.** A finger left on the screen while the
+  other hand opened Settings, and lifted there, could make the next first touch on the operating screen do nothing,
+  STOP included; the second one worked. This could happen on every phone, in earlier versions too.
+- **The guide's direction labels show on the inner screen** for an arm whose profile asks for them without aiming the
+  views. No arm in the app leaves that out.
 - **No button lies on the fold.** Every button keeps 8 pt from it. The microphone and the voice check's buttons are in
   the half without the Fine controls button, or beside that button while the guide has the half. The top band and STOP
   run across both halves.

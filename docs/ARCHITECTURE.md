@@ -222,10 +222,10 @@ under there are no halves, and nothing is laid out differently.
   right, for either hand, both on one scale. In buttons mode, with the fine panel open, and while the state takes
   several lines and no hold can start (`OperatingRules.stateNeedsRoom`), both views stand one over the other in the
   half for looking (`GuideSlots.looking`), and the controls' half has the words and the buttons.
-- **Touches.** In buttons mode and with the fine panel open, a touch that begins on the half for looking is ignored
-  until it lifts (`OperatingController.restsOnLookingHalf`): it is the thumb that holds the phone, and it must not keep
-  the wrist buttons dead as a finger on the pad does. It still ends a spoken hold, as any touch does, and STOP is in
-  neither half.
+- **Touches.** In buttons mode and with the fine panel open, a touch that begins on the half for looking, or on the
+  strip along the fold, is ignored until it lifts (`OperatingController.restsOnLookingHalf`): it is the thumb that holds
+  the phone, and it must not keep the wrist buttons dead as a finger on the pad does. For spoken commands it is a finger
+  like any other: it ends a spoken hold, and the door refuses (`engaged`) while it rests. STOP is in neither half.
 
 `OperatingPanesTests` (core) and `PanesLayoutTests` check the halves, for every plan, fixture and arm profile.
 
