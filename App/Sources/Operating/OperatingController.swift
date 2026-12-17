@@ -256,12 +256,13 @@ final class OperatingController {
 
     /// On a screen in two halves (`OperatingPanes`), the pad or the fine panel is in one half and the guide in the
     /// other, where the hand that only holds the phone rests its thumb. That thumb must not count as a finger busy on
-    /// the control surface, or it would keep the wrist buttons dead.
+    /// the control surface, or it would keep the wrist buttons dead. The strip along the fold, which has no button,
+    /// counts with the half for looking.
     private func restsOnLookingHalf(_ sample: TouchSample) -> Bool {
         guard mode == .buttons || precisionPanelOpen,
             let panes = OperatingPanes(layout: arbiter.layout, nearSideIsRight: hand == .right)
         else { return false }
-        return panes.looking.contains(x: sample.x, y: sample.y)
+        return !panes.controls.contains(x: sample.x, y: sample.y)
             && arbiter.layout.zone(x: sample.x, y: sample.y) == .controlSurface
     }
 

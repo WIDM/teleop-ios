@@ -299,6 +299,23 @@ final class WristPanelTests: XCTestCase {
         XCTAssertFalse(model.controller.holdsAnything, "the thumb on the other half is forgotten with the rest")
     }
 
+    /// The narrow strip along the fold belongs to neither half's buttons: a thumb that reaches into it rests as it does
+    /// on the half for looking, and the first point of the buttons' half is already a finger on the panel.
+    func testAThumbOnTheFoldRestsToo() {
+        for hand in [Hand.right, .left] {
+            for (x, rests) in [(468.0, true), (475.5, true), (483, true), (hand == .right ? 484 : 467, false)] {
+                bringUp()
+                model.hand = hand
+                unfold()
+                openWristPage()
+                finger(.began, x: x)
+                model.wristButtonDown(.turnRight)
+                XCTAssertEqual(wire.count("orient_start"), rests ? 1 : 0, "\(hand) hand, \(x)")
+            }
+        }
+        model.hand = .right
+    }
+
     /// A finger left down when the operating screen goes away, whose end never comes: on the pad of a phone, on either
     /// half of a wide screen, and on the control surface of a phone mode. Back on the screen nothing counts as held, and
     /// the first touch on STOP stops, even one with the old finger's id.
