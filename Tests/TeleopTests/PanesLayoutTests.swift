@@ -1,3 +1,4 @@
+import SwiftUI
 import TeleopCore
 import XCTest
 @testable import Teleop
@@ -140,5 +141,30 @@ final class PanesLayoutTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// An arm whose profile asks for the direction labels says which way is forward and up on a screen in two halves
+    /// too, whether or not the profile aims the views (no shipped profile leaves that out).
+    @MainActor
+    func testTheDirectionLabelsShowWithOrWithoutTheViewsAim() throws {
+        let profile = TestProfiles.so101
+        let layout = layout(profile)
+        let panes = try XCTUnwrap(OperatingPanes(layout: layout, nearSideIsRight: true))
+        let reading = ArmReading(pinchPoint: (profile.workspaceMin + profile.workspaceMax) / 2, gripping: false)
+        func drawn(labels: Bool, views: ViewAim?) throws -> Data {
+            let aids = GuideAids(
+                workAreaWords: false, lowestCue: false, shadow: false, directionLabels: labels, widerOnTarget: false)
+            let picture = GuidePicture(reading: reading, profile: profile, aids: aids, views: views)
+            let slots = GuideSlots.looking(
+                panes, surface: layout, aboveAspect: picture.aboveAspect, behindAspect: picture.behindAspect)
+            let view = GuideView(picture: picture, scale: layout.height / 874, layout: slots)
+                .frame(width: layout.controlSurface.width, height: layout.controlSurface.height, alignment: .topLeading)
+            return try XCTUnwrap(ImageRenderer(content: view).uiImage?.pngData())
+        }
+        XCTAssertNotEqual(try drawn(labels: true, views: nil), try drawn(labels: false, views: nil))
+        let aim = try XCTUnwrap(profile.assist.views)
+        XCTAssertEqual(
+            try drawn(labels: true, views: aim), try drawn(labels: false, views: aim),
+            "the views' aim already says it, once")
     }
 }

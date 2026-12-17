@@ -92,8 +92,8 @@ struct GuideView: View {
     private func chip(_ title: LocalizedStringKey, _ arrow: LocalizedStringKey) -> some View {
         HStack(spacing: 4) {
             Text(title)
-            // Which way is up in the view is one of the guide's aids.
-            if picture.fixedLayout { Text(arrow) }
+            // Which way is up in the view is one of the guide's aids: the views' aim says it, and so do the labels.
+            if picture.fixedLayout || picture.directionLabels { Text(arrow) }
         }
         .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(.white)
