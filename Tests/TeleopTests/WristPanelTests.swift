@@ -189,6 +189,116 @@ final class WristPanelTests: XCTestCase {
         XCTAssertEqual(wire.count("orient_stop"), 1, "the lift has nothing left to stop")
     }
 
+    // MARK: A screen in two halves
+
+    /// An iPhone Duo's inner screen: the panel in the holding hand's half, the guide in the other.
+    private func unfold() {
+        model.surfaceChanged(
+            width: 951, height: 669, safeTop: 0, safeBottom: 34,
+            corner: SurfaceLayout.Rect(x: 867, y: 0, width: 84, height: 124))
+    }
+
+    private func finger(_ phase: TouchSample.Phase, x: Double, y: Double = 350, id: Int = 1) {
+        model.touch(TouchSample(id: id, phase: phase, x: x, y: y, majorRadius: 8), at: Double(clock) / 1000)
+    }
+
+    /// The thumb that only holds the phone rests on the half for looking: the wrist buttons, the page and the panel
+    /// work as if it were not there. A finger on the panel's own half still keeps them dead, as on every phone.
+    func testAThumbRestingOnTheHalfForLookingLeavesThePanelWorking() {
+        for hand in [Hand.right, .left] {
+            bringUp()
+            model.hand = hand
+            unfold()
+            openWristPage()
+            let looking = hand == .right ? 200.0 : 750, pressing = hand == .right ? 750.0 : 200
+            finger(.began, x: looking)
+            let sent = wire.sent.count
+            tick(40)
+            XCTAssertFalse(
+                wire.sent.dropFirst(sent).contains { ($0["type"] as? String)?.hasSuffix("_start") == true },
+                "\(hand): the thumb starts nothing")
+            model.wristButtonDown(.turnRight)
+            XCTAssertEqual(wire.count("orient_start"), 1, "\(hand): the button starts its hold")
+            model.wristButtonUp(.turnRight)
+            finger(.ended, x: looking)
+
+            bringUp()
+            model.hand = hand
+            unfold()
+            openWristPage()
+            finger(.began, x: pressing)
+            model.wristButtonDown(.turnRight)
+            XCTAssertEqual(wire.count("orient_start"), 0, "\(hand): a finger on the panel's half keeps it dead")
+        }
+        model.hand = .right
+    }
+
+    /// A thumb still resting there when the panel closes does not turn into an input of the phone mode: sliding up, it
+    /// opens nothing until it has lifted, and the next touch's slide works in either half.
+    func testAThumbStillDownWhenThePanelClosesMovesNothing() {
+        bringUp()
+        unfold()
+        wire.server("state", state.merging(["gripper": "closed"]) { $1 })
+        model.setPrecisionPanelOpen(true)
+        finger(.began, x: 200)
+        model.setPrecisionPanelOpen(false)
+        XCTAssertFalse(model.operating.precisionPanelOpen)
+        tick(10)
+        finger(.moved, x: 200, y: 200)
+        tick()
+        XCTAssertNil(model.session.state.gripperMoving)
+        finger(.ended, x: 200, y: 200)
+        XCTAssertFalse(model.controller.holdsAnything)
+        for x in [200.0, 750] {
+            tick(10)
+            finger(.began, x: x, id: 2)
+            tick(10)
+            finger(.moved, x: x, y: 200, id: 2)
+            XCTAssertEqual(model.session.state.gripperMoving, .open, "\(x)")
+            finger(.ended, x: x, y: 200, id: 2)
+            tick()
+        }
+    }
+
+    /// Buttons mode draws the guide in the half for looking; a tap on it sends nothing, and STOP answers as ever.
+    func testATapOnTheGuideInButtonsModeSendsNothingAndStopStillStops() {
+        bringUp()
+        model.taskAid = true
+        model.controlMode = .buttons
+        unfold()
+        model.guidePanelChanged(SurfaceLayout.Rect(x: 90, y: 60, width: 280, height: 280))
+        model.guideBehindChanged(SurfaceLayout.Rect(x: 90, y: 346, width: 280, height: 137))
+        XCTAssertNotNil(model.operating.guide)
+        XCTAssertNil(model.inputFacts().goPanel)
+        let sent = wire.sent.count
+        for y in [200.0, 400] {
+            finger(.began, x: 230, y: y)
+            clock += 50
+            finger(.ended, x: 230, y: y)
+            tick(10)
+        }
+        let kinds = Set(wire.sent.dropFirst(sent).compactMap { $0["type"] as? String })
+        XCTAssertTrue(kinds.isSubset(of: ["test"]), "\(kinds)")
+        finger(.began, x: 230, y: 610)
+        tick()
+        XCTAssertEqual(wire.count("estop"), 1, "STOP reaches under both halves")
+    }
+
+    /// Folding with the fine panel open ends the panel's hold, and the panel works on the outer screen too.
+    func testFoldingWithThePanelOpenEndsItsHold() {
+        bringUp()
+        unfold()
+        model.setPrecisionPanelOpen(true)
+        finger(.began, x: 200, id: 7)
+        model.buttonDown(.up)
+        tick(3)
+        XCTAssertTrue(model.session.state.armMoving)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertEqual(wire.count("pose_stop"), 1)
+        XCTAssertFalse(model.controller.holdsAnything, "the thumb on the other half is forgotten with the rest")
+    }
+
     /// A finger on a wrist button, or one that slid off a button, whose lift never comes after the screen changed size
     /// holds nothing: the page changes, another wrist button starts its hold, and the late lift does nothing.
     func testAPanelFingerWhoseLiftNeverCameAcrossASizeChangeBlocksNothing() {
