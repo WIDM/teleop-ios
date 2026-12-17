@@ -1475,6 +1475,30 @@ final class SpokenMoveTests: XCTestCase {
         XCTAssertEqual(refused(), "engaged", "a pending ask")
     }
 
+    /// On a screen in two halves a thumb that comes down on the half for looking ends a spoken hold, as any finger does.
+    /// While it rests there the door stays shut; the Fine controls panel stays open and works.
+    func testAThumbOnTheHalfForLookingEndsASpokenHoldAndShutsTheDoor() {
+        bringUp()
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34)
+        model.setPrecisionPanelOpen(true)
+        say(little(.left))
+        run(ms: 300)
+        XCTAssertTrue(model.controller.spokenHoldLive)
+        let thumb = SIMD2(200.0, 350.0)
+        touch(1, .began, at: thumb)
+        XCTAssertEqual(ended()?["verdict"] as? String, "input")
+        XCTAssertFalse(model.controller.spokenHoldLive)
+        XCTAssertEqual(wire.count("pose_stop"), 1)
+        answerStop()
+        clock += 150
+        say(little(.left))
+        XCTAssertEqual(refused(), "engaged", "the thumb still rests")
+        XCTAssertTrue(model.controller.precisionPanelOpen)
+        touch(1, .ended, at: thumb)
+        say(little(.left))
+        XCTAssertTrue(model.controller.spokenHoldLive, "lifted: \(refused() ?? "no refusal")")
+    }
+
     /// The screen going away closes the panel as no finger: a spoken hold does not end as an input then; leaving the
     /// operating routes ends it for that.
     func testTheScreenLeavingIsNotAnInput() {

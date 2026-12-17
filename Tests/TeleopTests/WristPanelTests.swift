@@ -297,6 +297,7 @@ final class WristPanelTests: XCTestCase {
         XCTAssertFalse(model.session.state.armMoving)
         XCTAssertEqual(wire.count("pose_stop"), 1)
         XCTAssertFalse(model.controller.holdsAnything, "the thumb on the other half is forgotten with the rest")
+        XCTAssertTrue(model.operating.precisionPanelOpen, "the panel stays open")
     }
 
     /// The narrow strip along the fold belongs to neither half's buttons: a thumb that reaches into it rests as it does
@@ -312,6 +313,23 @@ final class WristPanelTests: XCTestCase {
                 model.wristButtonDown(.turnRight)
                 XCTAssertEqual(wire.count("orient_start"), rests ? 1 : 0, "\(hand) hand, \(x)")
             }
+        }
+        model.hand = .right
+    }
+
+    /// Another mode or the other hand puts the halves to another use, so a thumb that was resting is forgotten.
+    func testAnotherModeOrHandForgetsARestingThumb() {
+        for (name, change) in [
+            ("mode", { $0.controlMode = .buttons }), ("hand", { $0.hand = .left }),
+        ] as [(String, (AppModel) -> Void)] {
+            bringUp()
+            model.hand = .right
+            unfold()
+            model.setPrecisionPanelOpen(true)
+            finger(.began, x: 200)
+            XCTAssertTrue(model.controller.holdsAnything, name)
+            change(model)
+            XCTAssertFalse(model.controller.holdsAnything, name)
         }
         model.hand = .right
     }
