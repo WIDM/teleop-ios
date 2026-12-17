@@ -5,6 +5,7 @@ import XCTest
 /// Every operating fixture of every valid arm profile on both iPhone Duo screens: nothing a finger can press reaches
 /// within 8 pt of the system's corner, in all three modes, with the fine panel open or not. The corners are the ones the iOS 27.1 simulator
 /// reports: the cover screen 466 × 678 pt with (382, 0, 84, 174), the inner screen 951 × 669 pt with (867, 0, 84, 124).
+/// Where the inner screen's two halves put the guide is `PanesLayoutTests`' part.
 final class SystemCornerLayoutTests: XCTestCase {
     typealias Rect = SurfaceLayout.Rect
 
@@ -96,7 +97,7 @@ final class SystemCornerLayoutTests: XCTestCase {
                         // The not-connected word is drawn at the top of the control surface.
                         let words = Rect(x: 120, y: cs.y + 10 * scale, width: layout.width - 240, height: 80)
                         var targets = placement.targets(words: plan.buttonsMode ? nil : words)
-                        if display.mode != .buttons, display.guide != nil {
+                        if placement.guidePlace == .column, display.mode != .buttons, display.guide != nil {
                             let picture = fixed
                             for footer in [0.0, 48] {
                                 let slots = GuideLayout(

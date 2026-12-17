@@ -326,7 +326,7 @@ final class AssistModelTests: XCTestCase {
         XCTAssertNil(model.inputFacts().goPanel, "the task aid off draws no guide")
         model.taskAid = true
         model.controlMode = .buttons
-        XCTAssertNil(model.inputFacts().goPanel, "buttons mode draws no guide")
+        XCTAssertNil(model.inputFacts().goPanel, "a tap in buttons mode goes nowhere")
         model.controlMode = .keyTurns
         XCTAssertEqual(model.inputFacts().goPanel, drawn, "scheme B draws it")
 

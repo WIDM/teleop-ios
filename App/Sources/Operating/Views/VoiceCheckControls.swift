@@ -8,8 +8,10 @@ import TeleopCore
 /// keeps free for it (`footerHeight`): the guide, its read-outs and the scheme's hint are laid out above that room.
 struct VoiceCheckControls: View {
     let check: VoiceCheckModel
-    /// The control surface.
-    let surface: SurfaceLayout.Rect
+    /// What the card spans: the control surface, or the half the buttons are in (`OperatingPlacement.voiceColumn`).
+    let column: SurfaceLayout.Rect
+    /// The buttons' row (`OperatingPlacement.voiceRow`).
+    let row: SurfaceLayout.Rect
 
     static let rowHeight = 44.0
     static let iconWidth = 44.0
@@ -30,9 +32,6 @@ struct VoiceCheckControls: View {
     }
 
     var body: some View {
-        let row = SurfaceLayout.Rect(
-            x: surface.x + 16, y: surface.maxY - Self.rowTop, width: max(100, surface.width - 176),
-            height: Self.rowHeight)
         let lines = Self.cardLines(check)
         let cardHeight = Self.cardHeight(lines: lines.count)
         ZStack(alignment: .topLeading) {
@@ -60,7 +59,7 @@ struct VoiceCheckControls: View {
             .accessibilityIdentifier("voice_check.card")
             .place(
                 SurfaceLayout.Rect(
-                    x: surface.x + 16, y: row.y - Self.gap - cardHeight, width: surface.width - 32,
+                    x: column.x + 16, y: row.y - Self.gap - cardHeight, width: column.width - 32,
                     height: cardHeight))
             HStack(spacing: 8) {
                 Button {

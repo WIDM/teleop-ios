@@ -259,6 +259,17 @@ struct OperatingDrawing: View {
             if let strip = placement.strip {
                 ButtonsStrip(display: display, look: look, scale: scale, inset: placement.stateWordsInset)
                     .place(strip)
+                // For looking only: the rules give a tap nowhere to go in buttons mode (`AppModel.goPanel`).
+                if let panes = placement.panes {
+                    LookingGuide(display: display, layout: layout, panes: panes, scale: scale)
+                        .place(layout.controlSurface)
+                }
+            } else if let panes = placement.panes {
+                PanesSurface(
+                    display: display, placement: placement, panes: panes, look: look, scale: scale,
+                    voiceCheckFooter: voiceCheckFooter
+                )
+                .place(layout.controlSurface)
             } else {
                 PhoneSurface(
                     display: display, layout: layout, look: look, scale: scale, voiceCheckFooter: voiceCheckFooter,
@@ -277,7 +288,7 @@ struct OperatingDrawing: View {
             wideButton: OperatingWords.offersReconnect(display)
                 ? .reconnect : OperatingWords.offersRelease(display) ? .release : nil,
             precisionPanelOpen: display.precisionPanelOpen, linkUp: display.linkUp, voiceEntry: voiceEntry,
-            nearSideIsRight: display.hand == .right)
+            nearSideIsRight: display.hand == .right, stateNeedsRoom: OperatingRules.stateNeedsRoom(display.state))
     }
 
     /// Buttons mode: the state strip's height at the top of the control surface (§3.2), taller while stopped so the
@@ -408,7 +419,7 @@ private struct LinkDotView: View {
 }
 
 /// The state word and its detail lines, centred.
-private struct StateWords: View {
+struct StateWords: View {
     let look: OperatingWords.Look
     let practice: Bool
     let wordSize: Double
@@ -438,8 +449,53 @@ private struct StateWords: View {
     }
 }
 
+/// The state word and its details in one line, each in its fixed slot, so neither can move what is under them.
+struct FixedStateWords: View {
+    let look: OperatingWords.Look
+    let scale: Double
+    let slots: StateSlots
+
+    var body: some View {
+        let detail = (look.details + (look.note.map { [$0] } ?? [])).joined(separator: " · ")
+        ZStack(alignment: .topLeading) {
+            if let practice = slots.practice {
+                PracticeMark(size: max(12, 16 * scale)).place(practice)
+            }
+            Text(verbatim: look.word)
+                .font(.system(size: PhoneSurface.wordSize(scale), weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityIdentifier("operating.state")
+                .place(slots.word)
+            Text(verbatim: detail)
+                .font(.system(size: max(15, 20 * scale), weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityIdentifier("operating.detail")
+                .place(slots.detail)
+        }
+    }
+}
+
+/// Scheme A's one faint line in its fixed slot.
+struct SchemeAHint: View {
+    let scale: Double
+    let ink: Color
+    let hidden: Bool
+
+    var body: some View {
+        Text("hint.scheme_a")
+            .font(.system(size: max(12, 14 * scale), weight: .medium))
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityIdentifier("operating.hint")
+            .modifier(HiddenKeepingRoom(hidden: hidden))
+    }
+}
+
 /// The phone modes' control surface: the state, the guide, and the scheme's faint hints.
-private struct PhoneSurface: View {
+struct PhoneSurface: View {
     let display: OperatingDisplay
     let layout: SurfaceLayout
     let look: OperatingWords.Look
@@ -473,50 +529,23 @@ private struct PhoneSurface: View {
         return max(48, voiceCheckFooter ?? 0)
     }
 
-    private var usesFixedLayout: Bool {
-        switch display.state {
-        case .notConnected, .connecting, .linkLost, .stopped, .simulatorStalled, .simulatorPaused(stopped: true):
-            return false
-        default: return true
-        }
-    }
+    private var usesFixedLayout: Bool { !OperatingRules.stateNeedsRoom(display.state) }
 
     private func fixed(_ picture: GuidePicture) -> some View {
         let slots = GuideLayout(
             surface: layout, aboveAspect: picture.aboveAspect, behindAspect: picture.behindAspect,
             practice: display.practice, footerHeight: precisionFooterHeight)
         let hintsHidden = OperatingRules.hidesSchemeHints(display.state)
-        let detail = (look.details + (look.note.map { [$0] } ?? [])).joined(separator: " · ")
         return ZStack(alignment: .topLeading) {
             if display.mode == .keyTurns {
                 SchemeBHints(
                     display: display, layout: layout, scale: scale, ink: Self.hintInk(look), wordsHidden: hintsHidden)
             }
-            if let practice = slots.practice {
-                PracticeMark(size: max(12, 16 * scale)).place(practice)
-            }
-            Text(verbatim: look.word)
-                .font(.system(size: Self.wordSize(scale), weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .accessibilityIdentifier("operating.state")
-                .place(slots.word)
-            Text(verbatim: detail)
-                .font(.system(size: max(15, 20 * scale), weight: .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .accessibilityIdentifier("operating.detail")
-                .place(slots.detail)
-            GuideView(picture: picture, scale: scale, layout: slots)
+            FixedStateWords(look: look, scale: scale, slots: slots.state)
+            GuideView(picture: picture, scale: scale, layout: slots.guide)
                 .frame(width: layout.controlSurface.width, height: layout.controlSurface.height, alignment: .topLeading)
             if display.mode == .screenTurns {
-                Text("hint.scheme_a")
-                    .font(.system(size: max(12, 14 * scale), weight: .medium))
-                    .foregroundStyle(Self.hintInk(look))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityIdentifier("operating.hint")
-                    .modifier(HiddenKeepingRoom(hidden: hintsHidden))
+                SchemeAHint(scale: scale, ink: Self.hintInk(look), hidden: hintsHidden)
                     .place(slots.hint)
             }
         }
@@ -575,7 +604,7 @@ private struct PhoneSurface: View {
 
 /// Scheme B: a faint band down the middle, and which half opens and which closes, at mid height in the outer margin
 /// of each half, beside the guide. Not at the lower corners: a word there invites the thumb right beside STOP.
-private struct SchemeBHints: View {
+struct SchemeBHints: View {
     let display: OperatingDisplay
     let layout: SurfaceLayout
     let scale: Double
@@ -616,7 +645,7 @@ private struct SchemeBHints: View {
 
 /// A view that is not shown for now: out of sight and out of accessibility, still taking its room, so nothing around
 /// it moves.
-private struct HiddenKeepingRoom: ViewModifier {
+struct HiddenKeepingRoom: ViewModifier {
     let hidden: Bool
 
     func body(content: Content) -> some View {
@@ -740,7 +769,6 @@ private struct OperatingControls: View {
                 }
             }
             if let open = placement.precisionOpen {
-                let cs = placement.layout.controlSurface
                 if let axis = placement.voiceAxis {
                     Button {
                         model.toggleVoiceAxis()
@@ -758,10 +786,10 @@ private struct OperatingControls: View {
                     .accessibilityHint(Text(verbatim: L10n.string("voice.hint")))
                     .accessibilityIdentifier("voice.axis")
                     .place(axis)
-                } else if model.voiceCheck.showsMic {
-                    VoiceCheckControls(check: model.voiceCheck, surface: cs)
-                } else if model.voiceControlDrawn {
-                    VoiceControlMic(model: model, control: model.voiceControl, surface: cs)
+                } else if let row = placement.voiceRow, model.voiceCheck.showsMic {
+                    VoiceCheckControls(check: model.voiceCheck, column: placement.voiceColumn, row: row)
+                } else if let row = placement.voiceRow, model.voiceControlDrawn {
+                    VoiceControlMic(model: model, control: model.voiceControl, rect: row)
                 }
                 Button {
                     model.setPrecisionPanelOpen(true)

@@ -64,7 +64,8 @@ extension ScriptedOperator {
         guard wait(TestWaits.serverMoves, until: { model.voiceControlDrawn && model.voiceListenAllowed }) else {
             return false
         }
-        let capsule = VoiceControlMic.rect((model.operating.layout ?? layout).controlSurface)
+        let placement = OperatingPlacement(layout: model.operating.layout ?? layout, plan: .init(buttonsMode: false))
+        guard let capsule = placement.voiceRow else { return false }
         let middle = CGPoint(x: capsule.width / 2, y: capsule.height / 2)
         var touch = VoiceControlTouch()
         voiceLog.presses += 1

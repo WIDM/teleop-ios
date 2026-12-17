@@ -1321,8 +1321,9 @@ final class AppModel {
     }
 
     /// The panel the input rules judge a tap against: where the screen reported the guide's view from above, with the
-    /// projection, the work box and the table of the picture drawn there. Nil unless the guide is drawn: a phone mode,
-    /// the task aid on, an arm reading, and the view reported.
+    /// projection, the work box and the table of the picture drawn there. Nil unless the guide is drawn and a tap on it
+    /// may go: a phone mode, the task aid on, an arm reading, and the view reported. Buttons mode has no tap-to-go,
+    /// though a screen in two halves draws the guide there too.
     private var goPanel: GoPanel? {
         guard operating.mode != .buttons, operating.taskAid, let picture = operating.guide, let rect = guidePanelRect
         else { return nil }
