@@ -116,6 +116,28 @@ what 1.8.0 (node `413:454`) and 1.9.0 (node `421:871`) add.
 
 What no frame shows: in a session the GO tick is also felt when the app listens again after a pause.
 
+## The iPhone Duo's outer screen
+
+On an iPhone Duo the system keeps the top right corner of the screen for its pill, and the operating screen keeps
+clear of it (`docs/ARCHITECTURE.md`, "The operating screen", the system corner). Frames D1 to D4 draw the outer
+screen, 466 by 678 pt with the corner 84 pt wide and 174 pt high, as an iPhone frame and a Traditional Chinese
+frame each: D1 Screen turns, "Available" (可操作); D2 Key turns while turning; D3 Buttons, ready; D4 stopped, with
+reset only.
+
+- The corner is drawn as a dashed box with the pill in it. The system draws the pill; the app draws nothing there.
+- The link dot and the mode chip end left of the corner, and the state words keep 92 pt from both sides where they
+  are level with it.
+- In Buttons, Up starts 8 pt under the corner and shares the rest of its column with Down.
+- STOP runs to both edges of the screen.
+
+The positions were measured on the app's pictures of these four states on the iPhone Duo simulator (iOS 27.1). A note
+beside the frames (node `435:920`) gives the frame's size, the corner's size and the rules above, and says that a
+touch that begins in the corner does nothing and that folding or unfolding ends every move.
+
+Not drawn: Android frames (the note asks the Android build to read from its own system which part of the screen is
+kept, instead of copying the pill), the app's pictures beside the frames, and the inner screen, where the app still
+shows the outer screen's layout stretched wide.
+
 `docs/figma-map.md` maps the file's older Mockup v2 frames, which show the screens the app had before 1.0.0.
 
 
