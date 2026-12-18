@@ -7,6 +7,37 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
+## 1.12.0 (2026-12-17)
+
+On an iPhone Duo's inner screen the operating screen is laid out in two halves, one to look at and one to press,
+instead of the outer screen's layout stretched wide. Checked on the iPhone Duo simulator only, not on a phone.
+
+- **Buttons mode shows the guide.** The two views and the read-outs stand in one half, the state, the pad, Release and
+  Reconnect in the other, on the side of the hand set in Settings. The buttons have the sizes of the reference phone.
+  The guide is for looking: a tap on it sends nothing in this mode.
+- **The phone modes put one view in each half**: from above on the left, where a tap still sends the jaws, and from
+  behind on the right with the read-outs. Both are about 350 pt wide, against about 200 pt on the outer screen. Every
+  gesture works on both halves as before; in Key turns the line between Open and Close is the fold.
+- **With the Fine controls panel open**, and while the state needs several lines (stopped, not connected, the link
+  lost, the simulator stalled or paused), the guide moves to one half and the other holds the panel or the words and
+  their buttons.
+- **A thumb resting on the half for looking does nothing** in buttons mode and with the panel open: the buttons, the
+  Wrist page included, work as if it were not there. The strip along the fold counts with that half. Spoken commands
+  are the exception: as with any finger on the screen, coming down it ends a spoken move, and while it rests they are
+  refused. If it is still down when the panel closes it moves nothing until it lifts.
+- **The first touch on STOP always counts after leaving the operating screen.** A finger left on the screen while the
+  other hand opened Settings, and lifted there, could make the next first touch on the operating screen do nothing,
+  STOP included; the second one worked. This could happen on every phone, in earlier versions too.
+- **The guide's direction labels show on the inner screen** for an arm whose profile asks for them without aiming the
+  views. No arm in the app leaves that out.
+- **No button lies on the fold.** Every button keeps 8 pt from it. The microphone and the voice check's buttons are in
+  the half without the Fine controls button, or beside that button while the guide has the half. The top band and STOP
+  run across both halves.
+- **Other screens are unchanged**: the two halves are used only where the operating screen is wider than 700 pt, so
+  the Duo's outer screen and every other iPhone look and behave as in 1.11.1.
+- **Limits.** Settings, Connect and the tutorial still stretch across the inner screen. A half-folded phone gets no
+  layout of its own.
+
 ## 1.11.1 (2026-12-12)
 
 On an iPhone Duo the operating screen keeps clear of the corner the system takes for its pill (the camera, the time

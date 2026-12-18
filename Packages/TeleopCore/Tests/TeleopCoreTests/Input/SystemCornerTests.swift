@@ -205,9 +205,10 @@ final class SystemCornerTests: XCTestCase {
 
     // MARK: No corner, nothing changes
 
-    /// With no corner every rectangle is the one the screen drew before the corner existed.
+    /// With no corner every rectangle is the one the screen drew before the corner existed. A screen wide enough for
+    /// two halves is laid out anew (`OperatingPanesTests`).
     func testWithNoCornerEverythingIsWhereItWas() {
-        for (width, height, safeTop, safeBottom) in Self.plain + [(466, 678, 0, 34), (951, 669, 0, 34)] {
+        for (width, height, safeTop, safeBottom) in Self.plain + [(466, 678, 0, 34)] {
             let layout = SurfaceLayout(
                 width: width, height: height, safeTop: safeTop, safeBottom: safeBottom, constants: .appendixA)
             let what = "\(width) x \(height)"

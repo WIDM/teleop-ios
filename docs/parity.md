@@ -135,8 +135,28 @@ beside the frames (node `435:920`) gives the frame's size, the corner's size and
 touch that begins in the corner does nothing and that folding or unfolding ends every move.
 
 Not drawn: Android frames (the note asks the Android build to read from its own system which part of the screen is
-kept, instead of copying the pill), the app's pictures beside the frames, and the inner screen, where the app still
-shows the outer screen's layout stretched wide.
+kept, instead of copying the pill) and the app's pictures beside the frames.
+
+## The iPhone Duo's inner screen
+
+Frames E1 to E5 draw the inner screen, 951 by 669 pt with the corner 84 pt wide and 124 pt high, as an iPhone frame
+and a Traditional Chinese frame each: E1 Screen turns, "Available" (可操作); E2 Key turns while turning, for the left
+hand; E3 Buttons, ready; E4 Fine controls open on Move; E5 stopped, with the release offered.
+
+- The screen is two halves with the fold between them. One half holds what a finger presses, on the side of the hand
+  set in Settings; the other is for looking.
+- While the phone moves the arm, each half has one view: from above on the left, from behind on the right, for either
+  hand.
+- In Buttons and with Fine controls open, both views are on the half for looking, and a touch there does nothing,
+  except that it ends a spoken move and spoken commands are refused while it rests.
+- While stopped, not connected or with the link lost, both views are on the half for looking, and the words and the
+  button are on the other.
+- The top band and STOP run across both halves.
+
+The positions were measured on the app's pictures on the iPhone Duo simulator (iOS 27.1). A note beside the frames
+(node `439:1484`) gives these rules and what the Android build should ask its own system.
+
+Not drawn: Android frames, the Wrist page, and the voice row on this screen.
 
 `docs/figma-map.md` maps the file's older Mockup v2 frames, which show the screens the app had before 1.0.0.
 

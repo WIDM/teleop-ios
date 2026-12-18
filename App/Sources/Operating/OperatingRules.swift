@@ -159,6 +159,16 @@ enum OperatingRules {
         }
     }
 
+    /// The state takes several lines (its cause, what to do next) and no hold can start: the words get the room, and
+    /// the guide gives way to them. In every other state the guide's place is fixed and the words are one line.
+    static func stateNeedsRoom(_ state: OperatingState) -> Bool {
+        switch state {
+        case .notConnected, .connecting, .linkLost, .stopped, .simulatorStalled, .simulatorPaused(stopped: true):
+            return true
+        default: return false
+        }
+    }
+
     /// What the arm and the task look like, robot base frame; nil until the server has reported the arm.
     /// `commanded`: where the link sends the reported arm point during a translation hold. `goTarget`: where a move to
     /// a point is headed, pinch point. `commandOutside`, `lowestGripperZ` and `lowestPinchZ`: the guide's aids, copied

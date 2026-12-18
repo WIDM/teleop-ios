@@ -1,7 +1,7 @@
 import SwiftUI
 import TeleopCore
 
-/// Voice fine control on the operating screen: one capsule in the bottom row's left slot, the slot the voice check's
+/// Voice fine control on the operating screen: one capsule in the bottom row's slot, the one the voice check's
 /// buttons use, with an icon and two lines. It takes its own touch, so the input rules never see it. The touch going
 /// down is reported at once; only a touch that ends inside the capsule is a lift. A touch that ends outside it, one the
 /// system cancels, or one left when the capsule goes away, starts nothing, and is reported as ended. For VoiceOver it is one button whose activation does what a touch
@@ -9,24 +9,13 @@ import TeleopCore
 struct VoiceControlMic: View {
     let model: AppModel
     let control: VoiceControlModel
-    /// The control surface.
-    let surface: SurfaceLayout.Rect
-
-    static let rowHeight = 44.0
-    /// The bottom row's top, above the control surface's bottom edge.
-    static let rowTop = 52.0
+    /// Where the capsule is drawn: the bottom row's slot beside Fine controls (`OperatingPlacement.voiceRow`).
+    let rect: SurfaceLayout.Rect
 
     @GestureState private var pressing = false
     @State private var touch = VoiceControlTouch()
 
-    /// Where the capsule is drawn: the left slot of the bottom row, left of Fine controls.
-    static func rect(_ surface: SurfaceLayout.Rect) -> SurfaceLayout.Rect {
-        SurfaceLayout.Rect(
-            x: surface.x + 16, y: surface.maxY - rowTop, width: max(100, surface.width - 176), height: rowHeight)
-    }
-
     var body: some View {
-        let rect = Self.rect(surface)
         let result = control.result
         let first = VoiceControlWords.line1(result, voice: control.voice)
         let second = VoiceControlWords.line2(result, example: control.example)

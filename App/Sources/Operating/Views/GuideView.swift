@@ -9,7 +9,8 @@ struct GuideView: View {
     let picture: GuidePicture
     /// The operating screen's height over the reference 874 pt.
     let scale: Double
-    var layout: GuideLayout? = nil
+    /// Where the parts go; nil lays them out one under the other in the space given.
+    var layout: GuideSlots? = nil
 
     private var captionSize: Double { max(11, 13 * scale) }
     private var lineSize: Double { max(13, 15 * scale) }
@@ -47,7 +48,7 @@ struct GuideView: View {
         }
     }
 
-    private func fixed(_ layout: GuideLayout) -> some View {
+    private func fixed(_ layout: GuideSlots) -> some View {
         ZStack(alignment: .topLeading) {
             GuideAbove(picture: picture, drawsDirection: false)
                 .overlay(alignment: .topLeading) { chip("guide.from_above", "guide.arrow_forward") }
@@ -91,7 +92,8 @@ struct GuideView: View {
     private func chip(_ title: LocalizedStringKey, _ arrow: LocalizedStringKey) -> some View {
         HStack(spacing: 4) {
             Text(title)
-            Text(arrow)
+            // Which way is up in the view is one of the guide's aids: the views' aim says it, and so do the labels.
+            if picture.fixedLayout || picture.directionLabels { Text(arrow) }
         }
         .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(.white)

@@ -51,6 +51,9 @@ final class OperatingController {
     private(set) var wristTarget = WristTarget.identity
     /// Buttons mode: touches that began in the control surface belong to the pad, not to the input rules.
     private var padTouches: Set<Int> = []
+    /// Fingers that came down on the half for looking while the other half was for pressing (`restsOnLookingHalf`):
+    /// they do nothing until they lift, and unlike `padTouches` they keep no wrist button and no panel from working.
+    private var restingTouches: Set<Int> = []
     private var wasOnOperatingScreen: Bool
     private var wasStopped: Bool
     private var wasConnected: Bool
@@ -207,13 +210,19 @@ final class OperatingController {
     func touch(_ sample: TouchSample, at time: TimeInterval) {
         // Any new touch, the gear and the bands included, is the operator doing something else.
         if sample.phase == .began { dropAskedPanel() }
+        let rests = sample.phase == .began && restsOnLookingHalf(sample)
+        if rests { restingTouches.insert(sample.id) }
         // The finger comes first: a touch on the control surface, the gear or the top band ends a spoken hold and is
         // dead until it lifts. The STOP band is not one of them: STOP does what it always does.
         if sample.phase == .began, spokenHoldLive,
             [.controlSurface, .gear, .topBand].contains(arbiter.layout.zone(x: sample.x, y: sample.y))
         {
-            padTouches.insert(sample.id)
+            if !rests { padTouches.insert(sample.id) }
             enqueue(.endSpokenHold(.input))
+        }
+        if restingTouches.contains(sample.id) {
+            if sample.phase == .ended || sample.phase == .cancelled { restingTouches.remove(sample.id) }
+            return
         }
         if mode == .buttons || precisionPanelOpen || !buttons.down.isEmpty {
             if sample.phase == .began, arbiter.layout.zone(x: sample.x, y: sample.y) == .controlSurface {
@@ -243,6 +252,18 @@ final class OperatingController {
             topBandTouchEpochs[sample.id] = nil
             gearTouches.remove(sample.id)
         }
+    }
+
+    /// On a screen in two halves (`OperatingPanes`), the pad or the fine panel is in one half and the guide in the
+    /// other, where the hand that only holds the phone rests its thumb. That thumb must not count as a finger busy on
+    /// the control surface, or it would keep the wrist buttons dead. The strip along the fold, which has no button,
+    /// counts with the half for looking.
+    private func restsOnLookingHalf(_ sample: TouchSample) -> Bool {
+        guard mode == .buttons || precisionPanelOpen,
+            let panes = OperatingPanes(layout: arbiter.layout, nearSideIsRight: hand == .right)
+        else { return false }
+        return !panes.controls.contains(x: sample.x, y: sample.y)
+            && arbiter.layout.zone(x: sample.x, y: sample.y) == .controlSurface
     }
 
     func attitude(_ attitude: simd_quatd, at time: TimeInterval) {
@@ -311,6 +332,7 @@ final class OperatingController {
         self.hand = hand
         releaseAllButtons()
         padTouches = []
+        restingTouches = []
         feed([.modeChanged(Self.scheme(mode) ?? arbiter.scheme, hand)], at: now())
     }
 
@@ -329,6 +351,7 @@ final class OperatingController {
         feed([.holdsEnded(.unnamed)], at: now())
         enqueue(.forgetTouches)
         padTouches = []
+        restingTouches = []
         gearTouches = []
         topBandTouchEpochs = [:]
     }
@@ -804,13 +827,16 @@ final class OperatingController {
     /// An ending closes the panel: not the operator's press, so a spoken hold ends for that ending's own reason.
     private func closePanel() { enqueue(.precision(false, byOperator: false)) }
 
-    /// The operating screen went away: its panel closes, which no finger pressed, and the fingers it last saw on the
-    /// top band and the gear are forgotten. Its touch surface goes with it and the next one numbers its touches from 1
-    /// again, so an old id would never see its end and would hold the door and the panel shut.
+    /// The operating screen went away: its panel closes, which no finger pressed, and every finger it last saw is
+    /// forgotten. Its touch surface goes with it, so their ends may never come, and one kept would hold the door and the
+    /// panel shut. Leaving the operating routes has ended every hold by now (`sessionChanged`).
     func screenLeft() {
         closePanel()
-        topBandTouchEpochs = [:]
+        enqueue(.forgetTouches)
+        padTouches = []
+        restingTouches = []
         gearTouches = []
+        topBandTouchEpochs = [:]
     }
 
     /// Something is engaged or held, as the door judges it: a hold of either set of rules, a key, a pad or wrist button,
@@ -820,7 +846,7 @@ final class OperatingController {
         let state = model.session.state
         return isEngaged || arbiter.engagement != nil || arbiter.isHoldingAnInput || !buttons.down.isEmpty
             || !wristDown.isEmpty || !slippedFingers.isEmpty || !precisionKeys.isEmpty || !padTouches.isEmpty
-            || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
+            || !restingTouches.isEmpty || !topBandTouchEpochs.isEmpty || !gearTouches.isEmpty || panelAskedAt != nil
             || state.armMoving || state.gripperMoving != nil || state.wristMoving
     }
 
