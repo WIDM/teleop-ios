@@ -186,6 +186,8 @@ final class AppModel {
     @ObservationIgnored private var lastWelcomeSession: String?
     /// The newest refusal the operator heard, and when, for the one-second display.
     @ObservationIgnored private var lastRefusal: (refusal: Refusal, atMs: Int)?
+    /// What the tracker does about a camera session that failed; nil while nothing is wrong. For the screen only.
+    @ObservationIgnored private(set) var cameraFailure: CameraFailure?
     @ObservationIgnored private var lastServerRefusal: (refusalClass: ServerRefusalClass, moveEnded: Bool, atMs: Int)?
     /// The newest ending of a follow or a move nobody held that the operator did not cause, and when, shown as a
     /// refusal is.
@@ -594,10 +596,7 @@ final class AppModel {
         }
         // A setting from before practice stopped being one.
         UserDefaults.standard.removeObject(forKey: Self.liveLinkKey)
-        PoseTracker.shared.onFrame = { [weak self] camera, time in self?.poseFrame(camera, at: time) }
-        PoseTracker.shared.onInterruption = { [weak self] in self?.controller.cameraInterrupted($0) }
-        PoseTracker.shared.onRun = { [weak self] in self?.controller.trackerRan(at: $0) }
-        PoseTracker.shared.onRecord = { [weak sessionRecord] in sessionRecord?.note($0) }
+        follow(PoseTracker.shared)
         controller.startTicking()
         let center = NotificationCenter.default
         lifecycleObservers = [
@@ -1037,6 +1036,20 @@ final class AppModel {
             return .stopUnanswered
         }
         return nil
+    }
+
+    /// Takes the phone's pose events from `tracker`: the shared one, or a test's own over a stand-in session.
+    func follow(_ tracker: PoseTracker) {
+        tracker.onFrame = { [weak self] camera, time in self?.poseFrame(camera, at: time) }
+        tracker.onInterruption = { [weak self] in self?.controller.cameraInterrupted($0) }
+        tracker.onRun = { [weak self] in self?.controller.trackerRan(at: $0) }
+        tracker.onFailed = { [weak self] in self?.controller.cameraFailed() }
+        tracker.onFailureChanged = { [weak self] in
+            self?.cameraFailure = $0
+            self?.refreshOperating()
+        }
+        tracker.onRecord = { [weak record = sessionRecord] in record?.note($0) }
+        cameraFailure = tracker.failure
     }
 
     /// Runs `work` on the main queue after `seconds`; the returned closure cancels it.

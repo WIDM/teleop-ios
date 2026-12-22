@@ -131,7 +131,9 @@ held in a static), and when any code, tests included, reads
   `git status` to show.
 
 The camera recovery and wrist re-anchoring use fake camera runs and frame timestamps
-(`PoseTrackerTests`, `CameraMarkTests`, `AttitudeFrameTests`). The touch tests check that the failed taps explain
+(`PoseTrackerTests`, `CameraMarkTests`, `AttitudeFrameTests`), and so do a camera session that fails, its restarts and
+the arm's stop (`CameraFailureTests`, `CameraFailureModelTests`); that ARKit really recovers from a restart can only be
+seen on a phone. The touch tests check that the failed taps explain
 why they did not go and that a second contact still stops a move. The link tests check that the second slow
 sample stops a held control, with the cue enabled by the robot profile and the operator's aids setting.
 
@@ -176,6 +178,12 @@ session has its length too. A `tracker view` line says what the camera saw: `poi
 tracking is not normal it is written at the state's first frame, every second for ten seconds, then every ten; once when
 tracking turns normal, to compare with; and never twice within a second. `PoseTrackerTests` covers the lines and their
 times; the camera's real numbers can only be seen on a phone.
+
+A `tracker failed` line is written when ARKit ends the camera session with an error: `domain` and `code`, `next` (what
+the tracker does: `restart` with `in_s` and `attempt`, `gave_up`, `not_allowed`, or `ignored` when the session was
+already stopped), `underlying` (the error behind it, when there is one), `was` and `for_s` as above, and `text`, the
+system's own words. A `tracker run` line follows each restart. `tracker restart waits for the app to be active` and
+`tracker restart given up: no camera access` say why one did not come. `CameraFailureTests` covers them.
 
 A `touch` line is written as each touch lifts, wherever on the operating screen it came down; SwiftUI buttons take their
 own touches and write none. `x`, `y` and `zone` are where it came down (`gear`, `topBand`, `controlSurface`, `gap`,

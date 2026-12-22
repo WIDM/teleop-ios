@@ -1,4 +1,5 @@
 import ARKit
+import UIKit
 import simd
 
 /// What the tracker asks of the camera session: ARKit's own, or a stand-in that a test drives.
@@ -13,6 +14,16 @@ extension ARSession: CameraSession {
     func runResettingTracking() {
         run(ARWorldTrackingConfiguration(), options: [.resetTracking])
     }
+}
+
+/// What the tracker does about a camera session that failed, for the screen to say.
+enum CameraFailure: Equatable {
+    /// The tracker runs the session again by itself, after a short wait.
+    case restarting
+    /// No more restarts by itself. Leaving the operating screen or the app and coming back tries again.
+    case gaveUp
+    /// The system refuses the app the camera. Only the Settings app can change that.
+    case notAllowed
 }
 
 /// What the camera saw in one frame, for the record: with few points, a dark frame and a long exposure point at a covered
@@ -47,17 +58,35 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         let tracker = PoseTracker(
             session: session, isSupported: { ARWorldTrackingConfiguration.isSupported },
             cameraGranted: { AVCaptureDevice.authorizationStatus(for: .video) == .authorized },
-            clock: { ProcessInfo.processInfo.systemUptime })
+            clock: { ProcessInfo.processInfo.systemUptime },
+            appActive: { UIApplication.shared.applicationState == .active })
         session.delegate = tracker
         return tracker
     }()
+
+    /// The waits before each restart after a failure. Their count is the most restarts in `restartWindowS`.
+    static let restartDelaysS: [TimeInterval] = [1, 2, 4]
+    static let restartWindowS: TimeInterval = 60
 
     private let session: CameraSession
     private let supported: () -> Bool
     private let cameraGranted: () -> Bool
     private let clock: () -> TimeInterval
-    /// Whether the session runs now. Separate from what the screen wants, so a later camera grant can still start it.
+    private let appActive: () -> Bool
+    /// Runs work after a delay and returns its cancel.
+    private let later: (TimeInterval, @escaping () -> Void) -> () -> Void
+    /// Whether the session runs now, as far as the tracker knows: false once it failed. Separate from what the screen
+    /// wants, so a later camera grant can still start it.
     private var running = false
+    /// What the screen asked for last, also while the session is stopped by a failure.
+    private var wanted = false
+    /// The uptime read just before the newest run.
+    private var ranAt: TimeInterval = -.infinity
+    /// When the tracker restarted the session by itself, within the window.
+    private var restarts: [TimeInterval] = []
+    private var cancelRestart: (() -> Void)?
+    /// Set from a failure until the first frame of a later run, or until the screen no longer wants the session.
+    private(set) var failure: CameraFailure?
     /// Latest camera pose in world space; nil until tracking is normal.
     private(set) var current: simd_float4x4?
     /// Every frame: the camera pose while tracking is normal (nil otherwise), and the frame's timestamp on the
@@ -69,48 +98,71 @@ final class PoseTracker: NSObject, ARSessionDelegate {
     /// The tracker ran the session, with the uptime read just before it did. Every frame stamped after that time is
     /// from the new run, in its new world frame. A pause is not reported.
     var onRun: ((TimeInterval) -> Void)?
+    /// The session failed and stopped, and `current` is nil already: every move must end now. Called at each failure.
+    var onFailed: (() -> Void)?
+    /// `failure` changed.
+    var onFailureChanged: ((CameraFailure?) -> Void)?
     var onRecord: ((String) -> Void)?
     /// What the camera session is in now and since when, for the record only. `reported`: ARKit named it; otherwise it
-    /// is a run or an interruption that ARKit has named no state after.
+    /// is a run, an interruption or a failure that ARKit has named no state after.
     private var segment: (name: String, since: TimeInterval, reported: Bool)?
     /// When the record next wants what the camera sees; nil while it wants nothing.
     private var viewDueAt: TimeInterval?
     private var lastViewAt: TimeInterval?
 
-    /// `shared` gives ARKit's session and the device's own answers; a test gives a stand-in session, its answers and
-    /// its clock. The caller makes the tracker the session's delegate.
+    /// `shared` gives ARKit's session and the device's own answers; a test gives a stand-in session, its answers, its
+    /// clock and its own way to wait. The caller makes the tracker the session's delegate.
     init(
         session: CameraSession, isSupported: @escaping () -> Bool, cameraGranted: @escaping () -> Bool,
-        clock: @escaping () -> TimeInterval
+        clock: @escaping () -> TimeInterval, appActive: @escaping () -> Bool = { true },
+        later: @escaping (TimeInterval, @escaping () -> Void) -> () -> Void = AppModel.mainQueueLater
     ) {
         self.session = session
         supported = isSupported
         self.cameraGranted = cameraGranted
         self.clock = clock
+        self.appActive = appActive
+        self.later = later
         super.init()
     }
 
     var isSupported: Bool { supported() }
 
-    /// Safe to call again (route change, back to the foreground): it only starts or stops on a change.
+    /// Safe to call again (route change, back to the foreground): it only starts or stops on a change. After a failure
+    /// the session does not run, so a call with true runs it at once, and after `gaveUp` or `notAllowed` counts its
+    /// restarts anew.
     func setActive(_ active: Bool) {
+        wanted = active
+        if !active { forgetFailure() }
         let canRun = active && isSupported && cameraGranted()
         guard canRun != running else { return }
-        running = canRun
         if canRun {
-            let stamp = clock()
-            session.runResettingTracking()
-            segment = ("run", stamp, false)
-            viewDueAt = nil
-            onRecord?("tracker run stamp=\(stamp)")
-            onRun?(stamp)
+            if failure != nil, failure != .restarting {
+                restarts = []
+                setFailure(.restarting)
+            }
+            run()
         } else {
+            running = false
             session.pause()
             onRecord?("tracker pause" + closing())
             segment = nil
             viewDueAt = nil
             current = nil
         }
+    }
+
+    private func run() {
+        cancelRestart?()
+        cancelRestart = nil
+        running = true
+        let stamp = clock()
+        ranAt = stamp
+        session.runResettingTracking()
+        segment = ("run", stamp, false)
+        viewDueAt = nil
+        onRecord?("tracker run stamp=\(stamp)")
+        onRun?(stamp)
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -126,8 +178,15 @@ final class PoseTracker: NSObject, ARSessionDelegate {
 
     func sessionInterruptionEnded(_ session: ARSession) { interruptionEnded() }
 
+    func session(_ session: ARSession, didFailWithError error: Error) { failed(error) }
+
     /// A frame: its camera pose, whether tracking was normal for it, and its timestamp.
     func frameArrived(_ transform: simd_float4x4, tracked: Bool, stampedAt stamp: TimeInterval) {
+        if failure != nil {
+            // One captured before the failure, handed over late: its pose must not come back.
+            guard running, stamp > ranAt else { return }
+            setFailure(nil)
+        }
         current = tracked ? transform : nil
         onFrame?(current, stamp)
     }
@@ -142,7 +201,92 @@ final class PoseTracker: NSObject, ARSessionDelegate {
 
     func interruptionEnded() {
         onRecord?("tracker interruption ended")
+        // A failed session does not run, whatever ended: only a run and its first frame show that the camera is back.
+        if failure != nil, !running { return }
         onInterruption?(false)
+    }
+
+    /// The session failed; ARKit has paused it and reports nothing more until it is run again.
+    func failed(_ error: Error) {
+        let error = error as NSError
+        current = nil
+        guard wanted, running else {
+            // Handed over after a pause, or a second report of one failure.
+            onRecord?("tracker failed \(Self.words(error, next: "ignored"))")
+            return
+        }
+        running = false
+        let now = clock()
+        restarts.removeAll { now - $0 >= Self.restartWindowS }
+        let next = Self.next(after: error, restarts: restarts.count)
+        let delay = next == .restarting ? Self.restartDelaysS[restarts.count] : nil
+        let plan: String
+        switch next {
+        case .restarting:
+            plan = "restart in_s=\(delay ?? 0) attempt=\(restarts.count + 1)/\(Self.restartDelaysS.count)"
+        case .gaveUp: plan = "gave_up"
+        case .notAllowed: plan = "not_allowed"
+        }
+        onRecord?("tracker failed \(Self.words(error, next: plan, ended: closing()))")
+        segment = ("failed", now, false)
+        viewDueAt = nil
+        onFailed?()
+        setFailure(next)
+        if let delay { cancelRestart = later(delay) { [weak self] in self?.restart() } }
+    }
+
+    private func restart(waited: Bool = false) {
+        cancelRestart = nil
+        guard wanted, !running, failure == .restarting else { return }
+        guard isSupported, cameraGranted() else {
+            onRecord?("tracker restart given up: no camera access")
+            setFailure(.notAllowed)
+            return
+        }
+        guard appActive() else {
+            // Not counted as a restart. Coming back to the app runs the session at once (`setActive`).
+            if !waited { onRecord?("tracker restart waits for the app to be active") }
+            cancelRestart = later(Self.restartDelaysS[0]) { [weak self] in self?.restart(waited: true) }
+            return
+        }
+        restarts.append(clock())
+        run()
+    }
+
+    /// Without camera access or support for world tracking another run fails the same way.
+    private static func next(after error: NSError, restarts: Int) -> CameraFailure {
+        if error.domain == ARErrorDomain {
+            switch error.code {
+            case ARError.Code.cameraUnauthorized.rawValue: return .notAllowed
+            case ARError.Code.unsupportedConfiguration.rawValue: return .gaveUp
+            default: break
+            }
+        }
+        return restarts < restartDelaysS.count ? .restarting : .gaveUp
+    }
+
+    /// The error for the record, on one line. `ended` is the tracking state it ended (`closing`); the system's own text
+    /// comes last, as it has spaces.
+    private static func words(_ error: NSError, next: String, ended: String = "") -> String {
+        var words = "domain=\(error.domain) code=\(error.code) next=\(next)"
+        if let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+            words += " underlying=\(cause.domain)/\(cause.code)"
+        }
+        let text = error.localizedDescription.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return words + ended + " text=\(text.prefix(200))"
+    }
+
+    private func setFailure(_ new: CameraFailure?) {
+        guard failure != new else { return }
+        failure = new
+        onFailureChanged?(new)
+    }
+
+    private func forgetFailure() {
+        cancelRestart?()
+        cancelRestart = nil
+        restarts = []
+        setFailure(nil)
     }
 
     /// ARKit named a new tracking state. For the record only: what the app does goes by each frame's own state.

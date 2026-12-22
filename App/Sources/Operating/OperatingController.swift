@@ -58,13 +58,15 @@ final class OperatingController {
     private var wasStopped: Bool
     private var wasConnected: Bool
     private var wasBlocked: Bool
-    /// The app's belief that the camera is stopped: set by ARKit's report that it stopped the camera, cleared by its
-    /// report that it gave it back or by a frame that shows the camera runs again (`cameraFrame(stampedAt:)`).
+    /// The app's belief that the camera is stopped: set by ARKit's report that it stopped the camera or by a camera
+    /// session that failed, cleared by ARKit's report that it gave the camera back or by a frame that shows the camera runs again (`cameraFrame(stampedAt:)`).
     private var cameraStopped = false
     /// The newest report that the camera stopped, on the uptime clock.
     private var markSetAt: TimeInterval?
     /// The tracker's newest run of the camera session, with the time read just before it.
     private var lastRunAt: TimeInterval?
+    /// The camera session failed and the tracker has not run it since.
+    private var failedSinceRun = false
     /// Which run of the phone's tracking the attitude samples come from, as the input rules are told: one more at each
     /// run and at each camera stop.
     private(set) var attitudeFrame = 0
@@ -415,10 +417,22 @@ final class OperatingController {
         startAttitudeFrame(since: now())
     }
 
+    /// The camera session failed and stopped: every hold ends as at an interruption. ARKit reports no end of a failure,
+    /// so the tracker's next run stands in for it (`trackerRan(at:)`).
+    func cameraFailed() {
+        failedSinceRun = true
+        cameraInterrupted(true)
+    }
+
     /// The tracker ran the camera session; `time` was read just before the run. The run has a world frame of its own,
     /// so the attitude samples start a new frame.
     func trackerRan(at time: TimeInterval) {
         lastRunAt = time
+        if failedSinceRun {
+            failedSinceRun = false
+            // A key let go while the camera was stopped may never have said so: every input held until now is stale.
+            feed([.becameActive], at: now())
+        }
         startAttitudeFrame(since: time)
     }
 

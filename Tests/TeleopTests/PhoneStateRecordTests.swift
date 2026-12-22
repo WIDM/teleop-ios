@@ -507,8 +507,9 @@ final class PhoneStateRecordTests: XCTestCase {
 
     // MARK: All the lines together
 
-    /// Everything that writes one of the lines above, on a live link: folds, sizes, touches, tracking states, a key
-    /// the system cancels, a move that ends as too fast and one refused for how the phone is held.
+    /// Everything that writes one of the lines above, on a live link: folds, sizes, touches, tracking states, a camera
+    /// session that fails, a key the system cancels, a move that ends as too fast and one refused for how the phone is
+    /// held.
     private func writeEveryLine(_ transport: KeepingTransport, record: SessionRecord) {
         time = 100
         camera = TestPose.portrait
@@ -533,6 +534,9 @@ final class PhoneStateRecordTests: XCTestCase {
         tracker.interrupted()
         tracker.interruptionEnded()
         tracker.trackingChanged(to: .limited(.insufficientFeatures))
+        tracker.setActive(false)
+        tracker.setActive(true)
+        tracker.failed(ARError(.sensorFailed))
         tracker.setActive(false)
 
         tap(model, 6, 20)
@@ -563,7 +567,8 @@ final class PhoneStateRecordTests: XCTestCase {
 
     private static let newLines = [
         "hinge status=", "surface size=", "posture source=", "tracker tracking ", "tracker view ", "tracker pause ",
-        "tracker interrupted ", "link: speeds before too fast ", "key upper down", "key upper up ", "touch x=",
+        "tracker interrupted ", "tracker failed ", "link: speeds before too fast ", "key upper down", "key upper up ",
+        "touch x=",
     ]
 
     /// The messages without the telemetry's readings of the device's own clock, which no two runs share.

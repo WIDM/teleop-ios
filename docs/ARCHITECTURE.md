@@ -343,6 +343,14 @@ How the raw inputs arrive, all on the main queue:
 - **Interruptions.** ARKit stopping the camera (`PoseTracker.onInterruption`) and the app leaving the active state
   (`AppModel.activeChanged`) end every hold. While the camera is stopped no tap on the guide is taken either
   ("Tap-to-go" below).
+- **Camera failures.** ARKit can also end the session with an error (`PoseTracker.failed`), after which it reports
+  nothing until the session is run again. The tracker forgets the pose, and every hold ends as at an interruption
+  (`onFailed`, `OperatingController.cameraFailed`). The tracker then runs the session again by itself after 1, 2 and
+  4 seconds, at most three times in 60 seconds, and only while the app is active; the first frame of the new run shows
+  the camera is back. An input held across the failure is dead until released, as after an interruption: its release
+  may never have reached the app. Without camera access, or once the restarts are used up, the tracker waits:
+  leaving the operating screen or the app and coming back tries again with a fresh count. `AppModel.cameraFailure` says
+  which of these it is; the operating screen shows that the camera stopped.
 
 `OperatingController` is the only place where these become commands. It feeds keys, touches, attitude samples and a
 30 Hz tick to `InputArbiter` (schemes A and B) and the pad to `ButtonArbiter`, each time with the facts of the
@@ -991,7 +999,8 @@ their `voice_check` lines and write none of these (docs/PROTOCOL.md).
 
 **Limits.** The volume keys reach the app from iOS 17.2 (`VolumeKeyInput.swift`) and the app runs from 17.0: on 17.0
 and 17.1 a spoken move is ended by a touch, the microphone or STOP, as every hold is there. The same holds on a phone
-whose camera never ran (camera access denied): the mark `isCameraStopped` is set only by an interruption.
+whose camera never ran (camera access denied): the mark `isCameraStopped` is set only by an
+interruption or by the failure of a session that ran.
 
 ### Continuous listening
 
