@@ -41,13 +41,13 @@ Checked by tests and on iPhone simulators, which have no camera; nothing here ha
   on the guide, the jaws and spoken moves still work. A touch within 12 pt of the screen's edge, about 2 mm, still does
   nothing, on the gear too. The restart after a camera failure has not been seen on a phone, where a failure cannot be
   brought about on purpose. If a restart is followed by neither a picture nor another failure, the screen stays at
-  "Camera stopped"; only leaving the operating screen and coming back, as opening and closing Settings does, tries
-  again, and leaving the app and coming back does not. A jaw move with a volume key, or a reset countdown, begun while
-  the camera is stopped ends each time the camera is started again by itself: let go and press again. The fold's status
-  is only recorded: the arm still stops when the screen changes size, not when the fold begins to move. Two layout
-  faults in buttons mode are known and left: on the inner screen Fine and Coarse reach 4.4 pt into the gap above STOP
-  while the robot is stopped and the line about recording shows, and on a 320 by 568 pt screen they cover part of STOP
-  while the release or the Reconnect button shows (`STATUS.md`).
+  "Camera stopped": the app itself runs the camera again only after leaving the operating screen and coming back, as
+  opening and closing Settings does. A jaw move with a volume key or a touch on the control surface, or a reset
+  countdown, begun while the camera is stopped ends each time the camera is started again by itself: let go and press
+  again. The fold's status is only recorded: the arm still stops when the screen changes size, not when the fold begins
+  to move. Two layout faults in buttons mode are known and left: on the inner screen Fine and Coarse reach 4.4 pt into
+  the gap above STOP while the robot is stopped and the line about recording shows, and on a 320 by 568 pt screen they
+  cover part of STOP while the release or the Reconnect button shows (`STATUS.md`).
 
 ## 1.12.0 (2026-12-17)
 

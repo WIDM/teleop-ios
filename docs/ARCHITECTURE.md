@@ -361,10 +361,10 @@ How the raw inputs arrive, all on the main queue:
   4 seconds, at most three times in 60 seconds, and only while the app is active; the first frame of the new run shows
   the camera is back. An input held across the failure is dead until released, as after an interruption: its release
   may never have reached the app. The jaws need no camera, so a jaw hold can begin before the camera is back; the next
-  failure ends it, and the next restart does when a volume key holds it. Without camera access, or once the restarts are used up, the tracker waits:
-  leaving the operating screen or the app and coming back tries again with a fresh count. `AppModel.cameraFailure` says
-  which of these it is; the operating screen shows that the camera stopped and, when no restart comes by itself, what
-  to do.
+  failure ends it, and the next restart does when a volume key or a touch on the control surface holds it. Without
+  camera access, or once the restarts are used up, the tracker waits: leaving the operating screen or the app and
+  coming back tries again with a fresh count. `AppModel.cameraFailure` says which of these it is; the operating screen
+  shows that the camera stopped and, when no restart comes by itself, what to do.
 
 `OperatingController` is the only place where these become commands. It feeds keys, touches, attitude samples and a
 30 Hz tick to `InputArbiter` (schemes A and B) and the pad to `ButtonArbiter`, each time with the facts of the
