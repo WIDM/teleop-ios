@@ -1,8 +1,33 @@
+import AVKit
 import simd
 import TeleopCore
 import UIKit
 import XCTest
 @testable import Teleop
+
+/// A server that keeps what the app sends.
+private final class KeepingTransport: LinkTransport {
+    var onText: ((String) -> Void)?
+    var onClose: (() -> Void)?
+    private(set) var sent: [[String: Any]] = []
+    func open() {}
+    func close() {}
+    func send(_ text: String) {
+        sent.append(try! JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any])
+    }
+
+    func server(_ type: String, _ payload: [String: Any]) {
+        let message: [String: Any] = ["v": 1, "type": type, "ts": 0, "seq": 0, "payload": payload]
+        onText?(String(data: try! JSONSerialization.data(withJSONObject: message), encoding: .utf8)!)
+    }
+
+    var types: [String] { sent.compactMap { $0["type"] as? String } }
+    /// The payloads of the timing telemetry of one kind.
+    func events(_ kind: String) -> [[String: Any]] {
+        sent.filter { $0["type"] as? String == "telemetry" }.compactMap { $0["payload"] as? [String: Any] }
+            .filter { $0["kind"] as? String == kind }
+    }
+}
 
 /// The lines the phone's record keeps about the phone itself: how it is folded, what its screen is and how it is
 /// held. They are written to the file only.
@@ -12,6 +37,7 @@ final class PhoneStateRecordTests: XCTestCase {
     private var time: TimeInterval = 100
     private var camera: simd_float4x4? = TestPose.portrait
     private var savedMode: String?
+    private var savedAddress: Any?
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory
@@ -21,10 +47,12 @@ final class PhoneStateRecordTests: XCTestCase {
         time = 100
         camera = TestPose.portrait
         savedMode = UserDefaults.standard.string(forKey: AppModel.controlModeKey)
+        savedAddress = UserDefaults.standard.object(forKey: AppModel.serverAddressKey)
     }
 
     override func tearDown() {
         UserDefaults.standard.set(savedMode, forKey: AppModel.controlModeKey)
+        UserDefaults.standard.set(savedAddress, forKey: AppModel.serverAddressKey)
         record = nil
         try? FileManager.default.removeItem(at: folder)
         super.tearDown()
@@ -269,6 +297,95 @@ final class PhoneStateRecordTests: XCTestCase {
             lines("posture ").first?.hasPrefix(
                 "posture source=refused right_y=none view_y=none top_y=none sideways=none face_down=none"
                     + " upside_down=none ") == true)
+    }
+
+    // MARK: The volume keys
+
+    /// On a server that asks for timing telemetry, in the scheme where the upper key moves the arm.
+    private func makeLinkedModel(_ transport: KeepingTransport, record: SessionRecord) -> AppModel {
+        var events = 0
+        let timing = ExperimentTiming(
+            clientClockID: "phone-clock", now: { 7_000_000_000 },
+            makeID: {
+                events += 1
+                return "event-\(events)"
+            })
+        let model = AppModel(
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: NoSpeech(),
+            pose: { [unowned self] in camera }, liveLink: true,
+            makeTransport: { _ in transport }, makeObserverTransport: { _ in SilentTransport() },
+            nowMs: { [unowned self] in Int((time * 1000).rounded()) }, inputClock: { [unowned self] in time },
+            assistOn: true, lockChoice: .off, sessionRecord: record, experimentTiming: timing)
+        model.interfaceOrientation = { .landscapeLeft }
+        model.controlMode = .screenTurns
+        model.session.state.serverAddress = "100.64.0.1:8765"
+        model.connect()
+        transport.server("welcome", ["telemetry_version": 1, "server_clock_id": "s", "connection_id": "c"])
+        transport.server("state", ["estop": false, "ik": "ok", "gripper": "open"])
+        return model
+    }
+
+    func testAVolumeKeyRecordsHowLongAndHowItEnded() {
+        let model = makeOperatingModel()
+        model.keyEvent(.lower, down: true)
+        time += 0.013
+        model.keyEvent(.lower, down: false)
+        time += 1
+        model.keyEvent(.upper, down: true)
+        time += 0.219
+        model.keyEvent(.upper, down: false, cancelled: true)
+        model.keyEvent(.upper, down: false)
+        XCTAssertEqual(
+            lines("key "),
+            [
+                "key lower down",
+                "key lower up held_ms=13 end=released",
+                "key upper down",
+                "key upper up held_ms=219 end=cancelled",
+                "key upper up held_ms=none end=released",
+            ])
+    }
+
+    func testEachKeyIsTimedOnItsOwn() {
+        let model = makeOperatingModel()
+        model.keyEvent(.upper, down: true)
+        time += 0.5
+        model.keyEvent(.lower, down: true)
+        time += 0.25
+        model.keyEvent(.upper, down: false)
+        time += 0.25
+        model.keyEvent(.lower, down: false)
+        XCTAssertEqual(
+            lines("key ").filter { $0.contains(" up ") },
+            ["key upper up held_ms=750 end=released", "key lower up held_ms=500 end=released"])
+    }
+
+    func testACancelledKeyStillEndsTheHoldAsAReleaseDoes() {
+        for cancelled in [false, true] {
+            let transport = KeepingTransport()
+            let model = makeLinkedModel(transport, record: record)
+            time += 0.1
+            model.keyEvent(.upper, down: true)
+            XCTAssertTrue(model.session.state.armMoving)
+            XCTAssertEqual(transport.types.last { $0.hasPrefix("pose_") }, "pose_start")
+            time += 0.5
+            model.keyEvent(.upper, down: false, cancelled: cancelled)
+            XCTAssertFalse(model.session.state.armMoving)
+            XCTAssertEqual(transport.types.last { $0.hasPrefix("pose_") }, "pose_stop")
+            let edges = transport.events("key_edge").compactMap { $0["details"] as? NSDictionary }
+            XCTAssertEqual(
+                edges, [["key": "upper", "down": true], ["key": "upper", "down": false]],
+                "the server is told what it was told before")
+            model.link.closeQuietly()
+        }
+        XCTAssertEqual(lines("key upper up ").map { $0.hasSuffix("end=cancelled") }, [false, true])
+    }
+
+    func testTheCaptureEventsPhases() throws {
+        guard #available(iOS 17.2, *) else { throw XCTSkip("the system has no capture events before iOS 17.2") }
+        XCTAssertTrue(VolumeKeyEdge.of(.began) == (down: true, cancelled: false))
+        XCTAssertTrue(VolumeKeyEdge.of(.ended) == (down: false, cancelled: false))
+        XCTAssertTrue(VolumeKeyEdge.of(.cancelled) == (down: false, cancelled: true))
     }
 
     func testTheHingesWords() {

@@ -182,6 +182,12 @@ When a hold ends because the phone moved too fast, `link: speeds before too fast
 `dt_ms` the time each was measured over. One jump after slow speeds looks like the tracked position leaping, speeds that
 climb like a fast hand. The limit and the ending are unchanged (`LiveLinkTests`).
 
+A volume key writes `key upper down` or `key lower down` when it goes down and `key ... up` when it comes up, with
+`held_ms`, the milliseconds between the two (`none` without a press before it), and `end`: `released`, or `cancelled` when
+the system took the press back. Both end a hold alike, and the `key_edge` telemetry is the same for both. A press with no
+`up` line lost its release, as when the app is left with the key held. The times are when the events reached the app, so
+a few milliseconds can also mean that the main thread was busy and got the press and the release together.
+
 During translation, `motion` records appear at most once per second. They distinguish requested link-frame
 offsets, sent offsets and base-frame targets, and measured arm positions, all in metres. Each retained request
 or update has its own age; measured age is time since local receipt, not network latency. Cap, resync and held-back

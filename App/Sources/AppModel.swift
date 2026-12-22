@@ -21,6 +21,8 @@ final class AppModel {
     @ObservationIgnored private var surfaceLines = LineLimiter(perMinute: 20)
     /// The newest camera frame's timestamp, tracked or not, for the record only.
     @ObservationIgnored private var lastFrameAt: TimeInterval?
+    /// When each volume key now down went down, for the record only.
+    @ObservationIgnored private var keyDownAt: [InputKey: TimeInterval] = [:]
     /// The interface orientation, for the record only; a test gives its own.
     @ObservationIgnored var interfaceOrientation: () -> UIInterfaceOrientation = InterfaceReading.current
 
@@ -1272,8 +1274,10 @@ final class AppModel {
 
     // MARK: Raw inputs from the device
 
-    /// A volume key's capture event: `down` for began, false for ended or cancelled.
-    func keyEvent(_ key: InputKey, down: Bool) {
+    /// A volume key's capture event: `down` for began, false for ended or cancelled. `cancelled`: the system took the
+    /// press back; it acts as a release does and only the record tells them apart.
+    func keyEvent(_ key: InputKey, down: Bool, cancelled: Bool = false) {
+        recordKey(key, down: down, cancelled: cancelled)
         experimentTiming.event(kind: "key_edge", details: ["key": String(describing: key), "down": down])
         if down {
             suspendVoiceListening()
@@ -1281,6 +1285,23 @@ final class AppModel {
         }
         controller.key(key, down: down)
         if !down { resumeVoiceListening() }
+    }
+
+    /// A press and a release are a line each, so a release that never comes shows. The times are when the events reached
+    /// the app: `AVCaptureEvent` carries none of its own.
+    private func recordKey(_ key: InputKey, down: Bool, cancelled: Bool) {
+        guard sessionRecord.url != nil else { return }
+        let now = controller.now()
+        guard !down else {
+            keyDownAt[key] = now
+            sessionRecord.noteLater { "key \(key) down" }
+            return
+        }
+        let held = keyDownAt.removeValue(forKey: key).map { (now - $0) * 1000 }
+        sessionRecord.noteLater {
+            "key \(key) up held_ms=\(held.map { RecordNumber.fixed($0, 0) } ?? "none")"
+                + " end=\(cancelled ? "cancelled" : "released")"
+        }
     }
 
     /// An ARKit frame: the camera's transform while tracking is normal, nil otherwise, and the frame's timestamp. Any

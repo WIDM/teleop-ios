@@ -114,8 +114,9 @@ plays reads this record; its one reader is Settings' Share log (below).
 It retains each control-surface touch's starting point, the panel it began over, its duration and farthest travel,
 along with camera, slow-link, settings, screen and speech events, each new size of the operating screen with the one
 before it, the readings behind every refusal or ending for how the phone is held (`PhonePosture.Tilt`, which the rule
-itself judges by), the last speeds of a hold that ended as too fast, and each new status of an iPhone Duo's fold, which
-is recorded and decides nothing. The camera events say how long each tracking state lasted, from ARKit's own reports of
+itself judges by), the last speeds of a hold that ended as too fast, each press and release of a volume key with how
+long it was held, and each new status of an iPhone Duo's fold, which is recorded and decides nothing. A press the system
+cancels ends like a release; the record alone tells them apart. The camera events say how long each tracking state lasted, from ARKit's own reports of
 a change, and sample what the camera saw while tracking was not normal; what the app does goes by each frame's state
 instead (`PoseTracker`). Addresses are masked before writing. The record is `Documents/session.log`, appended across
 launches and set aside as `session.1.log` when it reaches 2 MB (`SessionRecord`).
