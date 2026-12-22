@@ -167,6 +167,16 @@ which limits of `PhonePosture` they pass; any one of them refuses, and all are w
 newest camera frame, and `screen`, `interface`, `hinge` and `hinge_deg` are as above. The rule and the line read the same
 `PhonePosture.Tilt`; `testTheTiltReadingJudgesExactlyAsTheRuleBefore` holds it to a copy of the 1.12.0 rule.
 
+A `tracker tracking` line is written each time ARKit reports a new tracking state, with its reason when tracking is
+limited. It ends with `was` and `for_s`: the state that ended and how many seconds it lasted. `was=run` and
+`was=interrupted` count from the camera's start and from its interruption to the first state after it. `tracker pause`
+and `tracker interrupted` end with the same two fields when a state was reported before them, so the last state of a
+session has its length too. A `tracker view` line says what the camera saw: `points` (the feature points ARKit found),
+`light` (its light estimate, about 1000 in a well lit room), `exposure_ms`, and the `state` with its length so far. While
+tracking is not normal it is written at the state's first frame, every second for ten seconds, then every ten; once when
+tracking turns normal, to compare with; and never twice within a second. `PoseTrackerTests` covers the lines and their
+times; the camera's real numbers can only be seen on a phone.
+
 During translation, `motion` records appear at most once per second. They distinguish requested link-frame
 offsets, sent offsets and base-frame targets, and measured arm positions, all in metres. Each retained request
 or update has its own age; measured age is time since local receipt, not network latency. Cap, resync and held-back

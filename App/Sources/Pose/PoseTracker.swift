@@ -15,6 +15,30 @@ extension ARSession: CameraSession {
     }
 }
 
+/// What the camera saw in one frame, for the record: with few points, a dark frame and a long exposure point at a covered
+/// lens or a dark room, ordinary light at a plain surface.
+struct CameraView {
+    /// Feature points ARKit found; nil when it gave none.
+    var points: Int?
+    /// ARKit's estimate of the scene's light in lumens, 1000 being a well lit room.
+    var light: Double?
+    var exposureMs: Double
+
+    var words: String {
+        "points=\(points.map(String.init) ?? "none") light=\(light.map { RecordNumber.fixed($0, 0) } ?? "none")"
+            + " exposure_ms=\(RecordNumber.fixed(exposureMs, 1))"
+    }
+}
+
+extension CameraView {
+    init(_ frame: ARFrame) {
+        self.init(
+            points: frame.rawFeaturePoints?.points.count,
+            light: frame.lightEstimate.map { Double($0.ambientIntensity) },
+            exposureMs: frame.camera.exposureDuration * 1000)
+    }
+}
+
 /// Phone pose from ARKit world tracking, as in COBALT. The session also keeps the camera in use,
 /// which iOS requires before it sends volume-key capture events.
 final class PoseTracker: NSObject, ARSessionDelegate {
@@ -46,6 +70,12 @@ final class PoseTracker: NSObject, ARSessionDelegate {
     /// from the new run, in its new world frame. A pause is not reported.
     var onRun: ((TimeInterval) -> Void)?
     var onRecord: ((String) -> Void)?
+    /// What the camera session is in now and since when, for the record only. `reported`: ARKit named it; otherwise it
+    /// is a run or an interruption that ARKit has named no state after.
+    private var segment: (name: String, since: TimeInterval, reported: Bool)?
+    /// When the record next wants what the camera sees; nil while it wants nothing.
+    private var viewDueAt: TimeInterval?
+    private var lastViewAt: TimeInterval?
 
     /// `shared` gives ARKit's session and the device's own answers; a test gives a stand-in session, its answers and
     /// its clock. The caller makes the tracker the session's delegate.
@@ -70,27 +100,26 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         if canRun {
             let stamp = clock()
             session.runResettingTracking()
+            segment = ("run", stamp, false)
+            viewDueAt = nil
             onRecord?("tracker run stamp=\(stamp)")
             onRun?(stamp)
         } else {
             session.pause()
-            onRecord?("tracker pause")
+            onRecord?("tracker pause" + closing())
+            segment = nil
+            viewDueAt = nil
             current = nil
         }
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         frameArrived(frame.camera.transform, tracked: frame.camera.trackingState.isNormal, stampedAt: frame.timestamp)
+        viewIfDue { CameraView(frame) }
     }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
-        let state: String
-        switch camera.trackingState {
-        case .normal: state = "normal"
-        case .notAvailable: state = "not available"
-        case .limited(let reason): state = "limited \(reason)"
-        }
-        onRecord?("tracker tracking \(state)")
+        trackingChanged(to: camera.trackingState)
     }
 
     func sessionWasInterrupted(_ session: ARSession) { interrupted() }
@@ -104,7 +133,9 @@ final class PoseTracker: NSObject, ARSessionDelegate {
     }
 
     func interrupted() {
-        onRecord?("tracker interrupted")
+        onRecord?("tracker interrupted" + closing())
+        segment = ("interrupted", clock(), false)
+        viewDueAt = nil
         current = nil
         onInterruption?(true)
     }
@@ -113,12 +144,64 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         onRecord?("tracker interruption ended")
         onInterruption?(false)
     }
+
+    /// ARKit named a new tracking state. For the record only: what the app does goes by each frame's own state.
+    func trackingChanged(to state: ARCamera.TrackingState) {
+        let now = clock()
+        onRecord?("tracker tracking \(state.words)" + (segment.map { Self.ended($0, at: now) } ?? ""))
+        segment = (state.name, now, true)
+        // A second after the last one at the soonest, however fast the states change.
+        viewDueAt = max(now, lastViewAt.map { $0 + 1 } ?? now)
+    }
+
+    /// Records what the camera sees when it is due: once when tracking turns normal, to compare with; otherwise as the
+    /// state begins, every second for its first ten, then every ten. `view` is read only then.
+    func viewIfDue(_ view: () -> CameraView) {
+        guard let viewDueAt, let segment, let onRecord else { return }
+        let now = clock()
+        guard now >= viewDueAt else { return }
+        let lasted = now - segment.since
+        onRecord("tracker view \(view().words) state=\(segment.name) for_s=\(RecordNumber.fixed(lasted, 3))")
+        lastViewAt = now
+        let isNormal = segment.name == ARCamera.TrackingState.normal.name
+        self.viewDueAt = isNormal ? nil : now + (lasted < 10 ? 1 : 10)
+    }
+
+    /// ` was=<state> for_s=<seconds>` for the state that ends now; empty unless ARKit named it.
+    private func closing() -> String {
+        guard let segment, segment.reported else { return "" }
+        return Self.ended(segment, at: clock())
+    }
+
+    private static func ended(_ segment: (name: String, since: TimeInterval, reported: Bool), at now: TimeInterval)
+        -> String
+    {
+        " was=\(segment.name) for_s=\(RecordNumber.fixed(now - segment.since, 3))"
+    }
 }
 
 extension ARCamera.TrackingState {
     fileprivate var isNormal: Bool {
         if case .normal = self { return true }
         return false
+    }
+
+    /// The state as the record's line starts with it.
+    fileprivate var words: String {
+        switch self {
+        case .normal: return "normal"
+        case .notAvailable: return "not available"
+        case .limited(let reason): return "limited \(reason)"
+        }
+    }
+
+    /// The state as one word, for a `key=value` field.
+    fileprivate var name: String {
+        switch self {
+        case .normal: return "normal"
+        case .notAvailable: return "not_available"
+        case .limited(let reason): return "limited(\(reason))"
+        }
     }
 }
 
