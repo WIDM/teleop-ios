@@ -14,6 +14,12 @@ final class AppModel {
     @ObservationIgnored private var recordedTouches: [Int: RecordedTouch] = [:]
     @ObservationIgnored private var lastRecordedLift: TimeInterval?
     @ObservationIgnored private var recentRoundTrips: [Int] = []
+    /// The fold's last report and when its status changed, for the record only.
+    @ObservationIgnored private var hinge = HingeReading.unknown
+    @ObservationIgnored private var hingeSince: TimeInterval?
+    @ObservationIgnored private var hingeLines = LineLimiter(perMinute: 20)
+    /// The interface orientation, for the record only; a test gives its own.
+    @ObservationIgnored var interfaceOrientation: () -> UIInterfaceOrientation = InterfaceReading.current
 
     private struct RecordedTouch {
         let point: SIMD2<Double>
@@ -610,6 +616,32 @@ final class AppModel {
         surfaceLayout = layout
         controller.layoutChanged(layout)
         refreshOperating()
+    }
+
+    /// The fold's report changed. Written to the phone's record when its status is a new one; nothing else reads it.
+    func hingeChanged(_ reading: HingeReading) {
+        let old = hinge
+        hinge = reading
+        guard old.status != reading.status || hingeSince == nil else { return }
+        let now = controller.now()
+        let lasted = hingeSince.map { RecordNumber.fixed(now - $0, 3) } ?? "none"
+        hingeSince = now
+        guard sessionRecord.url != nil, let skipped = hingeLines.admit(at: now) else { return }
+        let screen = screenWords()
+        sessionRecord.noteLater {
+            "hinge status=\(reading.status) deg=\(reading.degreesWords) was=\(old.status) for_s=\(lasted)"
+                + " \(screen) skipped=\(skipped)"
+        }
+    }
+
+    /// `screen=951.0x669.0 interface=portrait`, for the record; `screen=none` before the operating screen's first size.
+    private func screenWords() -> String {
+        let screen = surfaceLayout.map(Self.sizeWords) ?? "none"
+        return "screen=\(screen) interface=\(InterfaceReading.name(interfaceOrientation()))"
+    }
+
+    private static func sizeWords(_ layout: SurfaceLayout) -> String {
+        RecordNumber.fixed(layout.width, 1) + "x" + RecordNumber.fixed(layout.height, 1)
     }
 
     /// The operating screen: where the guide's view from above is drawn, or nil when it is not.

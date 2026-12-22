@@ -99,7 +99,7 @@ where a press the session accepts goes live at once and no message is sent.
 | `VolumeKeys/` | The volume keys' raw press and release events. |
 | `Input/` | `TouchSurfaceView`, a UIKit view that reports every raw touch with its radius and time. |
 | `Pose/` | `PoseTracker`: the phone's position and attitude from ARKit world tracking. |
-| `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), which also makes the copy that Settings' Share log hands to the share sheet, and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
+| `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), which also makes the copy that Settings' Share log hands to the share sheet, `HingeReader` and `PhoneState`, the fold's state and the interface orientation for that record, and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
 | `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceListener`: the one listen the voice check and voice fine control share (below). `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). `VoiceControlModel` and `VoiceControlWords`: voice fine control's switch, its listen, its hand-over to the spoken door, its result and its words (below). |
 | `Haptics/`, `Audio/` | `CuePlayer`, and the players it drives: Core Haptics patterns, three synthesised sounds, and speech. The players play what they are told and decide nothing. |
 | `Localization/`, `Permissions/`, `Theme/` | The in-app language choice, the camera permission request, colours and sizes. |
@@ -112,7 +112,8 @@ interruption, a frame stamped after the restart clears the interruption notice e
 The diagnostic record receives the app's events on a background write queue. Nothing the app decides, sends, shows or
 plays reads this record; its one reader is Settings' Share log (below).
 It retains each control-surface touch's starting point, the panel it began over, its duration and farthest travel,
-along with camera, slow-link, settings, screen and speech events. Addresses are masked before writing. The record is
+along with camera, slow-link, settings, screen and speech events, and each new status of an iPhone Duo's fold, which is
+recorded and decides nothing. Addresses are masked before writing. The record is
 `Documents/session.log`, appended across launches and set aside as `session.1.log` when it reaches 2 MB
 (`SessionRecord`).
 

@@ -17,6 +17,8 @@ struct RootView: View {
         .id(model.language)
         // After the id, so a language change does not rebuild it and drop a sheet that is open.
         .background { LogSharePresenter(shown: model.logShareShown, ended: { model.logShareEnded($0) }) }
+        // Here and not on the operating screen: a fold often lands on another screen.
+        .background { HingeReader { model.hingeChanged($0) } }
         .foregroundStyle(TeleopColors.textPrimary)
         // The colours are fixed, so system parts (Settings' form, text fields) must not turn dark with the phone. The
         // operating screen's dark top band needs the light status bar, which iOS 17 and 18 give only to a dark scheme.

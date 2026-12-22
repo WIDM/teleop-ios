@@ -145,6 +145,14 @@ reached from the share sheet's Save to Files). The unit-test host has no record 
 of a pull request does not run it: start the workflow by hand with Default (`ios.yml`, `workflow_dispatch`), or read
 the nightly Default run on the default branch.
 
+A `hinge` line is written each time the fold's status changes, never for a change of angle alone, and at most 20 times
+a minute: `status` (`closed`, `partially_open`, `fully_open`, `unknown`, or `none` when the system reports no hinge),
+`deg` (the angle in degrees), `was` and `for_s` (the status before it and how many seconds it lasted), `screen` (the
+operating screen's last size in points), `interface` (the interface orientation, not how the phone is held) and
+`skipped` (lines held back by the limit since the last one). Systems before iOS 27.1 write none. An iPhone that does not
+fold may write `closed` at 0 degrees; the `launch` line's `device` tells them apart. `PhoneStateRecordTests` covers
+the line; that a real hinge reports can only be seen on an iPhone Duo or its simulator.
+
 During translation, `motion` records appear at most once per second. They distinguish requested link-frame
 offsets, sent offsets and base-frame targets, and measured arm positions, all in metres. Each retained request
 or update has its own age; measured age is time since local receipt, not network latency. Cap, resync and held-back
