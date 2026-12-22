@@ -258,9 +258,14 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
 - A phone that lies on the table in a phone mode shows "Back camera can't see" although taps on the guide, the jaws and
   spoken moves still work.
 - Without camera access the screen says "Available" in the phone modes, though the phone cannot move the arm. "Camera
-  stopped" shows only when a camera that ran stops or fails.
+  stopped" shows only when a camera that ran stops or fails. Under it "Allow the camera in iOS Settings" goes back to
+  the ordinary line, "Volume keys change the volume", once the app's own Settings has been opened and closed.
 - A touch that begins within 12 pt of the left or right edge (about 2 mm) does nothing on the gear, the top band or the
   control surface, so that a hand round the phone presses nothing.
+- In the record on the phone, a touch dropped for beginning at the screen's edge is written `drop=palm`, not
+  `side_edge`, when it grew as wide as a palm before it lifted. Its `x`, where it came down, tells the two apart.
+- As the operating screen opens on an iPhone Duo's outer screen, the gear is drawn at the left edge until the system has
+  reported the corner it keeps, and then 12 pt further in. The area that answers is the same before and after.
 - The fold's status is recorded and stops nothing. The arm stops when the screen changes size, which comes after the
   phone began to fold; a follow goes on until then.
 - In buttons mode Fine and Coarse can reach too far down. On an iPhone Duo's inner screen, while the robot is stopped
