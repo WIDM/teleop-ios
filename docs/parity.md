@@ -129,8 +129,10 @@ reset only.
   are level with it.
 - In Buttons, Up starts 8 pt under the corner and shares the rest of its column with Down.
 - STOP runs to both edges of the screen.
-- The app draws the gear, and "Hold to reset" beside it, 12 pt further right than frames D1 to D4 do. The frames have
-  not been moved yet.
+- The gear is drawn 12 pt in from the left edge, past the strip where a touch is dropped, with "Hold to reset" beside
+  it, in the frames as in the app.
+- The line about recording, centred in the room right of the gear, is about 5 pt further left in the frames than in the
+  app.
 
 The positions were measured on the app's pictures of these four states on the iPhone Duo simulator (iOS 27.1). A note
 beside the frames (node `435:920`) gives the frame's size, the corner's size and the rules above, and says that a
@@ -154,8 +156,10 @@ hand; E3 Buttons, ready; E4 Fine controls open on Move; E5 stopped, with the rel
 - While stopped, not connected or with the link lost, both views are on the half for looking, and the words and the
   button are on the other.
 - The top band and STOP run across both halves.
-- The app draws the gear, and "Hold to reset" beside it, 39 pt further right than frames E1 to E5 do, clear of the
-  glass's rounded corner. The frames have not been moved yet.
+- The gear is drawn 39 pt in from the left edge, clear of the glass's rounded corner, with "Hold to reset" beside it,
+  in the frames as in the app.
+- The line about recording, centred in the room right of the gear, is about 18 pt further left in the frames than in
+  the app.
 
 The positions were measured on the app's pictures on the iPhone Duo simulator (iOS 27.1). A note beside the frames
 (node `439:1484`) gives these rules and what the Android build should ask its own system.
@@ -177,7 +181,13 @@ Not drawn: Android frames, the Wrist page, and the voice row on this screen.
 ## The phone's position not known, in 1.12.1
 
 While the phone's position is not known, the phone modes say why and what to do in the place of "Available" (可操作), in
-the amber of a refusal, until it is known again. No frame draws these words yet.
+the amber of a refusal, until it is known again. Frames O20 to O20b draw the three reasons, and O20c and O20d the
+stopped camera that does not start again by itself, as an iPhone, an Android and a Traditional Chinese frame each:
+
+- O20, the back camera sees too little; O20a, the phone moves too fast; O20b, tracking starts or finds its place again:
+  the word and the line under it from the table below, on amber, above the guide;
+- O20c, "Camera stopped" once the restarts are used up, with "Open and close Settings to retry";
+- O20d, "Camera stopped" when the app may not use the camera, with "Allow the camera in iOS Settings".
 
 | Why | Word | Line under it |
 |---|---|---|
@@ -194,3 +204,8 @@ the amber of a refusal, until it is known again. No frame draws these words yet.
   under it says "Open and close Settings to retry" (開設定再關，會再試一次), or "Allow the camera in iOS Settings" (到 iOS 設定允許使用相機)
   when the app may not use the camera.
 - An Android build says the same words for as long, for its own tracking's reasons.
+
+What differs between these frames and the app: they have no Fine controls button, the line with the scheme's hint sits
+lower, and O20b draws the target object, which the app's picture of that state does not show. The English word of O20b
+is drawn a little smaller than the others, to fit. The Android frame of O20d has the app's words, "iOS Settings"
+included. The reference page's note on states and colours (node `323:507`) does not list the three reasons under amber.

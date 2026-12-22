@@ -36,6 +36,11 @@ O19a	Voice · listening	415:508	415:564	415:620
 O19b	Voice · command accepted	415:676	415:732	415:788
 O19c	Voice · paused	421:493	421:550	421:607
 O19d	Voice · listening after a miss	421:664	421:721	421:778
+O20	Not tracking · no view	442:457	442:508	442:559
+O20a	Not tracking · too fast	442:610	442:661	442:712
+O20b	Not tracking · starting	442:763	442:814	442:865
+O20c	Camera stopped · retries ended	442:916	442:967	442:1018
+O20d	Camera stopped · not allowed	442:1069	442:1120	442:1171
 S2	Permissions	321:107	321:125	-
 T1	Tutorial 1 of 3	321:143	321:159	-
 T2	Tutorial 2 of 3	321:175	321:190	-
