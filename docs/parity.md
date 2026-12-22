@@ -169,3 +169,24 @@ Not drawn: Android frames, the Wrist page, and the voice row on this screen.
   are 「手指別動」、「點一下就放開」 and 「請點上面的圖」. These are refusals and use the existing refusal colour.
 - The first quick second contact that stops a tapped move says “Stopped here. Tap once.” The tutorial's tap
   instruction also asks the operator to tap once and wait for the move to stop.
+
+## The phone's position not known, in 1.12.1
+
+While the phone's position is not known, the phone modes say why and what to do in the place of "Available" (可操作), in
+the amber of a refusal, until it is known again. No frame draws these words yet.
+
+| Why | Word | Line under it |
+|---|---|---|
+| The back camera sees too little | Back camera can't see 「後鏡頭看不到東西」 | Uncover it or aim at objects 「別擋住鏡頭，對著有東西的地方」 |
+| The phone moves too fast | Moving too fast 「手機動太快」 | Hold it still for a moment 「先拿穩一下」 |
+| Tracking starts or finds its place again | Finding the phone 「正在找手機位置」 | Move the phone slowly 「請稍等，慢慢移動手機」 |
+
+- A loss shows after half a second, a start after two seconds. Both show at once when the camera was stopped just before,
+  or when a press was refused because the phone could not be tracked.
+- Every other state comes before it, the ones that show for a second included. The words of an off-target grasp hint
+  take the line under it for their 4 s.
+- Buttons and the fine controls need no phone position and never show it.
+- When the camera stopped and does not start again by itself, "Camera stopped" (相機停了) keeps its word, and the line
+  under it says "Open and close Settings to retry" (開設定再關，會再試一次), or "Allow the camera in iOS Settings" (到 iOS 設定允許使用相機)
+  when the app may not use the camera.
+- An Android build says the same words for as long, for its own tracking's reasons.

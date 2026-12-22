@@ -188,6 +188,9 @@ final class AppModel {
     @ObservationIgnored private var lastRefusal: (refusal: Refusal, atMs: Int)?
     /// What the tracker does about a camera session that failed; nil while nothing is wrong. For the screen only.
     @ObservationIgnored private(set) var cameraFailure: CameraFailure?
+    /// Since when and why the phone's position is not known; nil while it is, or while the tracker rests. For the
+    /// screen only: the input rules go by the pose.
+    @ObservationIgnored private var trackingGap: TrackingGap?
     @ObservationIgnored private var lastServerRefusal: (refusalClass: ServerRefusalClass, moveEnded: Bool, atMs: Int)?
     /// The newest ending of a follow or a move nobody held that the operator did not cause, and when, shown as a
     /// refusal is.
@@ -1048,8 +1051,22 @@ final class AppModel {
             self?.cameraFailure = $0
             self?.refreshOperating()
         }
+        tracker.onTrouble = { [weak self] in self?.trackingChanged($0) }
         tracker.onRecord = { [weak record = sessionRecord] in record?.note($0) }
         cameraFailure = tracker.failure
+        trackingGap = tracker.trouble.map { TrackingGap($0, sinceMs: nowMs()) }
+    }
+
+    /// The tracker's reason for having no pose changed, or it has one again or rests (nil). A new reason goes on with
+    /// the same gap.
+    private func trackingChanged(_ trouble: TrackingTrouble?) {
+        if let trouble {
+            if trackingGap == nil { trackingGap = TrackingGap(trouble, sinceMs: nowMs()) }
+            trackingGap?.why = trouble
+        } else {
+            trackingGap = nil
+        }
+        refreshOperating()
     }
 
     /// Runs `work` on the main queue after `seconds`; the returned closure cancels it.
@@ -1611,7 +1628,9 @@ final class AppModel {
         recordPosture(event)
         cues.raise(event)
         switch event {
-        case .refused(let refusal): lastRefusal = (refusal, nowMs())
+        case .refused(let refusal):
+            lastRefusal = (refusal, nowMs())
+            if refusal == .notTracking { trackingGap?.tellNow = true }
         // A server's refusal of a start is shown as a refusal is, and its ending of a move nobody holds as that move's
         // ending; its ending of a hold someone holds, as a let-go, is not.
         case .serverRefusal(let refusalClass, accepted: false): lastServerRefusal = (refusalClass, false, nowMs())
@@ -1873,7 +1892,7 @@ final class AppModel {
         case .stopped, .simulatorStalled(stopped: true), .simulatorPaused(stopped: true), .notConnected, .linkLost:
             return true
         case .connecting, .ready, .moving, .locked, .going, .turning, .tilting, .opening, .closing, .wait,
-            .trackingLost, .refused, .serverRefused, .ended, .slowLink, .simulatorStalled(stopped: false),
+            .trackingLost, .notTracking, .refused, .serverRefused, .ended, .slowLink, .simulatorStalled(stopped: false),
             .simulatorPaused(stopped: false), .saved:
             return false
         }
@@ -1924,6 +1943,7 @@ final class AppModel {
         defer { settleLogShare() }
         cues.refreshReadiness()
         guard fixture == nil, let controller else { return }
+        if controller.isCameraStopped { trackingGap?.tellNow = true }
         let s = session.state
         let arm =
             s.liveLink
@@ -1946,6 +1966,7 @@ final class AppModel {
             precisionPanelOpen: controller.precisionPanelOpen,
             openJawsFirst: OperatingRules.showsOpenJawsFirst(facts),
             graspAim: OperatingRules.graspAim(facts),
+            cameraFailure: facts.cameraFailure,
             dismissal: s.dismissal,
             panelPage: controller.panelPage,
             heldWrist: controller.wristRamp?.button
@@ -2109,8 +2130,12 @@ final class AppModel {
         facts.simulatorPaused = s.liveLink && link.simulatorLevel == .paused
         facts.simulatorStalled = s.liveLink && link.simulatorLevel == .notResponding
         // Buttons mode pauses the tracking on purpose, so no frame can come there to show the camera runs. The pad
-        // needs no camera, and the screen does not say it stopped.
-        facts.cameraStopped = controller.isCameraStopped && modeSetting != .buttons && !controller.precisionPanelOpen
+        // needs no camera, and the screen does not say it stopped, nor that the phone's position is not known.
+        if modeSetting != .buttons, !controller.precisionPanelOpen {
+            facts.cameraStopped = controller.isCameraStopped
+            facts.cameraFailure = facts.cameraStopped ? cameraFailure : nil
+            facts.trackingGap = trackingGap
+        }
         facts.commandsBlocked = s.commandsBlocked
         facts.latencyMs = s.latencyMs
         facts.engaged = controller.engagedHold ?? Self.heldControl(s).map(Self.holdKind)

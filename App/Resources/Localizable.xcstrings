@@ -401,6 +401,38 @@
         }
       }
     },
+    "detail.camera_not_allowed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow the camera in iOS Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 iOS 設定允許使用相機"
+          }
+        }
+      }
+    },
+    "detail.camera_retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open and close Settings to retry"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開設定再關，會再試一次"
+          }
+        }
+      }
+    },
     "detail.camera_stopped": {
       "localizations": {
         "en": {
@@ -637,6 +669,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "點這裡選擇伺服器"
+          }
+        }
+      }
+    },
+    "detail.tracking_no_view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncover it or aim at objects"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別擋住鏡頭，對著有東西的地方"
+          }
+        }
+      }
+    },
+    "detail.tracking_starting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the phone slowly"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請稍等，慢慢移動手機"
+          }
+        }
+      }
+    },
+    "detail.tracking_too_fast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold it still for a moment"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先拿穩一下"
           }
         }
       }
@@ -2845,6 +2925,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "傾斜中"
+          }
+        }
+      }
+    },
+    "state.tracking_no_view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back camera can't see"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後鏡頭看不到東西"
+          }
+        }
+      }
+    },
+    "state.tracking_starting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding the phone"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在找手機位置"
+          }
+        }
+      }
+    },
+    "state.tracking_too_fast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving too fast"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手機動太快"
           }
         }
       }

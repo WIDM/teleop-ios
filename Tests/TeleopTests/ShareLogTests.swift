@@ -206,6 +206,13 @@ final class ShareLogTests: XCTestCase {
         return url
     }
 
+    /// The jaws, a tap on the guide and a spoken move still work then.
+    func testShareLogIsRefusedWhileThePhoneIsNotTracked() throws {
+        for name in ["not_tracking_no_view", "not_tracking_too_fast", "not_tracking_starting"] {
+            XCTAssertFalse(AppModel.mayShareLog(try display(name)), name)
+        }
+    }
+
     func testShareLogIsAllowedOnlyWhileTheArmCannotMove() throws {
         let allowed = ["practice_ready", "stopped", "not_connected", "link_lost"]
         let refused = ["connecting", "ready", "moving", "slow_link"]

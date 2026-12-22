@@ -26,6 +26,29 @@ enum CameraFailure: Equatable {
     case notAllowed
 }
 
+/// Why the phone's position is not known, by what the operator can do about it.
+enum TrackingTrouble: Equatable, Sendable {
+    /// Tracking is starting, or finding its place again.
+    case starting
+    /// The back camera sees too little to go by: covered, too close, dark, or a bare surface.
+    case tooLittleToSee
+    /// The phone moves faster than the tracking can follow.
+    case movingTooFast
+}
+
+extension TrackingTrouble {
+    /// Nil while tracking is normal.
+    init?(_ state: ARCamera.TrackingState) {
+        switch state {
+        case .normal: return nil
+        case .limited(.insufficientFeatures): self = .tooLittleToSee
+        case .limited(.excessiveMotion): self = .movingTooFast
+        // A reason that a later iOS adds is told as starting: wait, and move slowly.
+        case .notAvailable, .limited: self = .starting
+        }
+    }
+}
+
 /// What the camera saw in one frame, for the record: with few points, a dark frame and a long exposure point at a covered
 /// lens or a dark room, ordinary light at a plain surface.
 struct CameraView {
@@ -89,6 +112,9 @@ final class PoseTracker: NSObject, ARSessionDelegate {
     private(set) var failure: CameraFailure?
     /// Latest camera pose in world space; nil until tracking is normal.
     private(set) var current: simd_float4x4?
+    /// Why there is no pose while the session is meant to run, a failed one included. Nil while tracking is normal, and
+    /// while the tracker is paused or cannot run, as in the simulator, which has no ARKit.
+    private(set) var trouble: TrackingTrouble?
     /// Every frame: the camera pose while tracking is normal (nil otherwise), and the frame's timestamp on the
     /// uptime clock, the clock touches carry too.
     var onFrame: ((simd_float4x4?, TimeInterval) -> Void)?
@@ -102,6 +128,8 @@ final class PoseTracker: NSObject, ARSessionDelegate {
     var onFailed: (() -> Void)?
     /// `failure` changed.
     var onFailureChanged: ((CameraFailure?) -> Void)?
+    /// `trouble` changed.
+    var onTrouble: ((TrackingTrouble?) -> Void)?
     var onRecord: ((String) -> Void)?
     /// What the camera session is in now and since when, for the record only. `reported`: ARKit named it; otherwise it
     /// is a run, an interruption or a failure that ARKit has named no state after.
@@ -149,6 +177,7 @@ final class PoseTracker: NSObject, ARSessionDelegate {
             segment = nil
             viewDueAt = nil
             current = nil
+            setTrouble(nil)
         }
     }
 
@@ -163,10 +192,14 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         viewDueAt = nil
         onRecord?("tracker run stamp=\(stamp)")
         onRun?(stamp)
+        setTrouble(.starting)
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        frameArrived(frame.camera.transform, tracked: frame.camera.trackingState.isNormal, stampedAt: frame.timestamp)
+        let state = frame.camera.trackingState
+        frameArrived(
+            frame.camera.transform, tracked: state.isNormal, trouble: TrackingTrouble(state),
+            stampedAt: frame.timestamp)
         viewIfDue { CameraView(frame) }
     }
 
@@ -180,14 +213,18 @@ final class PoseTracker: NSObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didFailWithError error: Error) { failed(error) }
 
-    /// A frame: its camera pose, whether tracking was normal for it, and its timestamp.
-    func frameArrived(_ transform: simd_float4x4, tracked: Bool, stampedAt stamp: TimeInterval) {
+    /// A frame: its camera pose, whether tracking was normal for it, why not when it was not, and its timestamp.
+    func frameArrived(
+        _ transform: simd_float4x4, tracked: Bool, trouble: TrackingTrouble? = nil, stampedAt stamp: TimeInterval
+    ) {
         if failure != nil {
             // One captured before the failure, handed over late: its pose must not come back.
             guard running, stamp > ranAt else { return }
             setFailure(nil)
         }
         current = tracked ? transform : nil
+        // Before the frame is handed on: it may clear the camera mark, and what shows next needs the reason.
+        setTrouble(tracked ? nil : trouble ?? .starting)
         onFrame?(current, stamp)
     }
 
@@ -196,6 +233,7 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         segment = ("interrupted", clock(), false)
         viewDueAt = nil
         current = nil
+        setTrouble(.starting)
         onInterruption?(true)
     }
 
@@ -232,6 +270,7 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         viewDueAt = nil
         onFailed?()
         setFailure(next)
+        setTrouble(.starting)
         if let delay { cancelRestart = later(delay) { [weak self] in self?.restart() } }
     }
 
@@ -287,6 +326,15 @@ final class PoseTracker: NSObject, ARSessionDelegate {
         cancelRestart = nil
         restarts = []
         setFailure(nil)
+        setTrouble(nil)
+    }
+
+    private func setTrouble(_ new: TrackingTrouble?) {
+        // A frame or an interruption may still be handed over after a pause.
+        let new = running || failure != nil ? new : nil
+        guard trouble != new else { return }
+        trouble = new
+        onTrouble?(new)
     }
 
     /// ARKit named a new tracking state. For the record only: what the app does goes by each frame's own state.

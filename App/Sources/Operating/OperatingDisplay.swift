@@ -21,6 +21,9 @@ enum OperatingState: Equatable, Sendable {
     case closing(gripped: Bool)
     case wait(WaitReason)
     case trackingLost  // the camera stopped: the keys and the phone's movement do nothing
+    /// The phone's position is not known, for this reason, so the phone cannot move the arm or turn the wrist. Shown
+    /// where ready would be, for as long as it lasts: the jaws, a tap on the guide and a spoken move still work.
+    case notTracking(TrackingTrouble)
     case refused(Refusal)  // shown for 1 s
     /// The server refused a start, or ended a move nobody held (`moveEnded`), for a reason of this class. Shown as a
     /// refusal is, for 1 s, in words that say what to do.
@@ -55,6 +58,7 @@ enum OperatingState: Equatable, Sendable {
         case .closing(let gripped): return gripped ? "closing, gripped" : "closing"
         case .wait(let reason): return "wait \(reason)"
         case .trackingLost: return "tracking lost"
+        case .notTracking(let why): return "not tracking \(why)"
         case .refused(let reason): return "refused \(reason)"
         case .serverRefused(let refusalClass, let moveEnded):
             return moveEnded ? "ended by server \(refusalClass)" : "server refused \(refusalClass)"
@@ -130,6 +134,8 @@ struct OperatingDisplay: Equatable, Sendable {
     var openJawsFirst = false
     /// The off-target grasp hint told just now, written under the state as it was spoken (`GraspHints`).
     var graspAim: GraspAim? = nil
+    /// Why the camera stopped, when its session failed: what to do about it stands under that state.
+    var cameraFailure: CameraFailure? = nil
     /// Why the server refused this phone or let it go, said on the stopped and link-lost states.
     var dismissal: SessionDismissal? = nil
     var panelPage: PanelPage = .move

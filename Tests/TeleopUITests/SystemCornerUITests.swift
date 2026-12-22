@@ -28,7 +28,7 @@ final class SystemCornerUITests: XCTestCase {
     func testNothingOnTheOperatingScreenReachesTheCorner() throws {
         let fixtures = [
             "ready", "turning", "buttons_ready", "buttons_stopped", "stopped", "stopped_release", "not_connected",
-            "practice_ready", "buttons_practice",
+            "practice_ready", "buttons_practice", "not_tracking_no_view",
         ]
         for fixture in fixtures {
             let app = XCUIApplication.teleop(

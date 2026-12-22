@@ -255,10 +255,16 @@ What it shows comes from two pure functions in `OperatingRules`:
   simulation stops"); stopped; not connected, connecting or link lost; camera stopped; a take just saved (2 s); the
   hold engaged now (moving, locked on, going, turning, tilting, opening, closing); a refusal just heard, the server's
   kinds of refusal included, or why a follow or a move nobody held just ended, whichever is newest (1 s); the server
-  resetting or saving; slow link; ready.
+  resetting or saving; slow link; the phone's position not known, with its reason; ready.
   A STOP that has reached no server is not shown as stopped, nor as anything below the link's row: the link's state
   shows, also while Connect replaces a link that is up (see "From a press to a message").
   `OperatingWords` turns the state into the word, its details and its colour, in the app's language.
+  The phone's position not known (`notTracking`) takes only the place of ready, in the phone modes with the fine panel
+  closed, and stays until tracking is normal: the back camera sees too little, the phone moves too fast, or tracking is
+  starting, each with what to do. The reason comes from each ARKit frame (`PoseTracker.onTrouble`,
+  `AppModel.trackingChanged`) and only the screen goes by it: the input rules go by the pose. A loss is told after
+  500 ms, a start after 2 s (`TrackingGap`), and at once when the camera was stopped during the gap or a press was
+  refused for it. The off-target grasp hint's words take the line under it for their 4 s.
 - `arm(_:commanded:gripping:profile:goTarget:commandOutside:lowestGripperZ:lowestPinchZ:)` builds an
   `ArmReading` from the newest server state and the robot profile: where the jaws pinch, where the arm is being sent
   during a move, how far the jaws are open, the wrist angles, and the target and goal when the server reports them.
@@ -350,7 +356,8 @@ How the raw inputs arrive, all on the main queue:
   the camera is back. An input held across the failure is dead until released, as after an interruption: its release
   may never have reached the app. Without camera access, or once the restarts are used up, the tracker waits:
   leaving the operating screen or the app and coming back tries again with a fresh count. `AppModel.cameraFailure` says
-  which of these it is; the operating screen shows that the camera stopped.
+  which of these it is; the operating screen shows that the camera stopped and, when no restart comes by itself, what
+  to do.
 
 `OperatingController` is the only place where these become commands. It feeds keys, touches, attitude samples and a
 30 Hz tick to `InputArbiter` (schemes A and B) and the pad to `ButtonArbiter`, each time with the facts of the

@@ -1,6 +1,25 @@
 import simd
 import TeleopCore
 
+/// A stretch of time without the phone's position.
+struct TrackingGap: Equatable {
+    /// Why now.
+    var why: TrackingTrouble
+    /// Why it began: a start is given longer than a loss.
+    let began: TrackingTrouble
+    /// When it began, ms on the model's clock.
+    let sinceMs: Int
+    /// Told without waiting: the camera was stopped during it, or a press was refused for it. The operator has seen that
+    /// the phone does not move the arm, so "Available" would be untrue.
+    var tellNow = false
+
+    init(_ why: TrackingTrouble, sinceMs: Int) {
+        self.why = why
+        began = why
+        self.sinceMs = sinceMs
+    }
+}
+
 /// What the operating screen's state is judged from, gathered from the session, the link and the input rules.
 struct OperatingFacts {
     var connected = false
@@ -21,6 +40,10 @@ struct OperatingFacts {
     var simulatorStalled = false
     /// ARKit stopped the camera, so the volume keys change the volume and the phone's movement does nothing.
     var cameraStopped = false
+    /// What the tracker does about a camera session that failed; nil while the camera only is interrupted.
+    var cameraFailure: CameraFailure?
+    /// The phone's position is not known, in a mode that needs it.
+    var trackingGap: TrackingGap?
     var commandsBlocked = false
     var latencyMs: Int?
     /// The hold the input rules or the pad run now.
@@ -70,11 +93,15 @@ enum OperatingRules {
     static let openJawsFirstShownMs = 4000
     /// How long the off-target hint's words stay on the screen.
     static let graspAimShownMs = 4000
+    /// How long the phone's position may be unknown before the screen says so. A start mostly takes under 1.8 s; a
+    /// short loss passes by itself.
+    static let trackingStartGraceMs = 2000
+    static let trackingLossGraceMs = 500
 
     /// The rows of §7.2 that version 1 has, highest first: a simulator that is not responding or paused while the link
     /// is up, which says why the stop stays and what to do, then the stop, the link, the camera, a take just saved, the
     /// engaged hold, a refusal just heard (or why a follow or a move nobody held just ended), the server not ready, a
-    /// slow link, ready. A STOP that reached no server is
+    /// slow link, the phone's position not known, ready. A STOP that reached no server is
     /// not shown as stopped: the robot is not (§2.8, J7). Until it goes out the screen shows the link as it does with no
     /// link up, also while Connect replaces a link that is up: never ready, a hold, a wait or a refusal.
     static func state(_ f: OperatingFacts) -> OperatingState {
@@ -102,16 +129,22 @@ enum OperatingRules {
         if f.serverResetting { return .wait(.resetting) }
         if f.serverSaving { return .wait(.saving) }
         if f.commandsBlocked { return .slowLink(ms: f.latencyMs ?? 0) }
+        if let gap = f.trackingGap, tells(gap, atMs: f.nowMs) { return .notTracking(gap.why) }
         return .ready
     }
 
+    /// Whether the gap has lasted long enough to be told, or must be told at once.
+    static func tells(_ gap: TrackingGap, atMs now: Int) -> Bool {
+        gap.tellNow || now - gap.sinceMs >= (gap.began == .starting ? trackingStartGraceMs : trackingLossGraceMs)
+    }
+
     /// The off-target hint's words show for a while after it was told, under the states a close and what follows it
-    /// leave on the screen (closing, ready, a move). A stop, a stalled simulator, a lost link or a refusal is never
+    /// leave on the screen (closing, ready or the phone's position not known in its place, a move). A stop, a stalled simulator, a lost link or a refusal is never
     /// covered by them.
     static func graspAim(_ f: OperatingFacts) -> GraspAim? {
         guard let told = f.lastGraspAim, f.nowMs - told.atMs < graspAimShownMs else { return nil }
         switch state(f) {
-        case .closing, .ready, .moving, .locked, .going: return told.aim
+        case .closing, .ready, .notTracking, .moving, .locked, .going: return told.aim
         default: return nil
         }
     }

@@ -22,6 +22,11 @@ final class OperatingScreenTests: XCTestCase {
         "wait_saving": ("Wait", "請稍等"),
         "wait_resetting": ("Wait", "請稍等"),
         "camera_stopped": ("Camera stopped", "相機停了"),
+        "camera_gave_up": ("Camera stopped", "相機停了"),
+        "camera_not_allowed": ("Camera stopped", "相機停了"),
+        "not_tracking_no_view": ("Back camera can't see", "後鏡頭看不到東西"),
+        "not_tracking_too_fast": ("Moving too fast", "手機動太快"),
+        "not_tracking_starting": ("Finding the phone", "正在找手機位置"),
         "refused": ("Hold the phone upright", "手機請拿直"),
         "slow_link": ("Slow link", "網路太慢"),
         "stopped": ("STOPPED", "已急停"),
@@ -303,6 +308,28 @@ final class OperatingScreenTests: XCTestCase {
 
     func testCameraStopped() {
         XCTAssertTrue(render("camera_stopped").staticTexts["Volume keys change the volume"].exists)
+    }
+
+    func testCameraStoppedForGoodSaysWhatToDo() {
+        for (fixture, detail) in [
+            ("camera_gave_up", "Open and close Settings to retry"),
+            ("camera_not_allowed", "Allow the camera in iOS Settings"),
+        ] {
+            XCTAssertEqual(render(fixture).element("operating.detail").label, detail)
+        }
+    }
+
+    func testNotTrackingSaysWhyAndWhatToDo() {
+        for (fixture, detail) in [
+            ("not_tracking_no_view", "Uncover it or aim at objects"),
+            ("not_tracking_too_fast", "Hold it still for a moment"),
+            ("not_tracking_starting", "Move the phone slowly"),
+        ] {
+            let app = render(fixture)
+            XCTAssertEqual(app.element("operating.detail").label, detail)
+            XCTAssertTrue(exists(app, "guide.above"), "a tap on the guide still moves the arm")
+            XCTAssertFalse(app.staticTexts["Available"].exists)
+        }
     }
 
     func testRefused() {

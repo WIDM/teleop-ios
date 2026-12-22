@@ -133,7 +133,9 @@ held in a static), and when any code, tests included, reads
 The camera recovery and wrist re-anchoring use fake camera runs and frame timestamps
 (`PoseTrackerTests`, `CameraMarkTests`, `AttitudeFrameTests`), and so do a camera session that fails, its restarts and
 the arm's stop (`CameraFailureTests`, `CameraFailureModelTests`); that ARKit really recovers from a restart can only be
-seen on a phone. The touch tests check that the failed taps explain
+seen on a phone. `TrackingNoticeTests` and `TrackingNoticeModelTests` cover what the operating screen says while the
+phone's position is not known: when, in which words, that the words fit, and that it sends and plays nothing. Which
+reason ARKit gives for a covered lens, and how soon, can only be seen on a phone. The touch tests check that the failed taps explain
 why they did not go and that a second contact still stops a move. The link tests check that the second slow
 sample stops a held control, with the cue enabled by the robot profile and the operator's aids setting.
 

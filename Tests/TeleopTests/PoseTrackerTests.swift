@@ -283,4 +283,66 @@ final class PoseTrackerTests: XCTestCase {
         XCTAssertEqual(frames.last?.stamp, 101.6)
         XCTAssertNil(tracker.current, "a frame without normal tracking leaves no pose")
     }
+
+    // MARK: Why there is no pose
+
+    private func troubles() -> () -> [TrackingTrouble?] {
+        final class Reports { var all: [TrackingTrouble?] = [] }
+        let reports = Reports()
+        tracker.onTrouble = { reports.all.append($0) }
+        return { reports.all }
+    }
+
+    func testEachTrackingStateHasItsTrouble() {
+        XCTAssertNil(TrackingTrouble(ARCamera.TrackingState.normal))
+        for (state, trouble) in [
+            (.notAvailable, .starting), (.limited(.initializing), .starting), (.limited(.relocalizing), .starting),
+            (.limited(.insufficientFeatures), .tooLittleToSee), (.limited(.excessiveMotion), .movingTooFast),
+        ] as [(ARCamera.TrackingState, TrackingTrouble)] {
+            XCTAssertEqual(TrackingTrouble(state), trouble, "\(state)")
+        }
+    }
+
+    func testTheTroubleIsReportedOnlyWhenItChanges() {
+        let reported = troubles()
+        tracker.setActive(true)
+        for stamp in [101.0, 101.1] {
+            tracker.frameArrived(pose, tracked: false, trouble: .tooLittleToSee, stampedAt: stamp)
+        }
+        tracker.frameArrived(pose, tracked: true, stampedAt: 101.2)
+        tracker.interrupted()
+        tracker.interruptionEnded()
+        tracker.setActive(false)
+        XCTAssertEqual(reported(), [.starting, .tooLittleToSee, nil, .starting, nil])
+    }
+
+    func testTheTroubleIsKnownBeforeTheFrameIsHandedOn() {
+        tracker.setActive(true)
+        var seen: [TrackingTrouble?] = []
+        tracker.onFrame = { [unowned self] _, _ in seen.append(tracker.trouble) }
+        tracker.frameArrived(pose, tracked: false, trouble: .movingTooFast, stampedAt: 101)
+        tracker.frameArrived(pose, tracked: true, stampedAt: 101.1)
+        XCTAssertEqual(seen, [.movingTooFast, nil])
+    }
+
+    func testATrackerThatCannotRunReportsNoTrouble() {
+        let reported = troubles()
+        supported = false
+        tracker.setActive(true)
+        supported = true
+        granted = false
+        tracker.setActive(true)
+        XCTAssertEqual(reported(), [])
+        XCTAssertNil(tracker.trouble)
+    }
+
+    func testNothingAfterThePauseReportsATrouble() {
+        tracker.setActive(true)
+        tracker.setActive(false)
+        let reported = troubles()
+        tracker.frameArrived(pose, tracked: false, trouble: .tooLittleToSee, stampedAt: 101)
+        tracker.interrupted()
+        XCTAssertEqual(reported(), [])
+        XCTAssertNil(tracker.trouble)
+    }
 }
