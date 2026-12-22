@@ -683,4 +683,95 @@ final class CameraFailureModelTests: XCTestCase {
         XCTAssertEqual(wire.count("gripper_jog_start"), 1)
         XCTAssertEqual(wire.count("gripper_jog_stop"), 1)
     }
+
+    // MARK: Every other kind of hold
+
+    private func touch(_ id: Int, _ phase: TouchSample.Phase, x: Double, y: Double) {
+        model.touch(TouchSample(id: id, phase: phase, x: x, y: y, majorRadius: 8), at: session.clock)
+    }
+
+    private func touchTopBand(_ id: Int, _ phase: TouchSample.Phase) throws {
+        let band = try XCTUnwrap(model.operating.layout).topBand
+        touch(id, phase, x: 200, y: band.maxY - 20)
+    }
+
+    func testAFailureEndsAWristTurnWithItsStop() {
+        bringUp()
+        touch(1, .began, x: 100, y: 600)
+        for step in 1...10 {
+            session.clock += 1.0 / 30
+            let turned = TestPose.portrait(turned: Float(3 * step), about: SIMD3(0, 0, 1))
+            tracker.frameArrived(turned, tracked: true, stampedAt: session.clock)
+            model.controller.tick()
+            model.link.tick()
+        }
+        XCTAssertTrue(model.session.state.wristMoving, "the thumb turns the wrist")
+        XCTAssertEqual(wire.count("orient_start"), 1)
+        XCTAssertEqual(wire.count("orient_stop"), 0)
+        fail()
+        XCTAssertFalse(model.session.state.wristMoving, "in the same step, before any tick")
+        XCTAssertEqual(wire.count("orient_stop"), 1)
+        pass(0.5, frames: false)
+        XCTAssertFalse(model.session.state.wristMoving, "the thumb still down starts nothing")
+        XCTAssertEqual(wire.count("orient_start"), 1)
+        XCTAssertEqual(wire.count("orient_stop"), 1)
+    }
+
+    func testAFailureEndsASpokenMoveAndASpokenJawHoldWithTheirStops() {
+        for (command, start, stop) in [
+            (VoiceCommand.move(.up, .little), "pose_start", "pose_stop"),
+            (.gripper(.close), "gripper_jog_start", "gripper_jog_stop"),
+        ] {
+            bringUp()
+            model.controller.spoken(command)
+            XCTAssertTrue(model.controller.spokenHoldLive, "\(command): \(heard)")
+            XCTAssertEqual(wire.count(start), 1, "\(command)")
+            pass(0.2)
+            XCTAssertTrue(model.controller.spokenHoldLive, "\(command)")
+            XCTAssertEqual(wire.count(stop), 0, "\(command)")
+            fail()
+            XCTAssertFalse(model.controller.spokenHoldLive, "\(command): in the same step, before any tick")
+            XCTAssertFalse(model.session.state.armMoving, "\(command)")
+            XCTAssertNil(model.session.state.gripperMoving, "\(command)")
+            XCTAssertEqual(wire.count(stop), 1, "\(command)")
+            pass(0.5, frames: false)
+            XCTAssertEqual(wire.count(start), 1, "\(command)")
+            XCTAssertEqual(wire.count(stop), 1, "\(command)")
+        }
+    }
+
+    func testAFailureEndsAResetCountdown() throws {
+        bringUp()
+        try touchTopBand(1, .began)
+        pass(1)
+        XCTAssertNotNil(model.controller.resetCountdown, "the countdown runs")
+        fail()
+        XCTAssertNil(model.controller.resetCountdown, "in the same step, before any tick")
+        pass(3, frames: false)
+        XCTAssertNil(model.controller.resetCountdown, "the finger still down counts no further")
+        XCTAssertEqual(wire.count("reset_scene"), 0)
+    }
+
+    /// By design: a restart ends every hold, since the end of one may never have reached the app.
+    func testAResetCountdownBegunDuringTheFailureEndsAtTheRestartAndNeedsANewPress() throws {
+        bringUp()
+        fail()
+        try touchTopBand(1, .began)
+        // The restart takes the clock 1.25 s on: 1.75 s in all, less than the 2 s a reset takes.
+        pass(0.5, frames: false)
+        XCTAssertNotNil(model.controller.resetCountdown, "a reset needs no camera")
+        later.fire(session)
+        XCTAssertNil(model.controller.resetCountdown)
+        pass(3)
+        XCTAssertNil(model.controller.resetCountdown, "the finger still down counts no further")
+        XCTAssertEqual(wire.count("reset_scene"), 0)
+        try touchTopBand(1, .ended)
+        pass(0.1)
+        try touchTopBand(2, .began)
+        pass(1)
+        XCTAssertNotNil(model.controller.resetCountdown, "a new press counts from the start")
+        XCTAssertEqual(wire.count("reset_scene"), 0)
+        pass(1.5)
+        XCTAssertEqual(wire.count("reset_scene"), 1)
+    }
 }
