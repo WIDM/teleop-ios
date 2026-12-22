@@ -633,4 +633,54 @@ final class CameraFailureModelTests: XCTestCase {
         later.fire(session)
         XCTAssertNil(model.session.state.gripperMoving)
     }
+
+    // MARK: A hold begun while the mark is set, and the next failure
+
+    /// Three failures and their restarts, none with a frame: the mark is still set and the next failure is the last.
+    private func restartThriceWithoutAFrame() {
+        for _ in 0..<3 {
+            fail()
+            later.fire(session)
+        }
+        XCTAssertTrue(model.controller.isCameraStopped)
+        XCTAssertEqual(model.cameraFailure, .restarting)
+    }
+
+    func testTheNextFailureEndsAJawHoldBegunByAKeySinceTheRestart() {
+        bringUp()
+        restartThriceWithoutAFrame()
+        model.keyEvent(.lower, down: true)
+        XCTAssertEqual(model.session.state.gripperMoving, .closed, "the jaws need no camera")
+        XCTAssertEqual(wire.count("gripper_jog_start"), 1)
+        pass(0.1, frames: false)
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 0)
+        fail()
+        XCTAssertEqual(model.cameraFailure, .gaveUp, "no restart follows that would end it")
+        XCTAssertNil(model.session.state.gripperMoving, "in the same step, before any tick")
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 1)
+        pass(0.5, frames: false)
+        XCTAssertNil(model.session.state.gripperMoving, "the key still held starts nothing")
+        XCTAssertEqual(wire.count("gripper_jog_start"), 1)
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 1)
+    }
+
+    func testTheNextFailureEndsAJawHoldBegunOnThePanelSinceTheRestart() {
+        bringUp()
+        restartThriceWithoutAFrame()
+        model.setPrecisionPanelOpen(true)
+        XCTAssertTrue(model.operating.precisionPanelOpen)
+        model.buttonDown(.close)
+        XCTAssertEqual(model.session.state.gripperMoving, .closed, "the jaws need no camera")
+        XCTAssertEqual(wire.count("gripper_jog_start"), 1)
+        pass(0.1, frames: false)
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 0)
+        fail()
+        XCTAssertEqual(model.cameraFailure, .gaveUp)
+        XCTAssertNil(model.session.state.gripperMoving, "in the same step, before any tick")
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 1)
+        pass(0.5, frames: false)
+        XCTAssertNil(model.session.state.gripperMoving, "the finger still down starts nothing")
+        XCTAssertEqual(wire.count("gripper_jog_start"), 1)
+        XCTAssertEqual(wire.count("gripper_jog_stop"), 1)
+    }
 }

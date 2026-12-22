@@ -402,14 +402,23 @@ final class OperatingController {
             feed([.becameActive], at: now())
             return
         }
+        cameraStops(endingHoldsAgain: false)
+    }
+
+    /// Sets the mark and ends every hold. While the mark is already set the holds are ended once more only when
+    /// `endingHoldsAgain`: the jaws need no camera, so a jaw hold can have begun since.
+    private func cameraStops(endingHoldsAgain: Bool) {
         model.disableVoiceAxis(reason: "camera_interrupted")
         giveUpPendingLift(why: "camera_stopped")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
         model.cancelVoiceListen(reason: .cameraStopped)
         markSetAt = now()
-        if !cameraStopped {
+        let newlyStopped = !cameraStopped
+        if newlyStopped {
             cameraStopped = true
             model.sessionRecord.note("camera mark set")
+        }
+        if newlyStopped || endingHoldsAgain {
             enqueue(.endButtonHold)
             enqueue(.endSpokenHold(.cameraStopped))
             feed([.holdsEnded(.cameraStopped)], at: now())
@@ -418,10 +427,11 @@ final class OperatingController {
     }
 
     /// The camera session failed and stopped: every hold ends as at an interruption. ARKit reports no end of a failure,
-    /// so the tracker's next run stands in for it (`trackerRan(at:)`).
+    /// so the tracker's next run stands in for it (`trackerRan(at:)`). No run may follow, and a key let go now may never
+    /// say so: a failure while the mark is still set ends the holds begun since too.
     func cameraFailed() {
         failedSinceRun = true
-        cameraInterrupted(true)
+        cameraStops(endingHoldsAgain: true)
     }
 
     /// The tracker ran the camera session; `time` was read just before the run. The run has a world frame of its own,
