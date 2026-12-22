@@ -177,6 +177,11 @@ tracking is not normal it is written at the state's first frame, every second fo
 tracking turns normal, to compare with; and never twice within a second. `PoseTrackerTests` covers the lines and their
 times; the camera's real numbers can only be seen on a phone.
 
+When a hold ends because the phone moved too fast, `link: speeds before too fast` follows the line that says so:
+`mps` holds the last speeds judged in that hold, ten at most, oldest first and ending with the one over the limit, and
+`dt_ms` the time each was measured over. One jump after slow speeds looks like the tracked position leaping, speeds that
+climb like a fast hand. The limit and the ending are unchanged (`LiveLinkTests`).
+
 During translation, `motion` records appear at most once per second. They distinguish requested link-frame
 offsets, sent offsets and base-frame targets, and measured arm positions, all in metres. Each retained request
 or update has its own age; measured age is time since local receipt, not network latency. Cap, resync and held-back

@@ -303,6 +303,57 @@ final class LiveLinkTests: XCTestCase {
         XCTAssertEqual(transport.types.suffix(2), ["pose_start", "pose_stop"])
     }
 
+    /// The words of the log's lines about the speed of the phone, without the time in front.
+    private var speedLines: [String] {
+        model.debugLog.compactMap { line in line.range(of: "link: ").map { String(line[$0.lowerBound...]) } }
+            .filter { $0.contains("too fast") }
+    }
+
+    func testTooFastRecordsTheLastTenSpeeds() {
+        bringUp()
+        model.send(.holdArmStart)
+        for step in 1...15 {
+            position = SIMD3(0.001 * Float(step), 0, 0)
+            tick()
+        }
+        XCTAssertTrue(model.session.state.armMoving)
+        XCTAssertEqual(speedLines, [], "an ordinary move writes no speeds")
+        position = SIMD3(0.115, 0, 0)
+        tick()
+        XCTAssertFalse(model.session.state.armMoving)
+        let slow = Array(repeating: "0.030", count: 9).joined(separator: ",")
+        let times = Array(repeating: "33", count: 10).joined(separator: ",")
+        XCTAssertEqual(
+            speedLines,
+            [
+                "link: phone moved too fast (3.03 m/s), hold ended",
+                "link: speeds before too fast mps=[\(slow),3.030] dt_ms=[\(times)]",
+            ])
+        XCTAssertEqual(speedLines.map(SessionRecord.withoutAddresses), speedLines, "nothing reads as an address")
+    }
+
+    /// The second hold's first tick comes a millisecond after its start, too soon to judge: it adds no speed.
+    func testTheSpeedsOfAnEarlierHoldAreNotKept() {
+        bringUp()
+        model.send(.holdArmStart)
+        for _ in 0..<5 { tick() }
+        model.send(.holdArmEnd)
+        serverFinished(lastSeq(of: "pose_start"))
+        model.send(.holdArmStart)
+        clock += 1
+        model.link.tick()
+        for step in 1...2 {
+            position = SIMD3(0.001 * Float(step), 0, 0)
+            tick()
+        }
+        XCTAssertTrue(model.session.state.armMoving)
+        position = SIMD3(0.102, 0, 0)
+        tick()
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertEqual(
+            speedLines.last, "link: speeds before too fast mps=[0.029,0.030,3.030] dt_ms=[34,33,33]")
+    }
+
     func testStopSendsEstopAndNothingMovesAfter() {
         bringUp()
         model.send(.holdArmStart)
