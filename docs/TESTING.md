@@ -160,6 +160,13 @@ and `safe_bottom`, `corner` (the system's corner as x, y, width and height, or `
 When the width or height changed, `surface resized: every move ends` follows it. While another screen shows, no size
 is reported.
 
+A `posture` line is written each time a phone move is refused (`source=refused`) or a follow ends (`source=ended`)
+because of how the phone is held. `right_y`, `view_y` and `top_y` are the heights of the phone's right edge, of where the
+back camera looks and of its top edge, from -1 to 1, 1 being straight up. `sideways`, `face_down` and `upside_down` say
+which limits of `PhonePosture` they pass; any one of them refuses, and all are written. `frame_age_ms` is the age of the
+newest camera frame, and `screen`, `interface`, `hinge` and `hinge_deg` are as above. The rule and the line read the same
+`PhonePosture.Tilt`; `testTheTiltReadingJudgesExactlyAsTheRuleBefore` holds it to a copy of the 1.12.0 rule.
+
 During translation, `motion` records appear at most once per second. They distinguish requested link-frame
 offsets, sent offsets and base-frame targets, and measured arm positions, all in metres. Each retained request
 or update has its own age; measured age is time since local receipt, not network latency. Cap, resync and held-back

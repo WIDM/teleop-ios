@@ -1,14 +1,17 @@
+import simd
 import TeleopCore
 import UIKit
 import XCTest
 @testable import Teleop
 
-/// The lines the phone's record keeps about the phone itself: how it is folded and what its screen is. They are
-/// written to the file only.
+/// The lines the phone's record keeps about the phone itself: how it is folded, what its screen is and how it is
+/// held. They are written to the file only.
 final class PhoneStateRecordTests: XCTestCase {
     private var folder: URL!
     private var record: SessionRecord!
     private var time: TimeInterval = 100
+    private var camera: simd_float4x4? = TestPose.portrait
+    private var savedMode: String?
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory
@@ -16,9 +19,12 @@ final class PhoneStateRecordTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         record = SessionRecord(url: logURL)
         time = 100
+        camera = TestPose.portrait
+        savedMode = UserDefaults.standard.string(forKey: AppModel.controlModeKey)
     }
 
     override func tearDown() {
+        UserDefaults.standard.set(savedMode, forKey: AppModel.controlModeKey)
         record = nil
         try? FileManager.default.removeItem(at: folder)
         super.tearDown()
@@ -154,6 +160,115 @@ final class PhoneStateRecordTests: XCTestCase {
             lines("surface size=").last?.hasPrefix("surface size=951.0x669.0 was=599.0x678.0 ") == true,
             "the size before is the last one the screen had, written or not")
         XCTAssertTrue(lines("surface size=").last?.hasSuffix(" skipped=80") == true)
+    }
+
+    // MARK: Refused for how the phone is held
+
+    /// In the scheme where the upper key moves the arm, in practice, or on a server that never answers when `linked` is
+    /// false; `lock` is given, never saved.
+    private func makeOperatingModel(lock: LockChoice = .off, linked: Bool = true) -> AppModel {
+        let model = AppModel(
+            start: .p4, haptics: NoHaptics(), sounds: SpySounds(), speech: NoSpeech(),
+            pose: { [unowned self] in camera }, liveLink: !linked,
+            makeTransport: { _ in SilentTransport() }, makeObserverTransport: { _ in SilentTransport() },
+            nowMs: { [unowned self] in Int((time * 1000).rounded()) }, inputClock: { [unowned self] in time },
+            assistOn: true, lockChoice: lock, sessionRecord: record)
+        model.interfaceOrientation = { .landscapeLeft }
+        model.controlMode = .screenTurns
+        if linked { model.connect() }
+        return model
+    }
+
+    private func turnedAboutTheView(_ degrees: Float) -> simd_float4x4 {
+        TestPose.portrait(turned: degrees, about: SIMD3(0, 0, 1))
+    }
+
+    func testARefusalForPostureRecordsWhatTheRuleRead() {
+        let model = makeOperatingModel()
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34)
+        model.hingeChanged(.state("partially_open", degrees: 93.4))
+        camera = turnedAboutTheView(90)
+        model.poseFrame(camera, at: time)
+        time += 0.012
+        model.keyEvent(.upper, down: true)
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertEqual(
+            lines("posture "),
+            [
+                "posture source=refused right_y=1.000 view_y=0.000 top_y=0.000 sideways=true face_down=false"
+                    + " upside_down=false frame_age_ms=12 screen=951.0x669.0 interface=landscape_left"
+                    + " hinge=partially_open hinge_deg=93.4"
+            ])
+        let all = lines("")
+        let posture = all.firstIndex { $0.hasPrefix("posture ") }
+        let cue = all.firstIndex { $0.hasPrefix("~ ") && $0.contains("refused") }
+        XCTAssertNotNil(cue)
+        XCTAssertLessThan(posture ?? .max, cue ?? .min, "the reading comes just before the cue it explains")
+    }
+
+    func testEachRefusalForPostureIsRecorded() {
+        let model = makeOperatingModel()
+        camera = turnedAboutTheView(-90)
+        for _ in 0..<3 {
+            time += 1
+            model.keyEvent(.upper, down: true)
+            time += 0.1
+            model.keyEvent(.upper, down: false)
+        }
+        XCTAssertEqual(lines("posture source=refused right_y=-1.000 ").count, 3)
+    }
+
+    func testAFollowEndedForPostureRecordsWhatTheRuleRead() {
+        let model = makeOperatingModel(lock: .pressPress)
+        time += 0.1
+        model.keyEvent(.upper, down: true)
+        time += 0.1
+        model.keyEvent(.upper, down: false)
+        XCTAssertTrue(model.session.state.armMoving, "the follow runs with no key held")
+        camera = turnedAboutTheView(60)
+        time += 0.1
+        model.controller.tick()
+        XCTAssertFalse(model.session.state.armMoving)
+        XCTAssertEqual(lines("posture ").count, 1)
+        XCTAssertTrue(
+            lines("posture ").first?.hasPrefix(
+                "posture source=ended right_y=0.866 view_y=0.000 top_y=0.500 sideways=true face_down=false"
+                    + " upside_down=false ") == true)
+    }
+
+    func testARefusalForAnotherReasonRecordsNoPosture() {
+        let unlinked = makeOperatingModel(linked: false)
+        camera = turnedAboutTheView(90)
+        unlinked.keyEvent(.upper, down: true)
+        XCTAssertFalse(unlinked.session.state.armMoving)
+        let untracked = makeOperatingModel()
+        camera = nil
+        time += 1
+        untracked.keyEvent(.upper, down: true)
+        XCTAssertFalse(untracked.session.state.armMoving)
+        XCTAssertEqual(lines("posture "), [])
+        XCTAssertEqual(lines("~ ").filter { $0.contains("refused") }.count, 2, "both were refused")
+    }
+
+    func testWithoutAHingeReportTheFoldIsUnknown() {
+        let model = makeOperatingModel()
+        camera = turnedAboutTheView(90)
+        model.keyEvent(.upper, down: true)
+        XCTAssertEqual(lines("posture ").count, 1)
+        XCTAssertTrue(
+            lines("posture ").first?.hasSuffix(
+                " frame_age_ms=none screen=none interface=landscape_left hinge=unknown hinge_deg=none") == true,
+            "no frame, no size and no fold have been reported")
+    }
+
+    func testARefusalForPostureWithNoPoseLeftSaysNone() {
+        let model = makeOperatingModel()
+        camera = nil
+        model.raise(.refused(.posture))
+        XCTAssertTrue(
+            lines("posture ").first?.hasPrefix(
+                "posture source=refused right_y=none view_y=none top_y=none sideways=none face_down=none"
+                    + " upside_down=none ") == true)
     }
 
     func testTheHingesWords() {

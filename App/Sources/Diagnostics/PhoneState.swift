@@ -26,6 +26,20 @@ enum HingeReading: Equatable, Sendable {
     var words: String { "hinge=\(status) hinge_deg=\(degreesWords)" }
 }
 
+extension PhonePosture.Tilt {
+    /// `right_y=0.951 view_y=-0.120 top_y=0.301 sideways=true face_down=false upside_down=false`
+    var words: String {
+        let readings = [("right_y", rightY), ("view_y", viewY), ("top_y", topY)]
+            .map { "\($0.0)=" + RecordNumber.fixed(Double($0.1), 3) }
+        return readings.joined(separator: " ")
+            + " sideways=\(sideways) face_down=\(faceDown) upside_down=\(upsideDown)"
+    }
+
+    /// The same without a pose.
+    static let noWords =
+        "right_y=none view_y=none top_y=none sideways=none face_down=none upside_down=none"
+}
+
 enum RecordNumber {
     /// `value` with `places` decimals, never "-0.0".
     static func fixed(_ value: Double, _ places: Int) -> String {

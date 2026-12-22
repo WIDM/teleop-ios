@@ -19,6 +19,8 @@ final class AppModel {
     @ObservationIgnored private var hingeSince: TimeInterval?
     @ObservationIgnored private var hingeLines = LineLimiter(perMinute: 20)
     @ObservationIgnored private var surfaceLines = LineLimiter(perMinute: 20)
+    /// The newest camera frame's timestamp, tracked or not, for the record only.
+    @ObservationIgnored private var lastFrameAt: TimeInterval?
     /// The interface orientation, for the record only; a test gives its own.
     @ObservationIgnored var interfaceOrientation: () -> UIInterfaceOrientation = InterfaceReading.current
 
@@ -1284,6 +1286,7 @@ final class AppModel {
     /// An ARKit frame: the camera's transform while tracking is normal, nil otherwise, and the frame's timestamp. Any
     /// frame, tracked or not, can show that the camera runs again after the app ran it.
     func poseFrame(_ camera: simd_float4x4?, at time: TimeInterval) {
+        lastFrameAt = time
         controller.cameraFrame(stampedAt: time)
         cues.refreshReadiness()
         guard let camera else { disableVoiceAxis(reason: "tracking_lost"); return }
@@ -1553,6 +1556,7 @@ final class AppModel {
             readyAfterWelcome = true
             return
         }
+        recordPosture(event)
         cues.raise(event)
         switch event {
         case .refused(let refusal): lastRefusal = (refusal, nowMs())
@@ -1566,6 +1570,25 @@ final class AppModel {
         default: return
         }
         refreshOperating()
+    }
+
+    /// Why a phone move was refused, or a follow ended, for how the phone is held: what the rule read, for the record.
+    /// Every such refusal and ending is raised, so one place covers them all. The pose read here is the one judged:
+    /// frames arrive on the main thread, as this call does.
+    private func recordPosture(_ event: FeedbackEvent) {
+        let source: String
+        switch event {
+        case .refused(.posture): source = "refused"
+        case .drive(.ended(.posture)): source = "ended"
+        default: return
+        }
+        guard sessionRecord.url != nil else { return }
+        let tilt = pose().map(PhonePosture.Tilt.init)
+        let age = lastFrameAt.map { RecordNumber.fixed((controller.now() - $0) * 1000, 0) } ?? "none"
+        let phone = "\(screenWords()) \(hinge.words)"
+        sessionRecord.noteLater {
+            "posture source=\(source) \(tilt?.words ?? PhonePosture.Tilt.noWords) frame_age_ms=\(age) \(phone)"
+        }
     }
 
     /// The line under the moving state that says to open the jaws before moving in: shown only, never a cue.
