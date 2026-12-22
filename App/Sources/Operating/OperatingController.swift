@@ -254,6 +254,20 @@ final class OperatingController {
         }
     }
 
+    /// Who has a touch that is down now, for the phone's record: `judged` or `ignored` by the input rules, kept from
+    /// them (`pad`, `resting`), or `forgotten` when everything down was let go meanwhile. Asked before its lift.
+    enum TouchFate: String { case judged, ignored, pad, resting, forgotten }
+
+    func touchFate(_ id: Int) -> TouchFate {
+        if restingTouches.contains(id) { return .resting }
+        if padTouches.contains(id) { return .pad }
+        switch arbiter.fate(ofTouch: id) {
+        case .judged?: return .judged
+        case .ignored?: return .ignored
+        case nil: return .forgotten
+        }
+    }
+
     /// On a screen in two halves (`OperatingPanes`), the pad or the fine panel is in one half and the guide in the
     /// other, where the hand that only holds the phone rests its thumb. That thumb must not count as a finger busy on
     /// the control surface, or it would keep the wrist buttons dead. The strip along the fold, which has no button,

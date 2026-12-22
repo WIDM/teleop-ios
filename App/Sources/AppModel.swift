@@ -31,11 +31,29 @@ final class AppModel {
         let at: TimeInterval
         let layout: SurfaceLayout
         let panel: SurfaceLayout.Rect?
+        /// Where it came down.
+        let zone: SurfaceLayout.Zone
+        /// The widest contact radius so far, in points.
+        var widest: Double
         var farthestMm = 0.0
 
         mutating func track(_ sample: TouchSample) {
             let delta = SIMD2(sample.x, sample.y) - point
             farthestMm = max(farthestMm, layout.millimetres(simd_length(delta)))
+            widest = max(widest, sample.majorRadius)
+        }
+
+        /// Why nothing came of it, or `none` when the input rules took it. The rules only say that they ignored a
+        /// touch; which filter it was is read from the touch itself.
+        func dropWords(_ fate: OperatingController.TouchFate, palmRadius: Double) -> String {
+            switch fate {
+            case .judged: return "none"
+            case .pad, .resting, .forgotten: return fate.rawValue
+            case .ignored:
+                if [.gap, .bottomSafeArea, .systemCorner].contains(zone) { return "zone" }
+                if widest >= palmRadius { return "palm" }
+                return layout.isAtSideEdge(x: point.x) ? "side_edge" : "other"
+            }
         }
     }
     @ObservationIgnored private let pose: () -> simd_float4x4?
@@ -2465,12 +2483,15 @@ final class AppModel {
         }
     }
 
+    /// One line for each touch as it lifts, wherever on the operating screen it came down. It comes before the
+    /// controller gets the lift, while the rules still know the touch.
     private func recordTouch(_ sample: TouchSample, at time: TimeInterval) {
         guard sessionRecord.url != nil else { return }
         if sample.phase == .began {
-            if let layout = surfaceLayout, layout.zone(x: sample.x, y: sample.y) == .controlSurface {
+            if let layout = surfaceLayout {
                 recordedTouches[sample.id] = RecordedTouch(
-                    point: SIMD2(sample.x, sample.y), at: time, layout: layout, panel: guidePanelRect)
+                    point: SIMD2(sample.x, sample.y), at: time, layout: layout, panel: guidePanelRect,
+                    zone: layout.zone(x: sample.x, y: sample.y), widest: sample.majorRadius)
             }
             return
         }
@@ -2483,17 +2504,19 @@ final class AppModel {
         recordedTouches[sample.id] = nil
         let elapsed = time - touch.at
         let gap = lastRecordedLift.map { time - $0 }
-        lastRecordedLift = time
-        let point = touch.point
-        let panel = touch.panel
-        let travel = touch.farthestMm
+        // Since the last lift on the control surface: a second tap there is what the gap is read for.
+        if touch.zone == .controlSurface { lastRecordedLift = time }
+        let fate = controller.touchFate(sample.id)
+        let palmRadius = profile.inputConstants.palmRadiusPt
         let cancelled = sample.phase == .cancelled
-        sessionRecord.noteLater {
-            let rect = panel.map { "\($0)" } ?? "none"
+        sessionRecord.noteLater { [touch] in
+            let rect = touch.panel.map { "\($0)" } ?? "none"
             let spacing = gap.map { String(format: "%.3f", $0) } ?? "none"
             return String(
-                format: "touch x=%.1f y=%.1f duration_s=%.3f travel_mm=%.2f", point.x, point.y, elapsed, travel)
-                + " panel=\(rect) since_lift_s=\(spacing) cancelled=\(cancelled)"
+                format: "touch x=%.1f y=%.1f duration_s=%.3f travel_mm=%.2f", touch.point.x,
+                touch.point.y, elapsed, touch.farthestMm)
+                + " panel=\(rect) since_lift_s=\(spacing) cancelled=\(cancelled) zone=\(touch.zone)"
+                + " drop=\(touch.dropWords(fate, palmRadius: palmRadius)) radius=\(RecordNumber.fixed(touch.widest, 1))"
         }
     }
 

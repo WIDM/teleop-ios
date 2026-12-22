@@ -177,6 +177,17 @@ tracking is not normal it is written at the state's first frame, every second fo
 tracking turns normal, to compare with; and never twice within a second. `PoseTrackerTests` covers the lines and their
 times; the camera's real numbers can only be seen on a phone.
 
+A `touch` line is written as each touch lifts, wherever on the operating screen it came down; SwiftUI buttons take their
+own touches and write none. `x`, `y` and `zone` are where it came down (`gear`, `topBand`, `controlSurface`, `gap`,
+`bottomBand`, which is STOP, `bottomSafeArea` or `systemCorner`), `radius` its widest contact in points, and
+`since_lift_s` the time from the last lift on the control surface to this one. `drop` says why nothing came of it,
+`none` when the input rules took it: `zone` (nothing there answers), `palm` (the contact was too wide), `side_edge`
+(within 12 pt of the left or right edge, the gear included), `other` (such as a second finger), `pad` (a panel or the
+buttons had the screen, or the touch ended a spoken move), `resting` (a thumb on the inner screen's half for looking) or
+`forgotten` (the screen changed size while it was down). A contact that is too wide only as it lifts shows in `radius`,
+not in `drop`. `TouchFateTests` and `PhoneStateRecordTests` cover them; the latter also checks that none of these lines
+sends anything (`testTheNewLinesSendNothing`) and that none reads as a server address.
+
 When a hold ends because the phone moved too fast, `link: speeds before too fast` follows the line that says so:
 `mps` holds the last speeds judged in that hold, ten at most, oldest first and ending with the one over the limit, and
 `dt_ms` the time each was measured over. One jump after slow speeds looks like the tracked position leaping, speeds that

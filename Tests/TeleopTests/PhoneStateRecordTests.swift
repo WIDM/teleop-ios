@@ -1,3 +1,4 @@
+import ARKit
 import AVKit
 import simd
 import TeleopCore
@@ -16,8 +17,8 @@ private final class KeepingTransport: LinkTransport {
         sent.append(try! JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any])
     }
 
-    func server(_ type: String, _ payload: [String: Any]) {
-        let message: [String: Any] = ["v": 1, "type": type, "ts": 0, "seq": 0, "payload": payload]
+    func server(_ type: String, seq: Int = 0, _ payload: [String: Any]) {
+        let message: [String: Any] = ["v": 1, "type": type, "ts": 0, "seq": seq, "payload": payload]
         onText?(String(data: try! JSONSerialization.data(withJSONObject: message), encoding: .utf8)!)
     }
 
@@ -27,6 +28,12 @@ private final class KeepingTransport: LinkTransport {
         sent.filter { $0["type"] as? String == "telemetry" }.compactMap { $0["payload"] as? [String: Any] }
             .filter { $0["kind"] as? String == kind }
     }
+}
+
+/// A camera session that does nothing, for a tracker the test speaks for.
+private final class StillCamera: CameraSession {
+    func runResettingTracking() {}
+    func pause() {}
 }
 
 /// The lines the phone's record keeps about the phone itself: how it is folded, what its screen is and how it is
@@ -386,6 +393,219 @@ final class PhoneStateRecordTests: XCTestCase {
         XCTAssertTrue(VolumeKeyEdge.of(.began) == (down: true, cancelled: false))
         XCTAssertTrue(VolumeKeyEdge.of(.ended) == (down: false, cancelled: false))
         XCTAssertTrue(VolumeKeyEdge.of(.cancelled) == (down: false, cancelled: true))
+    }
+
+    // MARK: Touches
+
+    private func touch(
+        _ model: AppModel, _ phase: TouchSample.Phase, _ x: Double, _ y: Double, radius: Double = 11, id: Int = 1
+    ) {
+        model.touch(TouchSample(id: id, phase: phase, x: x, y: y, majorRadius: radius), at: time)
+    }
+
+    /// Down, and up again 80 ms later.
+    private func tap(_ model: AppModel, _ x: Double, _ y: Double, radius: Double = 11) {
+        touch(model, .began, x, y, radius: radius)
+        time += 0.08
+        touch(model, .ended, x, y, radius: radius)
+        time += 1
+    }
+
+    private func makeTouchedModel() -> AppModel {
+        let model = makeOperatingModel()
+        model.surfaceChanged(width: 402, height: 874, safeTop: 62, safeBottom: 34)
+        return model
+    }
+
+    /// `zone=gear drop=side_edge radius=11.0`: the fields after `cancelled` of each touch line.
+    private var touchEnds: [String] {
+        lines("touch ").compactMap { line in line.range(of: "zone=").map { String(line[$0.lowerBound...]) } }
+    }
+
+    func testATouchOnTheGearTheTopBandAndSTOPIsRecordedWithItsZone() {
+        let model = makeTouchedModel()
+        tap(model, 201, 90)
+        tap(model, 201, 820)
+        tap(model, 30, 90)
+        XCTAssertEqual(
+            lines("touch "),
+            [("201.0", "90.0", "topBand"), ("201.0", "820.0", "bottomBand"), ("30.0", "90.0", "gear")].map {
+                "touch x=\($0.0) y=\($0.1) duration_s=0.080 travel_mm=0.00 panel=none since_lift_s=none cancelled=false"
+                    + " zone=\($0.2) drop=none radius=11.0"
+            })
+        XCTAssertTrue(model.session.state.emergencyStop, "the touch on STOP still stops")
+    }
+
+    func testATouchTheRulesDropSaysWhy() {
+        let model = makeTouchedModel()
+        tap(model, 5, 350)
+        tap(model, 201, 350, radius: 95)
+        tap(model, 201, 760)
+        tap(model, 201, 860)
+        touch(model, .began, 250, 350)
+        touch(model, .began, 150, 350, id: 2)
+        touch(model, .ended, 150, 350, id: 2)
+        touch(model, .cancelled, 250, 350)
+        XCTAssertEqual(
+            touchEnds,
+            [
+                "zone=controlSurface drop=side_edge radius=11.0", "zone=controlSurface drop=palm radius=95.0",
+                "zone=gap drop=zone radius=11.0", "zone=bottomSafeArea drop=zone radius=11.0",
+                "zone=controlSurface drop=other radius=11.0", "zone=controlSurface drop=none radius=11.0",
+            ])
+        XCTAssertTrue(lines("touch ").last?.contains(" cancelled=true ") == true)
+    }
+
+    func testATouchOnTheGearAtTheScreensEdgeIsDroppedForTheEdge() {
+        let model = makeTouchedModel()
+        tap(model, 6, 90)
+        XCTAssertEqual(touchEnds, ["zone=gear drop=side_edge radius=11.0"])
+        XCTAssertFalse(model.session.state.emergencyStop)
+    }
+
+    func testATouchThatWidensIntoAPalmSaysSo() {
+        let model = makeTouchedModel()
+        touch(model, .began, 201, 350)
+        time += 0.02
+        touch(model, .moved, 201, 350, radius: 95)
+        time += 0.02
+        touch(model, .ended, 201, 350, radius: 20)
+        XCTAssertEqual(touchEnds, ["zone=controlSurface drop=palm radius=95.0"])
+    }
+
+    func testATouchKeptFromTheRulesSaysWhoHasIt() {
+        let model = makeTouchedModel()
+        model.controlMode = .buttons
+        tap(model, 201, 350)
+        XCTAssertEqual(touchEnds, ["zone=controlSurface drop=pad radius=11.0"])
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34)
+        for x in [200.0, 700] { tap(model, x, 350) }
+        XCTAssertEqual(
+            Set(touchEnds.dropFirst()),
+            ["zone=controlSurface drop=pad radius=11.0", "zone=controlSurface drop=resting radius=11.0"],
+            "one half is for pressing, the other for the resting thumb")
+    }
+
+    func testATouchHeldAcrossANewScreenSizeIsForgotten() {
+        let model = makeTouchedModel()
+        touch(model, .began, 201, 350)
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34)
+        touch(model, .ended, 201, 350)
+        XCTAssertEqual(touchEnds, ["zone=controlSurface drop=forgotten radius=11.0"])
+    }
+
+    func testTheGapSinceTheLastLiftCountsTheControlSurfaceOnly() {
+        let model = makeTouchedModel()
+        tap(model, 201, 350)
+        tap(model, 201, 760)
+        tap(model, 201, 350)
+        let gaps = lines("touch ").compactMap { line in
+            line.split(separator: " ").first { $0.hasPrefix("since_lift_s=") }.map(String.init)
+        }
+        XCTAssertEqual(gaps, ["since_lift_s=none", "since_lift_s=1.080", "since_lift_s=2.160"])
+    }
+
+    // MARK: All the lines together
+
+    /// Everything that writes one of the lines above, on a live link: folds, sizes, touches, tracking states, a key
+    /// the system cancels, a move that ends as too fast and one refused for how the phone is held.
+    private func writeEveryLine(_ transport: KeepingTransport, record: SessionRecord) {
+        time = 100
+        camera = TestPose.portrait
+        let model = makeLinkedModel(transport, record: record)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        model.hingeChanged(.state("partially_open", degrees: 93.4))
+        model.hingeChanged(.state("fully_open", degrees: 180))
+        model.surfaceChanged(
+            width: 951, height: 669, safeTop: 0, safeBottom: 34,
+            corner: SurfaceLayout.Rect(x: 867, y: 0, width: 84, height: 124))
+        model.guidePanelChanged(SurfaceLayout.Rect(x: 100, y: 260, width: 200, height: 200))
+
+        let tracker = PoseTracker(
+            session: StillCamera(), isSupported: { true }, cameraGranted: { true }, clock: { [unowned self] in time })
+        tracker.onRecord = PoseTracker.shared.onRecord
+        tracker.setActive(true)
+        for state in [ARCamera.TrackingState.limited(.initializing), .normal, .notAvailable] {
+            tracker.trackingChanged(to: state)
+            time += 1.5
+            tracker.viewIfDue { CameraView(points: 3, light: 41.2, exposureMs: 33.33) }
+        }
+        tracker.interrupted()
+        tracker.interruptionEnded()
+        tracker.trackingChanged(to: .limited(.insufficientFeatures))
+        tracker.setActive(false)
+
+        tap(model, 6, 20)
+        tap(model, 400, 574)
+        tap(model, 400, 300, radius: 95)
+        model.poseFrame(camera, at: time)
+        time += 0.1
+        model.keyEvent(.upper, down: true)
+        XCTAssertTrue(model.session.state.armMoving)
+        time += 0.1
+        model.keyEvent(.upper, down: false, cancelled: true)
+        let start = transport.sent.last { $0["type"] as? String == "pose_start" }?["seq"] as? Int ?? 0
+        transport.server("ack", seq: start, ["seq": start, "status": "ok", "reason": "stopped"])
+        time += 0.1
+        model.keyEvent(.upper, down: true)
+        XCTAssertTrue(model.session.state.armMoving)
+        camera = TestPose.portrait(at: SIMD3(0.1, 0, 0))
+        time += 0.033
+        model.link.tick()
+        XCTAssertFalse(model.session.state.armMoving, "the phone moved too fast")
+        model.keyEvent(.upper, down: false)
+        time += 0.1
+        camera = turnedAboutTheView(90)
+        model.keyEvent(.upper, down: true)
+        model.keyEvent(.upper, down: false)
+        model.link.closeQuietly()
+    }
+
+    private static let newLines = [
+        "hinge status=", "surface size=", "posture source=", "tracker tracking ", "tracker view ", "tracker pause ",
+        "tracker interrupted ", "link: speeds before too fast ", "key upper down", "key upper up ", "touch x=",
+    ]
+
+    /// The messages without the telemetry's readings of the device's own clock, which no two runs share.
+    private func withoutDeviceTimes(_ value: Any) -> Any {
+        if let object = value as? [String: Any] {
+            return object.filter { !$0.key.hasSuffix("_ns") && !$0.key.hasSuffix("_callback_ms") }
+                .mapValues(withoutDeviceTimes)
+        }
+        return (value as? [Any])?.map(withoutDeviceTimes) ?? value
+    }
+
+    func testTheNewLinesSendNothing() {
+        let transport = KeepingTransport()
+        writeEveryLine(transport, record: record)
+        for line in Self.newLines { XCTAssertFalse(lines(line).isEmpty, "\(line)was written") }
+
+        let kinds = Set(
+            transport.sent.filter { $0["type"] as? String == "telemetry" }
+                .compactMap { ($0["payload"] as? [String: Any])?["kind"] as? String })
+        XCTAssertTrue(kinds.contains("key_edge"), "the server asked for telemetry")
+        for word in ["hinge", "surface", "posture", "touch", "tracker", "tracking", "speeds"] {
+            XCTAssertEqual(kinds.filter { $0.contains(word) }, [], "no telemetry about \(word)")
+        }
+        XCTAssertEqual(kinds.filter { $0.contains("key") }, ["key_edge"])
+        let edges = transport.events("key_edge").compactMap { $0["details"] as? [String: Any] }
+        XCTAssertEqual(edges.count, 6)
+        for edge in edges { XCTAssertEqual(Set(edge.keys), ["key", "down"]) }
+
+        let unrecorded = KeepingTransport()
+        writeEveryLine(unrecorded, record: SessionRecord(url: nil))
+        XCTAssertEqual(
+            withoutDeviceTimes(transport.sent) as? NSArray, withoutDeviceTimes(unrecorded.sent) as? NSArray,
+            "with and without a record the server gets the same messages")
+    }
+
+    func testNoNewLineLooksLikeAServerAddress() {
+        writeEveryLine(KeepingTransport(), record: record)
+        for prefix in Self.newLines {
+            let written = lines(prefix)
+            XCTAssertFalse(written.isEmpty, "\(prefix)was written")
+            XCTAssertEqual(written.filter { $0.contains("<server>") }, [], "nothing in it was taken for an address")
+        }
     }
 
     func testTheHingesWords() {
