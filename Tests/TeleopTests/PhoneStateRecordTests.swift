@@ -105,6 +105,55 @@ final class PhoneStateRecordTests: XCTestCase {
             return .unknown
         }
         model.hingeChanged(.state("closed", degrees: 0))
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+    }
+
+    func testTheFirstSurfaceAndEachNewOneAreRecorded() {
+        let model = makeModel()
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        model.hingeChanged(.state("fully_open", degrees: 180))
+        let corner = SurfaceLayout.Rect(x: 867, y: 0, width: 84, height: 124)
+        for _ in 0..<2 {
+            model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34, corner: corner)
+        }
+        XCTAssertEqual(
+            lines("surface "),
+            [
+                "surface size=466.0x678.0 was=none safe_top=0.0 safe_bottom=34.0 corner=none interface=portrait"
+                    + " hinge=unknown hinge_deg=none skipped=0",
+                "surface size=951.0x669.0 was=466.0x678.0 safe_top=0.0 safe_bottom=34.0"
+                    + " corner=867.0,0.0,84.0,124.0 interface=portrait hinge=fully_open hinge_deg=180.0 skipped=0",
+                "surface resized: every move ends",
+            ])
+    }
+
+    func testANewCornerAloneIsRecordedAndEndsNoMove() {
+        let model = makeModel()
+        let corner = SurfaceLayout.Rect(x: 382, y: 0, width: 84, height: 174)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34)
+        model.surfaceChanged(width: 466, height: 678, safeTop: 0, safeBottom: 34, corner: corner)
+        XCTAssertEqual(lines("surface size=").count, 2)
+        XCTAssertTrue(
+            lines("surface size=").last?.hasPrefix(
+                "surface size=466.0x678.0 was=466.0x678.0 safe_top=0.0 safe_bottom=34.0 corner=382.0,0.0,84.0,174.0")
+                == true)
+        XCTAssertEqual(lines("surface resized"), [])
+    }
+
+    func testAStreamOfSurfaceSizesIsHeldToTwentyLinesAMinute() {
+        let model = makeModel()
+        for step in 0..<100 {
+            time = 100 + Double(step) * 0.01
+            model.surfaceChanged(width: 500 + Double(step), height: 678, safeTop: 0, safeBottom: 34)
+        }
+        XCTAssertEqual(lines("surface size=").count, 20)
+        time = 162
+        model.surfaceChanged(width: 951, height: 669, safeTop: 0, safeBottom: 34)
+        XCTAssertEqual(lines("surface size=").count, 21)
+        XCTAssertTrue(
+            lines("surface size=").last?.hasPrefix("surface size=951.0x669.0 was=599.0x678.0 ") == true,
+            "the size before is the last one the screen had, written or not")
+        XCTAssertTrue(lines("surface size=").last?.hasSuffix(" skipped=80") == true)
     }
 
     func testTheHingesWords() {

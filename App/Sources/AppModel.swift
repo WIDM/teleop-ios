@@ -18,6 +18,7 @@ final class AppModel {
     @ObservationIgnored private var hinge = HingeReading.unknown
     @ObservationIgnored private var hingeSince: TimeInterval?
     @ObservationIgnored private var hingeLines = LineLimiter(perMinute: 20)
+    @ObservationIgnored private var surfaceLines = LineLimiter(perMinute: 20)
     /// The interface orientation, for the record only; a test gives its own.
     @ObservationIgnored var interfaceOrientation: () -> UIInterfaceOrientation = InterfaceReading.current
 
@@ -612,10 +613,27 @@ final class AppModel {
             constants: profile.inputConstants
         )
         guard layout != surfaceLayout else { return }
+        recordSurface(layout, was: surfaceLayout)
         if let old = surfaceLayout, old.width != width || old.height != height { controller.surfaceResized() }
         surfaceLayout = layout
         controller.layoutChanged(layout)
         refreshOperating()
+    }
+
+    /// The operating screen's new size, insets or corner and the size before, for the record. At most 20 lines a minute,
+    /// so a size that changes frame by frame is not written frame by frame.
+    private func recordSurface(_ new: SurfaceLayout, was old: SurfaceLayout?) {
+        guard sessionRecord.url != nil, let skipped = surfaceLines.admit(at: controller.now()) else { return }
+        let interface = InterfaceReading.name(interfaceOrientation())
+        let hinge = hinge
+        sessionRecord.noteLater {
+            let was = old.map(Self.sizeWords) ?? "none"
+            let top = RecordNumber.fixed(new.safeTop, 1)
+            let bottom = RecordNumber.fixed(new.bottomSafeArea.height, 1)
+            let corner = new.systemCorner.map(Self.rectWords) ?? "none"
+            return "surface size=\(Self.sizeWords(new)) was=\(was) safe_top=\(top) safe_bottom=\(bottom)"
+                + " corner=\(corner) interface=\(interface) \(hinge.words) skipped=\(skipped)"
+        }
     }
 
     /// The fold's report changed. Written to the phone's record when its status is a new one; nothing else reads it.
@@ -642,6 +660,11 @@ final class AppModel {
 
     private static func sizeWords(_ layout: SurfaceLayout) -> String {
         RecordNumber.fixed(layout.width, 1) + "x" + RecordNumber.fixed(layout.height, 1)
+    }
+
+    /// `867.0,0.0,84.0,124.0`: x, y, width and height.
+    private static func rectWords(_ rect: SurfaceLayout.Rect) -> String {
+        [rect.x, rect.y, rect.width, rect.height].map { RecordNumber.fixed($0, 1) }.joined(separator: ",")
     }
 
     /// The operating screen: where the guide's view from above is drawn, or nil when it is not.

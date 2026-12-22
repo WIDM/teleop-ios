@@ -153,6 +153,13 @@ operating screen's last size in points), `interface` (the interface orientation,
 fold may write `closed` at 0 degrees; the `launch` line's `device` tells them apart. `PhoneStateRecordTests` covers
 the line; that a real hinge reports can only be seen on an iPhone Duo or its simulator.
 
+A `surface size=` line is written when the operating screen first reports its size and each time its size, insets or
+system corner change, at most 20 times a minute: `size` and `was` (the size before, `none` for the first), `safe_top`
+and `safe_bottom`, `corner` (the system's corner as x, y, width and height, or `none`), `interface`, `hinge` and
+`hinge_deg` (the fold's last status and angle, `unknown` when none was reported) and `skipped`. Sizes are in points.
+When the width or height changed, `surface resized: every move ends` follows it. While another screen shows, no size
+is reported.
+
 During translation, `motion` records appear at most once per second. They distinguish requested link-frame
 offsets, sent offsets and base-frame targets, and measured arm positions, all in metres. Each retained request
 or update has its own age; measured age is time since local receipt, not network latency. Cap, resync and held-back
