@@ -120,7 +120,8 @@ final class PressReachTests: XCTestCase {
         let layout = screen.layout
         let placement = OperatingPlacement(layout: layout, plan: state.plan)
         let area = placement.panes?.controls ?? layout.controlSurface
-        let words = Rect(x: area.x + 120, y: area.y + 8 * screen.height / 874, width: area.width - 240, height: 50)
+        let gap: Double = 8 * screen.height / 874
+        let words = Rect(x: area.x + 120, y: area.y + gap, width: area.width - 240, height: 50)
         var all: [Press] = []
         for target in placement.targets(words: state.notConnected ? words : nil) {
             switch target.name {

@@ -171,8 +171,17 @@ final class PhonePostureTests: XCTestCase {
             if now != ruleBefore(camera) { differing.append(place()) }
         }
         let turns = stride(from: Float(-180), to: 180, by: 2).map { $0 }
-        let aboutX = turns.map { simd_float4x4(simd_quatf(angle: $0 * .pi / 180, axis: SIMD3(1, 0, 0))) }
-        let aboutZ = turns.map { simd_float4x4(simd_quatf(angle: $0 * .pi / 180, axis: SIMD3(0, 0, 1))) }
+        // The types are written out: Xcode 16.4 has failed to infer long expressions in time.
+        let axisX = SIMD3<Float>(1, 0, 0)
+        let axisZ = SIMD3<Float>(0, 0, 1)
+        let aboutX = turns.map { (degrees: Float) -> simd_float4x4 in
+            let radians: Float = degrees * .pi / 180
+            return simd_float4x4(simd_quatf(angle: radians, axis: axisX))
+        }
+        let aboutZ = turns.map { (degrees: Float) -> simd_float4x4 in
+            let radians: Float = degrees * .pi / 180
+            return simd_float4x4(simd_quatf(angle: radians, axis: axisZ))
+        }
         for heading: Float in [0, 37, 90, 200] {
             let facing = TestPose.portrait(turned: heading, about: SIMD3(0, 1, 0))
             for (x, turnX) in aboutX.enumerated() {

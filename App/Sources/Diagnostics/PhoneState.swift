@@ -43,8 +43,9 @@ extension PhonePosture.Tilt {
 enum RecordNumber {
     /// `value` with `places` decimals, never "-0.0".
     static func fixed(_ value: Double, _ places: Int) -> String {
-        let scale = pow(10, Double(places))
-        return String(format: "%.\(places)f", (value * scale).rounded() / scale + 0)
+        let scale: Double = pow(10, Double(places))
+        let rounded: Double = (value * scale).rounded() / scale
+        return String(format: "%.\(places)f", rounded + 0)
     }
 }
 
