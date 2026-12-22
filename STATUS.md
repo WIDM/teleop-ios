@@ -1,6 +1,6 @@
 # Status
 
-What the app does at version 1.12.0 (48), what is known not to work, and what version 1 leaves out. How each part works
+What the app does at version 1.12.1 (49), what is known not to work, and what version 1 leaves out. How each part works
 is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
 
 ## Works, and the default tests cover it
@@ -30,6 +30,16 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   spoken commands are refused while it rests, as with any finger on the screen (`OperatingPanesTests`,
   `PanesLayoutTests`, `WristPanelTests`; `docs/ARCHITECTURE.md`, "Two halves"). A screen of 700 pt and under has no
   halves.
+- Everything a finger presses on the operating screen has at least 44 by 44 pt that really answers, on the screen sizes
+  of the iPhones the tests list, both screens of an iPhone Duo included (`PressReachTests`). The gear answers from the
+  screen's left edge to at least 56 pt, less the 12 pt at the edge where every touch is dropped; on an iPhone Duo it is
+  drawn past that strip and past the inner screen's rounded corner.
+- While the phone's position is not known, a phone mode says why and what to do in the place of "Available", until the
+  phone is tracked again: after 0.5 s when it is lost, after 2 s at a start, at once after a stopped camera or a press
+  refused for it (`TrackingNoticeTests`, `TrackingNoticeModelTests`). It changes nothing the app sends.
+- A camera session that fails ends every hold, follow and move, and the tracker runs it again by itself, at most three
+  times in 60 s; after that, or without camera access, the screen says what to do (`CameraFailureTests`,
+  `CameraFailureModelTests`, with a stand-in for ARKit).
 - The link: two connections, holds, final acks, resets, the emergency stop and its two ways out, and a STOP pressed
   before the server's welcome or lost with the link before the server confirmed it. The server model it is tested against is
   checked against 18 recordings of the real server.
@@ -61,10 +71,12 @@ is in `docs/ARCHITECTURE.md`; how it is tested is in `docs/TESTING.md`.
   server's log can tell one install's sessions from another's.
 - On the first move of an episode with the jaws shut and nothing held, the operating screen shows a line to open the
   gripper first. It is shown only, for 4 s: nothing is spoken or felt, and the move is not held back.
-- A record on the phone, `Documents/session.log`, kept across launches and set aside as
-  `session.1.log` at 2 MB, with server addresses written as `<server>`. Settings → About → Share log sends it out
-  through the system share sheet (only while the arm is not connected, the robot is stopped or in practice); the app reads it for
-  nothing else.
+- A record on the phone, `Documents/session.log`, kept across launches and set aside as `session.1.log` at 2 MB, with
+  server addresses written as `<server>`. It holds what a refused move is explained by: how the phone was held, the
+  screen's size, the fold's status, the tracking states and their length, the volume keys, the touches and the last
+  speeds (`docs/TESTING.md` lists the lines); none of these lines is sent to the server. Settings → About → Share log
+  sends it out through the system share sheet (only while the arm is not connected, the robot is stopped or in
+  practice); the app reads it for nothing else.
 - Share log, a row under the version in Settings' About section. A press adds the line `share log` to the record,
   joins `session.1.log` and `session.log` into `teleop-log-<date>-<version>.txt` in a folder of its own in the
   temporary folder, and opens the share sheet on that copy. Its footer says what the log holds (the times of the
@@ -201,11 +213,19 @@ no hand traces have set yet; whether the robot profile's numbers for the lock an
 the reported pinch point has been run only against the server model, in the tests: not yet in Isaac Sim, and not by
 hand.
 
-The iPhone Duo has been tried on the iOS 27.1 simulator only, with the corner's size as that simulator reports it
-(84 pt wide, down to 174 pt on the outer screen and 124 pt on the inner one). There, folded against the local server
-model with a finger holding Up, the arm stopped with the fold, and the finger, down for 20 s more, started nothing.
-Not yet checked on a phone: the corner's size there, how a thumb reaches the buttons beside it and those of the inner
-screen's halves, and what a real fold does with a finger that is on the glass.
+On the iPhone Duo's iOS 27.1 simulator, with the corner's size as that simulator reports it (84 pt wide, down to 174 pt
+on the outer screen and 124 pt on the inner one), folded against the local server model with a finger holding Up, the
+arm stopped with the fold, and the finger, down for 20 s more, started nothing. Version 1.12.0 was then used once on a
+real iPhone Duo with iOS 27.3. Folded, the arm followed the phone three times, for 8.6 s in all, and then ARKit
+reported too little to see to track by. Unfolded, every phone move was refused as not held upright (Known not to work).
+On one fold the app went to the background half a second after the screen changed, which closed the link; why is not
+known. Not yet checked on a phone: the corner's size there, how a thumb reaches the buttons beside it and those of the
+inner screen's halves, and what a real fold does with a finger that is on the glass.
+
+Nothing new in 1.12.1 has been tried on a phone: which reason ARKit gives for a covered lens and how soon, whether
+tracking really comes back after a camera failure, the gear under a thumb, and the record's real numbers (how the phone
+is held, the fold's status and angle, the light and the points the camera finds, how long a volume key is held and
+whether the system cancels it). The simulator has no camera, and its hinge has only been seen reporting closed.
 
 The Live test plan has no test of the Wrist page or of coordinated height. The app tests that cover them use scripted
 fake transports, and the Wrist page's UI tests also use the local server model.
@@ -229,6 +249,27 @@ moved 0.6 cm to 0.9 cm. `DirectionCheckTests` runs the same check against the ap
   30 attempts on the simulator; they are in the profile so they can be set again from more people's records.
 - On an iPhone Duo's inner screen only the operating screen is laid out for it: Settings, Connect and the tutorial are
   stretched wide, and a half-folded phone gets no layout of its own.
+- On a real iPhone Duo's inner screen, in 1.12.0, all 11 phone moves tried were refused with "Hold the phone upright"
+  while tracking was normal. The cause is not known. The inner screen turns with the phone, which the rule does not
+  expect; that would explain 3 of them, not the 8 on the wide screen. 1.12.1 changes neither the rule nor the
+  directions; it records the numbers the rule read.
+- "Available" can show for a moment while the phone is not tracked: up to 2 s as tracking starts, up to 0.5 s when it is
+  lost midway. A press in that time is refused, and the reason then stays on the screen.
+- A phone that lies on the table in a phone mode shows "Back camera can't see" although taps on the guide, the jaws and
+  spoken moves still work.
+- Without camera access the screen says "Available" in the phone modes, though the phone cannot move the arm. "Camera
+  stopped" shows only when a camera that ran stops or fails.
+- A touch that begins within 12 pt of the left or right edge (about 2 mm) does nothing on the gear, the top band or the
+  control surface, so that a hand round the phone presses nothing.
+- The fold's status is recorded and stops nothing. The arm stops when the screen changes size, which comes after the
+  phone began to fold; a follow goes on until then.
+- In buttons mode Fine and Coarse can reach too far down. On an iPhone Duo's inner screen, while the robot is stopped
+  with the release button and the line about recording showing, they end 4.4 pt into the 12 pt gap above STOP;
+  `PressReachTests` lists this and fails on any other. On a 320 by 568 pt screen (an iPhone SE with Display Zoom) they
+  cover the top of STOP's 47 pt: 13 pt while the release button shows, 39 pt with the line about recording as well, 27 pt
+  in practice, and 13 pt while the Reconnect button of a simulator that is not responding shows, when the robot may
+  not be stopped yet. The numbers are the layout's; it has not been tried on such a phone, and no test covers that
+  size.
 - A new arm still needs code for: a third wrist direction, a base mounted at an angle that is not a quarter turn,
   grippers that are not two jaws, objects that are not a box, and tasks that are not pick and place. The loader refuses
   a direction file the app cannot express with a sentence that says so.

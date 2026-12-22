@@ -7,6 +7,44 @@ Rules: every build installed on a phone gets a new version here first. `0.x.0` a
 fixes. `MARKETING_VERSION` in `project.yml` is the single place the number lives, and each
 version is tagged `vX.Y.Z` on the commit that carries it.
 
+## 1.12.1 (2026-12-23)
+
+The operating screen no longer says "Available" while the phone's position is not known, the gear can be pressed over
+its whole size, tracking starts again after the camera fails, and the phone's record says why a move was refused.
+Checked by tests and on iPhone simulators, which have no camera; nothing here has been tried on a phone yet.
+
+- **The screen says why the phone is not tracked, for as long as it lasts.** A refused press showed the reason for one
+  second and the screen went back to a green "Available", though every later press was refused too. In the phone modes
+  the screen now says in amber "Back camera can't see", "Moving too fast" or "Finding the phone", with what to do under
+  it, until the phone is tracked again. It is shown only: nothing new is spoken or felt, and what moves the arm has not
+  changed. Buttons mode and the Fine controls panel need no phone position and do not show it.
+- **The gear answers over at least 44 by 44 pt on every iPhone.** A touch that begins within 12 pt of the screen's left
+  or right edge is dropped, and the gear sits on the left one, so as little as 32 pt of it answered. Its touch area now
+  reaches further right. On an iPhone Duo the gear is also drawn further in: 12 pt on the outer screen, and clear of the
+  glass's rounded corner on the inner one. There a short tap up to 83 pt from the left edge opens Settings, and a hold
+  that far in no longer starts a reset. On a screen as short as 667 pt "Hold to reset" is drawn 12 pt further right.
+- **When the camera session fails, the arm stops and tracking starts again by itself.** The app used to ignore such a
+  failure. Now every hold, follow and move ends as when the system takes the camera, and the app tries again after 1, 2
+  and 4 s, at most three times in 60 s. After that, or without camera access, "Camera stopped" says what to do; opening
+  and closing Settings, or leaving the app and coming back, tries again. A key held through the failure has to be
+  pressed again.
+- **The record on the phone says more**, for finding out why something was refused: how the phone was held at each "Hold
+  the phone upright", each size of the operating screen, each change of the fold's status, how long tracking was in each
+  state and what the camera had to go by (a count of points, the light, the exposure; no picture), how long each volume
+  key was held and whether the system took it back, every touch with its zone and whether it was dropped, and the last
+  speeds of a hold that ended as too fast. `docs/TESTING.md` lists the lines. None of them is sent to the server; they
+  leave the phone only through Share log.
+- **The rule for holding the phone upright and the directions the arm moves in are unchanged.**
+- **Limits.** Why the inner screen of an iPhone Duo refuses a phone move with "Hold the phone upright" is not known yet;
+  this version only records the numbers. "Available" can still show for a moment without tracking: up to 2 s as it
+  starts and up to 0.5 s when it is lost midway. A phone laid on the table shows "Back camera can't see" although taps
+  on the guide, the jaws and spoken moves still work. A touch within 12 pt of the screen's edge, about 2 mm, still does
+  nothing, on the gear too. The restart after a camera failure has not been seen on a phone, where a failure cannot be
+  brought about on purpose. The fold's status is only recorded: the arm still stops when the screen changes size, not
+  when the fold begins to move. Two layout faults in buttons mode are known and left: on the inner screen Fine and
+  Coarse reach 4.4 pt into the gap above STOP while the robot is stopped and the line about recording shows, and on a
+  320 by 568 pt screen they cover part of STOP while the release or the Reconnect button shows (`STATUS.md`).
+
 ## 1.12.0 (2026-12-17)
 
 On an iPhone Duo's inner screen the operating screen is laid out in two halves, one to look at and one to press,

@@ -683,7 +683,7 @@ On the phone (`LiveLinkController.tick`, `OperatingController`, `TeleopSession`)
 
 - ARKit loses the phone's position during an arm or wrist hold, or the phone moves faster than 0.8 m/s between two
   samples during an arm hold; neither ends a move to a tapped point, which does not follow the phone;
-- ARKit stops the camera;
+- ARKit stops the camera, or its camera session fails;
 - the app leaves the active state (the home screen, a call, Control Center);
 - the operating screen goes away: Settings, Connect or the tutorial opens;
 - in buttons mode, the finger slides more than 20 pt off its button;
