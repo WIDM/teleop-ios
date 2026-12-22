@@ -83,7 +83,8 @@ private struct TestFrame<Content: View>: View {
                 .environment(\.surfaceInsets, frame.insets)
                 .frame(width: frame.width, height: frame.height)
                 .clipped()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // The minimums keep a frame wider than the test device at the left edge too, instead of centred.
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
                 // The test device's status bar is taller than the frame's top inset and would cover the top band.
                 .statusBarHidden(true)

@@ -190,7 +190,13 @@ whenever something it depends on changes, and writes it only when it differs.
 The screen is split into zones by `SurfaceLayout`, from the screen size and safe-area insets:
 
 - **Top band**: the gear (opens Settings) at its left end, the REC line (what the server's recorder is doing), the
-  link dot, the mode chip, "Hold to reset", and a countdown bar while the band is held.
+  link dot, the mode chip, "Hold to reset", and a countdown bar while the band is held. A touch that begins within
+  12 pt of the left or right edge is dropped there (the edge-grip filter), so the gear answers over a wider area than
+  it is drawn in (`SurfaceLayout.gearTouch`): from the left edge to at least 56 pt, which leaves 44 pt past that strip
+  on every phone. Where that reaches the row beside the gear, on a screen as short as 667 pt, "Hold to reset" is
+  drawn 12 pt further right. On an iPhone Duo the gear itself is drawn past the strip, and on its inner screen past
+  the glass's rounded corner; the glass left of it is the gear's too, so a finger resting there starts no reset. The
+  corner's radius, 55 pt, comes from the simulator's device file, as no public API gives it.
 - **Control surface**: one state word in a state colour, with detail lines. In the phone modes it also holds the
   guide and the scheme's faint hints (scheme B's Open and Close at mid height, beside the guide); in buttons mode,
   a state strip and the button pad.

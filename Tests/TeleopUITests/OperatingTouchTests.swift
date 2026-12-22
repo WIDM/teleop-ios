@@ -34,6 +34,32 @@ final class OperatingTouchTests: XCTestCase {
         expectLabel(app.element("operating.state"), "Available")
     }
 
+    /// The gear answers a finger from 2 pt past the strip the edge-grip filter drops to 2 pt short of its right end: on
+    /// the test device, on a short phone, and with an iPhone Duo's outer and inner screens (the outer one narrowed to
+    /// the test device's width; of the inner one only the left part, with the gear, is on the glass).
+    func testAPressAtEitherEndOfTheGearOpensSettings() {
+        let screens: [(name: String, frame: String?, ends: [CGPoint])] = [
+            ("874", nil, [CGPoint(x: 14, y: 94), CGPoint(x: 54, y: 94)]),
+            ("667", "375x667x20x0", [CGPoint(x: 14, y: 44), CGPoint(x: 54, y: 44)]),
+            ("duo-outer", "402x678x0x34+corner=318,0,84,174", [CGPoint(x: 14, y: 25), CGPoint(x: 54, y: 25)]),
+            ("duo-inner", "951x669x0x34+corner=867,0,84,124", [CGPoint(x: 16, y: 24), CGPoint(x: 80, y: 24)]),
+        ]
+        for screen in screens {
+            for end in screen.ends {
+                app.terminate()
+                app = XCUIApplication.teleop(
+                    ["-startRoute", "p4_standby"] + (screen.frame.map { ["-screenFrame", $0] } ?? []))
+                app.launch()
+                expect(app, "operating.gear")
+                if end == screen.ends.first { attachScreenshot("gear-\(screen.name)") }
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: end.x, dy: end.y))
+                    .press(forDuration: 0.1)
+                XCTAssertTrue(
+                    app.element("settings.done").waitForExistence(timeout: 5), "\(screen.name): a press at \(end)")
+            }
+        }
+    }
+
     /// The gear opens Settings while stopped too, and Settings then says plainly that the robot is stopped and how to
     /// leave the stop, so the stop is never hidden behind it.
     func testSettingsShowsTheStopWhileStopped() {

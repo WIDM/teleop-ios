@@ -129,6 +129,8 @@ reset only.
   are level with it.
 - In Buttons, Up starts 8 pt under the corner and shares the rest of its column with Down.
 - STOP runs to both edges of the screen.
+- The app draws the gear, and "Hold to reset" beside it, 12 pt further right than frames D1 to D4 do. The frames have
+  not been moved yet.
 
 The positions were measured on the app's pictures of these four states on the iPhone Duo simulator (iOS 27.1). A note
 beside the frames (node `435:920`) gives the frame's size, the corner's size and the rules above, and says that a
@@ -152,6 +154,8 @@ hand; E3 Buttons, ready; E4 Fine controls open on Move; E5 stopped, with the rel
 - While stopped, not connected or with the link lost, both views are on the half for looking, and the words and the
   button are on the other.
 - The top band and STOP run across both halves.
+- The app draws the gear, and "Hold to reset" beside it, 39 pt further right than frames E1 to E5 do, clear of the
+  glass's rounded corner. The frames have not been moved yet.
 
 The positions were measured on the app's pictures on the iPhone Duo simulator (iOS 27.1). A note beside the frames
 (node `439:1484`) gives these rules and what the Android build should ask its own system.
