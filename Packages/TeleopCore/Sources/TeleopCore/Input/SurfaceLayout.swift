@@ -33,6 +33,13 @@ public struct SurfaceLayout: Equatable, Sendable {
     /// How far every control keeps from the system's corner.
     public static let systemCornerMarginPt = 8.0
 
+    /// The radius of the glass's corners on an iPhone Duo's inner screen, as the iOS 27.1 simulator's device file gives
+    /// it; no public API reports it.
+    public static let innerScreenCornerRadiusPt = 55.0
+    /// A screen whose shorter side is longer than this is an iPhone Duo's inner screen, whichever way it is turned.
+    /// Every other iPhone's shorter side is 466 pt or less.
+    public static let innerScreenShortSidePt = 600.0
+
     /// Scheme B halves, seen from the holding hand.
     public enum Side: Equatable, Sendable { case near, far, centre }
 
@@ -43,6 +50,10 @@ public struct SurfaceLayout: Equatable, Sendable {
     /// The gear area at the top band's left end, below the status bar; it never starts the reset countdown. Never
     /// smaller than `gearMinPt` on a side.
     public let gear: Rect
+    /// Where a touch counts as the gear's: from the screen's left edge to the gear's right end, and at least
+    /// `gearMinPt` past the strip the edge-grip filter drops (`isAtSideEdge`), so that much of it can be pressed on
+    /// every phone. With the system's corner on the left it starts at the gear.
+    public let gearTouch: Rect
     public let controlSurface: Rect
     /// Keeps a resting thumb off STOP; touches here do nothing.
     public let gap: Rect
@@ -79,12 +90,23 @@ public struct SurfaceLayout: Equatable, Sendable {
         self.systemCorner = systemCorner
         self.safeTop = safeTop
         topBand = Rect(x: 0, y: 0, width: width, height: topHeight)
-        var gear = Rect(x: 0, y: safeTop + (topHeight - safeTop - gearSide) / 2, width: gearSide, height: gearSide)
+        let gearY = safeTop + (topHeight - safeTop - gearSide) / 2
+        // On an iPhone Duo the gear is drawn past the strip the edge-grip filter drops, and on its inner screen past
+        // the glass's rounded corner too. On every other phone it is drawn from the edge.
+        let gearX = max(
+            systemCorner == nil ? 0 : constants.edgeExclusionPt,
+            Self.innerCornerInset(atY: gearY, width: width, height: height))
+        var gear = Rect(x: gearX, y: gearY, width: gearSide, height: gearSide)
         // A corner on the left: the gear moves out of its way, to the right.
         if let keepOut = systemCorner?.outset(by: Self.systemCornerMarginPt), keepOut.intersects(gear) {
             gear.x = keepOut.maxX
         }
         self.gear = gear
+        let cornerOnTheLeft = systemCorner.map { $0.x + $0.width / 2 < width / 2 } ?? false
+        let touchX = cornerOnTheLeft ? gear.x : 0
+        gearTouch = Rect(
+            x: touchX, y: gear.y,
+            width: max(gear.maxX, constants.edgeExclusionPt + constants.gearMinPt) - touchX, height: gear.height)
         bottomSafeArea = Rect(x: 0, y: height - safeBottom, width: width, height: safeBottom)
         bottomBand = Rect(x: 0, y: bottomSafeArea.y - bandHeight, width: width, height: bandHeight)
         gap = Rect(x: 0, y: bottomBand.y - gapHeight, width: width, height: gapHeight)
@@ -98,8 +120,17 @@ public struct SurfaceLayout: Equatable, Sendable {
         if y >= bottomBand.y { return .bottomBand }
         if y >= gap.y { return .gap }
         if let systemCorner, systemCorner.contains(x: x, y: y) { return .systemCorner }
-        if y < topBand.maxY { return gear.contains(x: x, y: y) ? .gear : .topBand }
+        if y < topBand.maxY { return gearTouch.contains(x: x, y: y) ? .gear : .topBand }
         return .controlSurface
+    }
+
+    /// How far the rounded corner of an iPhone Duo's inner screen reaches in from the left edge at `y`; 0 below the
+    /// corner and on every other phone.
+    static func innerCornerInset(atY y: Double, width: Double, height: Double) -> Double {
+        let radius = innerScreenCornerRadiusPt
+        guard min(width, height) > innerScreenShortSidePt, y < radius else { return 0 }
+        let rise = radius - max(0, y)
+        return radius - (radius * radius - rise * rise).squareRoot()
     }
 
     /// The edge-grip filter: a touch that begins this close to the left or right edge is ignored.
@@ -151,6 +182,12 @@ public struct SurfaceLayout: Equatable, Sendable {
             rowWidth = min(rowWidth, keepOut.x - x)
         }
         return Rect(x: x, y: y, width: max(0, rowWidth), height: height)
+    }
+
+    /// How far the reset hint is drawn in from the top row's left end, so its words never stand where a touch is the
+    /// gear's. 0 where the gear's touch area ends before the row.
+    public var resetHintInset: Double {
+        gearTouch.maxX > topRow.x ? gearTouch.maxX + 4 - topRow.x : 0
     }
 }
 

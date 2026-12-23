@@ -17,6 +17,8 @@ struct RootView: View {
         .id(model.language)
         // After the id, so a language change does not rebuild it and drop a sheet that is open.
         .background { LogSharePresenter(shown: model.logShareShown, ended: { model.logShareEnded($0) }) }
+        // Here and not on the operating screen: a fold often lands on another screen.
+        .background { HingeReader { model.hingeChanged($0) } }
         .foregroundStyle(TeleopColors.textPrimary)
         // The colours are fixed, so system parts (Settings' form, text fields) must not turn dark with the phone. The
         // operating screen's dark top band needs the light status bar, which iOS 17 and 18 give only to a dark scheme.
@@ -81,7 +83,8 @@ private struct TestFrame<Content: View>: View {
                 .environment(\.surfaceInsets, frame.insets)
                 .frame(width: frame.width, height: frame.height)
                 .clipped()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // The minimums keep a frame wider than the test device at the left edge too, instead of centred.
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
                 // The test device's status bar is taller than the frame's top inset and would cover the top band.
                 .statusBarHidden(true)

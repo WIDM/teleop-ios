@@ -100,6 +100,47 @@ final class SystemCornerTests: XCTestCase {
         XCTAssertFalse(left.gear.intersects(left.cornerKeepOut!))
     }
 
+    // MARK: The gear
+
+    /// On an iPhone Duo the gear is drawn past the strip the edge-grip filter drops. On the inner screen, either way
+    /// round and with or without the system's corner, its top left corner lies on the arc of the glass's own corner.
+    func testOnAnIPhoneDuoTheGearStartsPastTheEdgeStripAndTheRoundedCorner() {
+        let cover = layout(Self.duo[0])
+        XCTAssertEqual(cover.gear.x, 12)
+        XCTAssertEqual(cover.gearTouch.x, 0)
+        XCTAssertEqual(cover.gearTouch.maxX, 56, accuracy: 1e-9)
+        XCTAssertEqual(cover.topRow.x, 60, accuracy: 1e-9)
+        XCTAssertEqual(cover.resetHintInset, 0)
+
+        let turned = Screen(
+            name: "inner 669 x 951", width: 669, height: 951, corner: Rect(x: 585, y: 0, width: 84, height: 124))
+        for (screen, x) in [(Self.duo[1], 38.62), (turned, 33.56)] {
+            for corner in [true, false] {
+                let inner = layout(screen, corner: corner)
+                let what = "\(screen.name), corner \(corner)"
+                XCTAssertEqual(inner.gear.x, x, accuracy: 0.01, what)
+                let dx = 55 - inner.gear.x, dy = 55 - inner.gear.y
+                XCTAssertEqual((dx * dx + dy * dy).squareRoot(), 55, accuracy: 1e-6, what)
+                XCTAssertEqual(inner.gearTouch.x, 0, what)
+                XCTAssertEqual(inner.gearTouch.maxX, inner.gear.maxX, accuracy: 1e-9, what)
+                XCTAssertEqual(inner.topRow.x, inner.gear.maxX + 4, accuracy: 1e-9, what)
+                XCTAssertEqual(inner.resetHintInset, 0, what)
+            }
+        }
+    }
+
+    /// The glass left of the inner screen's gear is the gear's, not the reset hold's.
+    func testAFingerRestingLeftOfTheInnerScreensGearStartsNoReset() {
+        for scheme in [InputScheme.screenTurns, .keyTurns] {
+            var rig = ArbiterRig(scheme)
+            rig.arbiter.layout = layout(Self.duo[1])
+            var commands = rig.touchDown(1, at: SIMD2(20, 24))
+            commands += rig.wait(3)
+            commands += rig.lift(1)
+            XCTAssertEqual(commands, [], "\(scheme)")
+        }
+    }
+
     // MARK: Keeping clear
 
     /// The lift column starts 8 pt under the corner and Up and Down share the rest down to where Down ended, never

@@ -14,17 +14,46 @@ final class AppModel {
     @ObservationIgnored private var recordedTouches: [Int: RecordedTouch] = [:]
     @ObservationIgnored private var lastRecordedLift: TimeInterval?
     @ObservationIgnored private var recentRoundTrips: [Int] = []
+    /// The fold's last report and when its status changed, for the record only.
+    @ObservationIgnored private var hinge = HingeReading.unknown
+    @ObservationIgnored private var hingeSince: TimeInterval?
+    @ObservationIgnored private var hingeLines = LineLimiter(perMinute: 20)
+    @ObservationIgnored private var surfaceLines = LineLimiter(perMinute: 20)
+    /// The newest camera frame's timestamp, tracked or not, for the record only.
+    @ObservationIgnored private var lastFrameAt: TimeInterval?
+    /// When each volume key now down went down, for the record only.
+    @ObservationIgnored private var keyDownAt: [InputKey: TimeInterval] = [:]
+    /// The interface orientation, for the record only; a test gives its own.
+    @ObservationIgnored var interfaceOrientation: () -> UIInterfaceOrientation = InterfaceReading.current
 
     private struct RecordedTouch {
         let point: SIMD2<Double>
         let at: TimeInterval
         let layout: SurfaceLayout
         let panel: SurfaceLayout.Rect?
+        /// Where it came down.
+        let zone: SurfaceLayout.Zone
+        /// The widest contact radius so far, in points.
+        var widest: Double
         var farthestMm = 0.0
 
         mutating func track(_ sample: TouchSample) {
             let delta = SIMD2(sample.x, sample.y) - point
             farthestMm = max(farthestMm, layout.millimetres(simd_length(delta)))
+            widest = max(widest, sample.majorRadius)
+        }
+
+        /// Why nothing came of it, or `none` when the input rules took it. The rules only say that they ignored a
+        /// touch; which filter it was is read from the touch itself.
+        func dropWords(_ fate: OperatingController.TouchFate, palmRadius: Double) -> String {
+            switch fate {
+            case .judged: return "none"
+            case .pad, .resting, .forgotten: return fate.rawValue
+            case .ignored:
+                if [.gap, .bottomSafeArea, .systemCorner].contains(zone) { return "zone" }
+                if widest >= palmRadius { return "palm" }
+                return layout.isAtSideEdge(x: point.x) ? "side_edge" : "other"
+            }
         }
     }
     @ObservationIgnored private let pose: () -> simd_float4x4?
@@ -157,6 +186,11 @@ final class AppModel {
     @ObservationIgnored private var lastWelcomeSession: String?
     /// The newest refusal the operator heard, and when, for the one-second display.
     @ObservationIgnored private var lastRefusal: (refusal: Refusal, atMs: Int)?
+    /// What the tracker does about a camera session that failed; nil while nothing is wrong. For the screen only.
+    @ObservationIgnored private(set) var cameraFailure: CameraFailure?
+    /// Since when and why the phone's position is not known; nil while it is, or while the tracker rests. For the
+    /// screen only: the input rules go by the pose.
+    @ObservationIgnored private var trackingGap: TrackingGap?
     @ObservationIgnored private var lastServerRefusal: (refusalClass: ServerRefusalClass, moveEnded: Bool, atMs: Int)?
     /// The newest ending of a follow or a move nobody held that the operator did not cause, and when, shown as a
     /// refusal is.
@@ -565,10 +599,7 @@ final class AppModel {
         }
         // A setting from before practice stopped being one.
         UserDefaults.standard.removeObject(forKey: Self.liveLinkKey)
-        PoseTracker.shared.onFrame = { [weak self] camera, time in self?.poseFrame(camera, at: time) }
-        PoseTracker.shared.onInterruption = { [weak self] in self?.controller.cameraInterrupted($0) }
-        PoseTracker.shared.onRun = { [weak self] in self?.controller.trackerRan(at: $0) }
-        PoseTracker.shared.onRecord = { [weak sessionRecord] in sessionRecord?.note($0) }
+        follow(PoseTracker.shared)
         controller.startTicking()
         let center = NotificationCenter.default
         lifecycleObservers = [
@@ -606,10 +637,58 @@ final class AppModel {
             constants: profile.inputConstants
         )
         guard layout != surfaceLayout else { return }
+        recordSurface(layout, was: surfaceLayout)
         if let old = surfaceLayout, old.width != width || old.height != height { controller.surfaceResized() }
         surfaceLayout = layout
         controller.layoutChanged(layout)
         refreshOperating()
+    }
+
+    /// The operating screen's new size, insets or corner and the size before, for the record. At most 20 lines a minute,
+    /// so a size that changes frame by frame is not written frame by frame.
+    private func recordSurface(_ new: SurfaceLayout, was old: SurfaceLayout?) {
+        guard sessionRecord.url != nil, let skipped = surfaceLines.admit(at: controller.now()) else { return }
+        let interface = InterfaceReading.name(interfaceOrientation())
+        let hinge = hinge
+        sessionRecord.noteLater {
+            let was = old.map(Self.sizeWords) ?? "none"
+            let top = RecordNumber.fixed(new.safeTop, 1)
+            let bottom = RecordNumber.fixed(new.bottomSafeArea.height, 1)
+            let corner = new.systemCorner.map(Self.rectWords) ?? "none"
+            return "surface size=\(Self.sizeWords(new)) was=\(was) safe_top=\(top) safe_bottom=\(bottom)"
+                + " corner=\(corner) interface=\(interface) \(hinge.words) skipped=\(skipped)"
+        }
+    }
+
+    /// The fold's report changed. Written to the phone's record when its status is a new one; nothing else reads it.
+    func hingeChanged(_ reading: HingeReading) {
+        let old = hinge
+        hinge = reading
+        guard old.status != reading.status || hingeSince == nil else { return }
+        let now = controller.now()
+        let lasted = hingeSince.map { RecordNumber.fixed(now - $0, 3) } ?? "none"
+        hingeSince = now
+        guard sessionRecord.url != nil, let skipped = hingeLines.admit(at: now) else { return }
+        let screen = screenWords()
+        sessionRecord.noteLater {
+            "hinge status=\(reading.status) deg=\(reading.degreesWords) was=\(old.status) for_s=\(lasted)"
+                + " \(screen) skipped=\(skipped)"
+        }
+    }
+
+    /// `screen=951.0x669.0 interface=portrait`, for the record; `screen=none` before the operating screen's first size.
+    private func screenWords() -> String {
+        let screen = surfaceLayout.map(Self.sizeWords) ?? "none"
+        return "screen=\(screen) interface=\(InterfaceReading.name(interfaceOrientation()))"
+    }
+
+    private static func sizeWords(_ layout: SurfaceLayout) -> String {
+        RecordNumber.fixed(layout.width, 1) + "x" + RecordNumber.fixed(layout.height, 1)
+    }
+
+    /// `867.0,0.0,84.0,124.0`: x, y, width and height.
+    private static func rectWords(_ rect: SurfaceLayout.Rect) -> String {
+        [rect.x, rect.y, rect.width, rect.height].map { RecordNumber.fixed($0, 1) }.joined(separator: ",")
     }
 
     /// The operating screen: where the guide's view from above is drawn, or nil when it is not.
@@ -962,6 +1041,34 @@ final class AppModel {
         return nil
     }
 
+    /// Takes the phone's pose events from `tracker`: the shared one, or a test's own over a stand-in session.
+    func follow(_ tracker: PoseTracker) {
+        tracker.onFrame = { [weak self] camera, time in self?.poseFrame(camera, at: time) }
+        tracker.onInterruption = { [weak self] in self?.controller.cameraInterrupted($0) }
+        tracker.onRun = { [weak self] in self?.controller.trackerRan(at: $0) }
+        tracker.onFailed = { [weak self] in self?.controller.cameraFailed() }
+        tracker.onFailureChanged = { [weak self] in
+            self?.cameraFailure = $0
+            self?.refreshOperating()
+        }
+        tracker.onTrouble = { [weak self] in self?.trackingChanged($0) }
+        tracker.onRecord = { [weak record = sessionRecord] in record?.note($0) }
+        cameraFailure = tracker.failure
+        trackingGap = tracker.trouble.map { TrackingGap($0, sinceMs: nowMs()) }
+    }
+
+    /// The tracker's reason for having no pose changed, or it has one again or rests (nil). A new reason goes on with
+    /// the same gap.
+    private func trackingChanged(_ trouble: TrackingTrouble?) {
+        if let trouble {
+            if trackingGap == nil { trackingGap = TrackingGap(trouble, sinceMs: nowMs()) }
+            trackingGap?.why = trouble
+        } else {
+            trackingGap = nil
+        }
+        refreshOperating()
+    }
+
     /// Runs `work` on the main queue after `seconds`; the returned closure cancels it.
     static func mainQueueLater(_ seconds: TimeInterval, _ work: @escaping () -> Void) -> () -> Void {
         let item = DispatchWorkItem(block: work)
@@ -1215,8 +1322,10 @@ final class AppModel {
 
     // MARK: Raw inputs from the device
 
-    /// A volume key's capture event: `down` for began, false for ended or cancelled.
-    func keyEvent(_ key: InputKey, down: Bool) {
+    /// A volume key's capture event: `down` for began, false for ended or cancelled. `cancelled`: the system took the
+    /// press back; it acts as a release does and only the record tells them apart.
+    func keyEvent(_ key: InputKey, down: Bool, cancelled: Bool = false) {
+        recordKey(key, down: down, cancelled: cancelled)
         experimentTiming.event(kind: "key_edge", details: ["key": String(describing: key), "down": down])
         if down {
             suspendVoiceListening()
@@ -1226,9 +1335,27 @@ final class AppModel {
         if !down { resumeVoiceListening() }
     }
 
+    /// A press and a release are a line each, so a release that never comes shows. The times are when the events reached
+    /// the app: `AVCaptureEvent` carries none of its own.
+    private func recordKey(_ key: InputKey, down: Bool, cancelled: Bool) {
+        guard sessionRecord.url != nil else { return }
+        let now = controller.now()
+        guard !down else {
+            keyDownAt[key] = now
+            sessionRecord.noteLater { "key \(key) down" }
+            return
+        }
+        let held = keyDownAt.removeValue(forKey: key).map { (now - $0) * 1000 }
+        sessionRecord.noteLater {
+            "key \(key) up held_ms=\(held.map { RecordNumber.fixed($0, 0) } ?? "none")"
+                + " end=\(cancelled ? "cancelled" : "released")"
+        }
+    }
+
     /// An ARKit frame: the camera's transform while tracking is normal, nil otherwise, and the frame's timestamp. Any
     /// frame, tracked or not, can show that the camera runs again after the app ran it.
     func poseFrame(_ camera: simd_float4x4?, at time: TimeInterval) {
+        lastFrameAt = time
         controller.cameraFrame(stampedAt: time)
         cues.refreshReadiness()
         guard let camera else { disableVoiceAxis(reason: "tracking_lost"); return }
@@ -1498,9 +1625,12 @@ final class AppModel {
             readyAfterWelcome = true
             return
         }
+        recordPosture(event)
         cues.raise(event)
         switch event {
-        case .refused(let refusal): lastRefusal = (refusal, nowMs())
+        case .refused(let refusal):
+            lastRefusal = (refusal, nowMs())
+            if refusal == .notTracking { trackingGap?.tellNow = true }
         // A server's refusal of a start is shown as a refusal is, and its ending of a move nobody holds as that move's
         // ending; its ending of a hold someone holds, as a let-go, is not.
         case .serverRefusal(let refusalClass, accepted: false): lastServerRefusal = (refusalClass, false, nowMs())
@@ -1511,6 +1641,25 @@ final class AppModel {
         default: return
         }
         refreshOperating()
+    }
+
+    /// Why a phone move was refused, or a follow ended, for how the phone is held: what the rule read, for the record.
+    /// Every such refusal and ending is raised, so one place covers them all. The pose read here is the one judged:
+    /// frames arrive on the main thread, as this call does.
+    private func recordPosture(_ event: FeedbackEvent) {
+        let source: String
+        switch event {
+        case .refused(.posture): source = "refused"
+        case .drive(.ended(.posture)): source = "ended"
+        default: return
+        }
+        guard sessionRecord.url != nil else { return }
+        let tilt = pose().map(PhonePosture.Tilt.init)
+        let age = lastFrameAt.map { RecordNumber.fixed((controller.now() - $0) * 1000, 0) } ?? "none"
+        let phone = "\(screenWords()) \(hinge.words)"
+        sessionRecord.noteLater {
+            "posture source=\(source) \(tilt?.words ?? PhonePosture.Tilt.noWords) frame_age_ms=\(age) \(phone)"
+        }
     }
 
     /// The line under the moving state that says to open the jaws before moving in: shown only, never a cue.
@@ -1743,7 +1892,7 @@ final class AppModel {
         case .stopped, .simulatorStalled(stopped: true), .simulatorPaused(stopped: true), .notConnected, .linkLost:
             return true
         case .connecting, .ready, .moving, .locked, .going, .turning, .tilting, .opening, .closing, .wait,
-            .trackingLost, .refused, .serverRefused, .ended, .slowLink, .simulatorStalled(stopped: false),
+            .trackingLost, .notTracking, .refused, .serverRefused, .ended, .slowLink, .simulatorStalled(stopped: false),
             .simulatorPaused(stopped: false), .saved:
             return false
         }
@@ -1794,6 +1943,7 @@ final class AppModel {
         defer { settleLogShare() }
         cues.refreshReadiness()
         guard fixture == nil, let controller else { return }
+        if controller.isCameraStopped { trackingGap?.tellNow = true }
         let s = session.state
         let arm =
             s.liveLink
@@ -1816,6 +1966,7 @@ final class AppModel {
             precisionPanelOpen: controller.precisionPanelOpen,
             openJawsFirst: OperatingRules.showsOpenJawsFirst(facts),
             graspAim: OperatingRules.graspAim(facts),
+            cameraFailure: facts.cameraFailure,
             dismissal: s.dismissal,
             panelPage: controller.panelPage,
             heldWrist: controller.wristRamp?.button
@@ -1979,8 +2130,12 @@ final class AppModel {
         facts.simulatorPaused = s.liveLink && link.simulatorLevel == .paused
         facts.simulatorStalled = s.liveLink && link.simulatorLevel == .notResponding
         // Buttons mode pauses the tracking on purpose, so no frame can come there to show the camera runs. The pad
-        // needs no camera, and the screen does not say it stopped.
-        facts.cameraStopped = controller.isCameraStopped && modeSetting != .buttons && !controller.precisionPanelOpen
+        // needs no camera, and the screen does not say it stopped, nor that the phone's position is not known.
+        if modeSetting != .buttons, !controller.precisionPanelOpen {
+            facts.cameraStopped = controller.isCameraStopped
+            facts.cameraFailure = facts.cameraStopped ? cameraFailure : nil
+            facts.trackingGap = trackingGap
+        }
         facts.commandsBlocked = s.commandsBlocked
         facts.latencyMs = s.latencyMs
         facts.engaged = controller.engagedHold ?? Self.heldControl(s).map(Self.holdKind)
@@ -2366,12 +2521,15 @@ final class AppModel {
         }
     }
 
+    /// One line for each touch as it lifts, wherever on the operating screen it came down. It comes before the
+    /// controller gets the lift, while the rules still know the touch.
     private func recordTouch(_ sample: TouchSample, at time: TimeInterval) {
         guard sessionRecord.url != nil else { return }
         if sample.phase == .began {
-            if let layout = surfaceLayout, layout.zone(x: sample.x, y: sample.y) == .controlSurface {
+            if let layout = surfaceLayout {
                 recordedTouches[sample.id] = RecordedTouch(
-                    point: SIMD2(sample.x, sample.y), at: time, layout: layout, panel: guidePanelRect)
+                    point: SIMD2(sample.x, sample.y), at: time, layout: layout, panel: guidePanelRect,
+                    zone: layout.zone(x: sample.x, y: sample.y), widest: sample.majorRadius)
             }
             return
         }
@@ -2384,17 +2542,19 @@ final class AppModel {
         recordedTouches[sample.id] = nil
         let elapsed = time - touch.at
         let gap = lastRecordedLift.map { time - $0 }
-        lastRecordedLift = time
-        let point = touch.point
-        let panel = touch.panel
-        let travel = touch.farthestMm
+        // Since the last lift on the control surface: a second tap there is what the gap is read for.
+        if touch.zone == .controlSurface { lastRecordedLift = time }
+        let fate = controller.touchFate(sample.id)
+        let palmRadius = profile.inputConstants.palmRadiusPt
         let cancelled = sample.phase == .cancelled
-        sessionRecord.noteLater {
-            let rect = panel.map { "\($0)" } ?? "none"
+        sessionRecord.noteLater { [touch] in
+            let rect = touch.panel.map { "\($0)" } ?? "none"
             let spacing = gap.map { String(format: "%.3f", $0) } ?? "none"
             return String(
-                format: "touch x=%.1f y=%.1f duration_s=%.3f travel_mm=%.2f", point.x, point.y, elapsed, travel)
-                + " panel=\(rect) since_lift_s=\(spacing) cancelled=\(cancelled)"
+                format: "touch x=%.1f y=%.1f duration_s=%.3f travel_mm=%.2f", touch.point.x,
+                touch.point.y, elapsed, touch.farthestMm)
+                + " panel=\(rect) since_lift_s=\(spacing) cancelled=\(cancelled) zone=\(touch.zone)"
+                + " drop=\(touch.dropWords(fate, palmRadius: palmRadius)) radius=\(RecordNumber.fixed(touch.widest, 1))"
         }
     }
 

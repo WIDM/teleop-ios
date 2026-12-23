@@ -58,13 +58,15 @@ final class OperatingController {
     private var wasStopped: Bool
     private var wasConnected: Bool
     private var wasBlocked: Bool
-    /// The app's belief that the camera is stopped: set by ARKit's report that it stopped the camera, cleared by its
-    /// report that it gave it back or by a frame that shows the camera runs again (`cameraFrame(stampedAt:)`).
+    /// The app's belief that the camera is stopped: set by ARKit's report that it stopped the camera or by a camera
+    /// session that failed, cleared by ARKit's report that it gave the camera back or by a frame that shows the camera runs again (`cameraFrame(stampedAt:)`).
     private var cameraStopped = false
     /// The newest report that the camera stopped, on the uptime clock.
     private var markSetAt: TimeInterval?
     /// The tracker's newest run of the camera session, with the time read just before it.
     private var lastRunAt: TimeInterval?
+    /// The camera session failed and the tracker has not run it since.
+    private var failedSinceRun = false
     /// Which run of the phone's tracking the attitude samples come from, as the input rules are told: one more at each
     /// run and at each camera stop.
     private(set) var attitudeFrame = 0
@@ -254,6 +256,20 @@ final class OperatingController {
         }
     }
 
+    /// Who has a touch that is down now, for the phone's record: `judged` or `ignored` by the input rules, kept from
+    /// them (`pad`, `resting`), or `forgotten` when everything down was let go meanwhile. Asked before its lift.
+    enum TouchFate: String { case judged, ignored, pad, resting, forgotten }
+
+    func touchFate(_ id: Int) -> TouchFate {
+        if restingTouches.contains(id) { return .resting }
+        if padTouches.contains(id) { return .pad }
+        switch arbiter.fate(ofTouch: id) {
+        case .judged?: return .judged
+        case .ignored?: return .ignored
+        case nil: return .forgotten
+        }
+    }
+
     /// On a screen in two halves (`OperatingPanes`), the pad or the fine panel is in one half and the guide in the
     /// other, where the hand that only holds the phone rests its thumb. That thumb must not count as a finger busy on
     /// the control surface, or it would keep the wrist buttons dead. The strip along the fold, which has no button,
@@ -386,14 +402,23 @@ final class OperatingController {
             feed([.becameActive], at: now())
             return
         }
+        cameraStops(endingHoldsAgain: false)
+    }
+
+    /// Sets the mark and ends every hold. While the mark is already set the holds are ended once more only when
+    /// `endingHoldsAgain`: the jaws need no camera, so a jaw hold can have begun since.
+    private func cameraStops(endingHoldsAgain: Bool) {
         model.disableVoiceAxis(reason: "camera_interrupted")
         giveUpPendingLift(why: "camera_stopped")
         // A listen in progress ends, as a spoken hold does (`SpokenEnding.cameraStopped`).
         model.cancelVoiceListen(reason: .cameraStopped)
         markSetAt = now()
-        if !cameraStopped {
+        let newlyStopped = !cameraStopped
+        if newlyStopped {
             cameraStopped = true
             model.sessionRecord.note("camera mark set")
+        }
+        if newlyStopped || endingHoldsAgain {
             enqueue(.endButtonHold)
             enqueue(.endSpokenHold(.cameraStopped))
             feed([.holdsEnded(.cameraStopped)], at: now())
@@ -401,10 +426,23 @@ final class OperatingController {
         startAttitudeFrame(since: now())
     }
 
+    /// The camera session failed and stopped: every hold ends as at an interruption. ARKit reports no end of a failure,
+    /// so the tracker's next run stands in for it (`trackerRan(at:)`). No run may follow, and a key let go now may never
+    /// say so: a failure while the mark is still set ends the holds begun since too.
+    func cameraFailed() {
+        failedSinceRun = true
+        cameraStops(endingHoldsAgain: true)
+    }
+
     /// The tracker ran the camera session; `time` was read just before the run. The run has a world frame of its own,
     /// so the attitude samples start a new frame.
     func trackerRan(at time: TimeInterval) {
         lastRunAt = time
+        if failedSinceRun {
+            failedSinceRun = false
+            // A key let go while the camera was stopped may never have said so: every input held until now is stale.
+            feed([.becameActive], at: now())
+        }
         startAttitudeFrame(since: time)
     }
 

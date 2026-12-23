@@ -208,6 +208,19 @@ public struct InputArbiter: Sendable {
         touches.removeAll()
     }
 
+    /// What the rules made of a touch that is down: `judged`, or `ignored` until it lifts.
+    public enum TouchFate: String, Equatable, Sendable { case judged, ignored }
+
+    /// The fate of a touch that is down now, or nil when the rules have none by that id. For the phone's record;
+    /// nothing in the rules reads it.
+    public func fate(ofTouch id: Int) -> TouchFate? {
+        switch touches[id] {
+        case nil: return nil
+        case .ignored?: return .ignored
+        case .stop?, .band?, .surface?: return .judged
+        }
+    }
+
     /// A follow nobody holds reports `.translation`, the hold the session runs for it.
     public var engagedHold: HoldKind? { engaged?.holdKind }
 

@@ -110,6 +110,9 @@ final class LiveLinkController {
     private var openedAtMs = 0
     private var holdStart: SIMD3<Float>?
     private var lastSample: (position: SIMD3<Float>, atMs: Int)?
+    /// The newest speeds judged in this hold, oldest first, for the record of a hold that ends as too fast.
+    private var recentSpeeds: [(mps: Float, dtMs: Int)] = []
+    private static let speedsKept = 10
     private var lastMotionRecordAtMs: Int?
     private var lastGripperRecordAtMs: Int?
     private var motionRequest: (offset: SIMD3<Float>, atMs: Int)?
@@ -593,6 +596,7 @@ final class LiveLinkController {
         syncStart()
         holdStart = Self.position(start)
         lastSample = (Self.position(start), nowMs())
+        recentSpeeds.removeAll(keepingCapacity: true)
         holdParams = params
         smoothed = .zero
         (holdRight, holdForward) = Self.operatorAxes(start)
@@ -1137,8 +1141,11 @@ final class LiveLinkController {
             // has had its speed judged.
             guard now - last.atMs >= Self.speedSampleMs else { return nil }
             let speed = simd_distance(current, last.position) / (Float(now - last.atMs) / 1000)
+            if recentSpeeds.count == Self.speedsKept { recentSpeeds.removeFirst() }
+            recentSpeeds.append((speed, now - last.atMs))
             if speed > Self.maxSpeedMetersPerSecond {
                 onLog?(String(format: "link: phone moved too fast (%.2f m/s), hold ended", speed))
+                onLog?("link: speeds before too fast " + speedWords())
                 endedTranslation(monitor.endedByApp(.tooFast))
                 onAction?(.holdArmEnd)
                 return nil
@@ -1156,6 +1163,13 @@ final class LiveLinkController {
                     up: Double(scaled.y), frames: frames))
         }
         return Self.serverOffset(scaled, right: holdRight, forward: holdForward, frames: frames)
+    }
+
+    /// `mps=[0.030,3.030] dt_ms=[33,33]`: each speed judged and the time it was measured over.
+    private func speedWords() -> String {
+        let speeds = recentSpeeds.map { String(format: "%.3f", $0.mps) }.joined(separator: ",")
+        let times = recentSpeeds.map { String($0.dtMs) }.joined(separator: ",")
+        return "mps=[\(speeds)] dt_ms=[\(times)]"
     }
 
     private func handle(_ text: String) {

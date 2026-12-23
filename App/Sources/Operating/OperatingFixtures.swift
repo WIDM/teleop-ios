@@ -50,6 +50,16 @@ struct OperatingFixtures {
         all["wait_saving"] = display(.wait(.saving), arm: task(), recorder: recorderWaiting)
         all["wait_resetting"] = display(.wait(.resetting), arm: hotel(), recorder: recorderArmed)
         all["camera_stopped"] = display(.trackingLost, arm: task(), recorder: recorderArmed)
+        // The camera session failed, and no restart comes by itself.
+        for (name, failure) in [("camera_gave_up", CameraFailure.gaveUp), ("camera_not_allowed", .notAllowed)] {
+            var failed = all["camera_stopped"]!
+            failed.cameraFailure = failure
+            all[name] = failed
+        }
+        // The phone's position not known, by its reason.
+        all["not_tracking_no_view"] = display(.notTracking(.tooLittleToSee), arm: task(), recorder: recorderArmed)
+        all["not_tracking_too_fast"] = display(.notTracking(.movingTooFast), arm: task(), recorder: recorderArmed)
+        all["not_tracking_starting"] = display(.notTracking(.starting), arm: hotel(), recorder: recorderArmed)
         all["refused"] = display(.refused(.posture), arm: hotel(), recorder: recorderArmed)
         // Why a touch on the guide was not a tap, for a second.
         all["refused_tap_still"] = display(.refused(.tapStill), arm: task(), recorder: recorderArmed)

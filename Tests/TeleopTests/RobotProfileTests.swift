@@ -149,6 +149,72 @@ final class PhonePostureTests: XCTestCase {
         XCTAssertEqual(PhonePosture.of(rolled(180)), .tilted)
         XCTAssertEqual(PhonePosture.of(nil), .unknown)
     }
+
+    /// The rule as 1.12.0 judged it, copied here so that the shared reading (`PhonePosture.Tilt`) cannot move a limit
+    /// or a sign unseen.
+    private func ruleBefore(_ camera: simd_float4x4) -> PhonePosture {
+        let axes = PhoneAxes(camera)
+        let sideways = abs(axes.right.y) > sin(Float(40) * .pi / 180)
+        let faceDown = axes.view.y > sin(Float(30) * .pi / 180)
+        let upsideDown = axes.top.y < -0.3
+        return sideways || faceDown || upsideDown ? .tilted : .upright
+    }
+
+    /// Every whole-circle pair of turns about the world's x and z axes in 2-degree steps, at four headings, which
+    /// lands on both limits given in degrees; then 0.01-degree steps across each limit.
+    func testTheTiltReadingJudgesExactlyAsTheRuleBefore() {
+        var judged: [PhonePosture: Int] = [:]
+        var differing: [String] = []
+        func compare(_ camera: simd_float4x4, _ place: @autoclosure () -> String) {
+            let now = PhonePosture.of(camera)
+            judged[now, default: 0] += 1
+            if now != ruleBefore(camera) { differing.append(place()) }
+        }
+        let turns = stride(from: Float(-180), to: 180, by: 2).map { $0 }
+        // The types are written out: Xcode 16.4 has failed to infer long expressions in time.
+        let axisX = SIMD3<Float>(1, 0, 0)
+        let axisZ = SIMD3<Float>(0, 0, 1)
+        let aboutX = turns.map { (degrees: Float) -> simd_float4x4 in
+            let radians: Float = degrees * .pi / 180
+            return simd_float4x4(simd_quatf(angle: radians, axis: axisX))
+        }
+        let aboutZ = turns.map { (degrees: Float) -> simd_float4x4 in
+            let radians: Float = degrees * .pi / 180
+            return simd_float4x4(simd_quatf(angle: radians, axis: axisZ))
+        }
+        for heading: Float in [0, 37, 90, 200] {
+            let facing = TestPose.portrait(turned: heading, about: SIMD3(0, 1, 0))
+            for (x, turnX) in aboutX.enumerated() {
+                for (z, turnZ) in aboutZ.enumerated() {
+                    compare(turnX * turnZ * facing, "x \(turns[x]) z \(turns[z]) heading \(heading)")
+                }
+            }
+        }
+        // Upside down is passed at 107.46 degrees of roll, long after sideways; pitching reaches it alone.
+        for centre: Float in [30, 40, 107.46] {
+            for step in -200...200 {
+                let degrees = centre + Float(step) * 0.01
+                for sign: Float in [-1, 1] {
+                    compare(rolled(sign * degrees), "roll \(sign * degrees)")
+                    compare(pitchedBack(sign * degrees), "pitch \(sign * degrees)")
+                }
+            }
+        }
+        XCTAssertEqual(differing, [])
+        XCTAssertGreaterThan(judged[.upright] ?? 0, 1000, "the sweep covers both answers")
+        XCTAssertGreaterThan(judged[.tilted] ?? 0, 1000, "the sweep covers both answers")
+    }
+
+    func testTheTiltReadingNamesEachLimitPassed() {
+        let sideways = PhonePosture.Tilt(rolled(90))
+        XCTAssertEqual([sideways.sideways, sideways.faceDown, sideways.upsideDown], [true, false, false])
+        let faceDown = PhonePosture.Tilt(pitchedBack(-60))
+        XCTAssertEqual([faceDown.sideways, faceDown.faceDown, faceDown.upsideDown], [false, true, false])
+        let upsideDown = PhonePosture.Tilt(rolled(180))
+        XCTAssertEqual([upsideDown.sideways, upsideDown.faceDown, upsideDown.upsideDown], [false, false, true])
+        let both = PhonePosture.Tilt(rolled(120))
+        XCTAssertEqual([both.sideways, both.faceDown, both.upsideDown], [true, false, true], "every limit, not one")
+    }
 }
 
 /// A translation pressed while the phone is held wrong is refused and says why.

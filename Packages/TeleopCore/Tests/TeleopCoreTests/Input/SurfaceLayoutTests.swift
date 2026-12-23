@@ -111,6 +111,53 @@ final class SurfaceLayoutTests: XCTestCase {
         XCTAssertEqual(layout.gear.width, 56, "the reference device keeps the specified size")
     }
 
+    /// On a phone without a system corner the gear is drawn from the left edge as before. Where its touch area has to
+    /// reach past it to be 44 pt wide beside the edge strip, only a screen this short has the reset hint in the way.
+    func testTheGearIsWhereItWasOnThePhonesWithoutACorner() {
+        XCTAssertEqual(layout.gear, .init(x: 0, y: 66, width: 56, height: 56))
+        XCTAssertEqual(layout.gearTouch, layout.gear)
+        XCTAssertEqual(layout.resetHintInset, 0)
+
+        let small = SurfaceLayout(width: 375, height: 667, safeTop: 20, safeBottom: 0)
+        XCTAssertEqual(small.gear.x, 0)
+        XCTAssertEqual(small.gear.width, 44, accuracy: 1e-9)
+        XCTAssertEqual(
+            small.gearTouch, .init(x: 0, y: small.gear.y, width: 56, height: small.gear.height))
+        XCTAssertEqual(small.topRow.x, 48, accuracy: 1e-9, "the row starts where it did")
+        XCTAssertEqual(small.resetHintInset, 12, accuracy: 1e-9)
+
+        for (width, height, safeTop) in [(375.0, 812.0, 50.0), (390, 844, 47), (393, 852, 59)] {
+            let layout = SurfaceLayout(width: width, height: height, safeTop: safeTop, safeBottom: 34)
+            XCTAssertEqual(layout.gear.x, 0, "\(width) x \(height)")
+            XCTAssertEqual(layout.gearTouch.x, 0, "\(width) x \(height)")
+            XCTAssertEqual(layout.gearTouch.maxX, 56, accuracy: 1e-9, "\(width) x \(height)")
+            XCTAssertEqual(layout.resetHintInset, 0, "\(width) x \(height)")
+        }
+
+        let large = SurfaceLayout(width: 440, height: 956, safeTop: 62, safeBottom: 34)
+        XCTAssertEqual(large.gear.x, 0)
+        XCTAssertEqual(large.gearTouch, large.gear)
+        XCTAssertEqual(large.resetHintInset, 0)
+    }
+
+    /// The edge-grip filter drops a touch in the left 12 pt, so the gear's touch area runs 44 pt past that strip.
+    func testTheGearReaches44PointsPastTheEdgeStripAtEveryHeight() {
+        for height in stride(from: 480.0, through: 1000, by: 1) {
+            for safeTop in [0.0, 20, 47, 62] {
+                let layout = SurfaceLayout(width: 375, height: height, safeTop: safeTop, safeBottom: 34)
+                let touch = layout.gearTouch
+                let middle = touch.y + touch.height / 2
+                let what = "height \(height), safe top \(safeTop)"
+                XCTAssertGreaterThanOrEqual(touch.maxX - layout.edgeExclusionPt, 44 - 1e-9, what)
+                XCTAssertGreaterThanOrEqual(touch.height, 44, what)
+                XCTAssertEqual(layout.zone(x: touch.maxX - 0.1, y: middle), .gear, what)
+                XCTAssertEqual(layout.zone(x: touch.maxX, y: middle), .topBand, what)
+                XCTAssertGreaterThanOrEqual(
+                    layout.topRow.x + layout.resetHintInset, touch.maxX, "\(what): the reset hint is beside it")
+            }
+        }
+    }
+
     func testSideEdgesAndHalves() {
         XCTAssertTrue(layout.isAtSideEdge(x: 12))
         XCTAssertFalse(layout.isAtSideEdge(x: 12.1))

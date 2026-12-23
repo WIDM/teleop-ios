@@ -99,7 +99,7 @@ where a press the session accepts goes live at once and no message is sent.
 | `VolumeKeys/` | The volume keys' raw press and release events. |
 | `Input/` | `TouchSurfaceView`, a UIKit view that reports every raw touch with its radius and time. |
 | `Pose/` | `PoseTracker`: the phone's position and attitude from ARKit world tracking. |
-| `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), which also makes the copy that Settings' Share log hands to the share sheet, and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
+| `Diagnostics/` | `SessionRecord`, a record of events kept in `Documents/session.log` (below), which also makes the copy that Settings' Share log hands to the share sheet, `HingeReader` and `PhoneState`, the fold's state and the interface orientation for that record, and `ExperimentTiming`, the timing telemetry some servers ask for (`docs/PROTOCOL.md`, "Timing telemetry"). |
 | `Voice/` | `AxisSpeechRecognizer`: on-device speech recognition, one vocabulary per instance: choosing a movement axis by voice, an unfinished experiment that shows only with the launch argument `-voiceEntry YES`, and the voice check's phrase table. `VoiceListener`: the one listen the voice check and voice fine control share (below). `VoiceCheckModel`, `VoiceCheckAccess` and `VoiceCheckWords`: the voice check behind Settings' test switch (below). `VoiceControlModel` and `VoiceControlWords`: voice fine control's switch, its listen, its hand-over to the spoken door, its result and its words (below). |
 | `Haptics/`, `Audio/` | `CuePlayer`, and the players it drives: Core Haptics patterns, three synthesised sounds, and speech. The players play what they are told and decide nothing. |
 | `Localization/`, `Permissions/`, `Theme/` | The in-app language choice, the camera permission request, colours and sizes. |
@@ -111,10 +111,16 @@ interruption, a frame stamped after the restart clears the interruption notice e
 
 The diagnostic record receives the app's events on a background write queue. Nothing the app decides, sends, shows or
 plays reads this record; its one reader is Settings' Share log (below).
-It retains each control-surface touch's starting point, the panel it began over, its duration and farthest travel,
-along with camera, slow-link, settings, screen and speech events. Addresses are masked before writing. The record is
-`Documents/session.log`, appended across launches and set aside as `session.1.log` when it reaches 2 MB
-(`SessionRecord`).
+It retains each touch's starting point and the zone it is in, the panel it began over, its duration, farthest travel and
+widest contact, and whether the input rules dropped it (`InputArbiter.fate(ofTouch:)`, which only reads), along with
+camera, slow-link, settings, screen and speech events, each new size of the operating screen with the one before it, the
+readings behind every refusal or ending for how the phone is held (`PhonePosture.Tilt`, which the rule itself judges
+by), the last speeds of a hold that ended as too fast, each press and release of a volume key with how long it was held,
+and each new status of an iPhone Duo's fold, which is recorded and decides nothing. A press the system cancels ends like
+a release; the record alone tells them apart. The camera events say how long each tracking state lasted, from ARKit's
+own reports of a change, and sample what the camera saw while tracking was not normal; what the app does goes by each
+frame's state instead (`PoseTracker`). Addresses are masked before writing. The record is `Documents/session.log`,
+appended across launches and set aside as `session.1.log` when it reaches 2 MB (`SessionRecord`).
 
 Share log. The About section of the Settings form holds the version and, under it, a Share log row; the section's
 footer says what the log holds (the times of the tester's actions, where they touched and the words speech recognition
@@ -184,7 +190,13 @@ whenever something it depends on changes, and writes it only when it differs.
 The screen is split into zones by `SurfaceLayout`, from the screen size and safe-area insets:
 
 - **Top band**: the gear (opens Settings) at its left end, the REC line (what the server's recorder is doing), the
-  link dot, the mode chip, "Hold to reset", and a countdown bar while the band is held.
+  link dot, the mode chip, "Hold to reset", and a countdown bar while the band is held. A touch that begins within
+  12 pt of the left or right edge is dropped there (the edge-grip filter), so the gear answers over a wider area than
+  it is drawn in (`SurfaceLayout.gearTouch`): from the left edge to at least 56 pt, which leaves 44 pt past that strip
+  on every phone. Where that reaches the row beside the gear, on a screen as short as 667 pt, "Hold to reset" is
+  drawn 12 pt further right. On an iPhone Duo the gear itself is drawn past the strip, and on its inner screen past
+  the glass's rounded corner; the glass left of it is the gear's too, so a finger resting there starts no reset. The
+  corner's radius, 55 pt, comes from the simulator's device file, as no public API gives it.
 - **Control surface**: one state word in a state colour, with detail lines. In the phone modes it also holds the
   guide and the scheme's faint hints (scheme B's Open and Close at mid height, beside the guide); in buttons mode,
   a state strip and the button pad.
@@ -249,10 +261,16 @@ What it shows comes from two pure functions in `OperatingRules`:
   simulation stops"); stopped; not connected, connecting or link lost; camera stopped; a take just saved (2 s); the
   hold engaged now (moving, locked on, going, turning, tilting, opening, closing); a refusal just heard, the server's
   kinds of refusal included, or why a follow or a move nobody held just ended, whichever is newest (1 s); the server
-  resetting or saving; slow link; ready.
+  resetting or saving; slow link; the phone's position not known, with its reason; ready.
   A STOP that has reached no server is not shown as stopped, nor as anything below the link's row: the link's state
   shows, also while Connect replaces a link that is up (see "From a press to a message").
   `OperatingWords` turns the state into the word, its details and its colour, in the app's language.
+  The phone's position not known (`notTracking`) takes only the place of ready, in the phone modes with the fine panel
+  closed, and stays until tracking is normal: the back camera sees too little, the phone moves too fast, or tracking is
+  starting, each with what to do. The reason comes from each ARKit frame (`PoseTracker.onTrouble`,
+  `AppModel.trackingChanged`) and only the screen goes by it: the input rules go by the pose. A loss is told after
+  500 ms, a start after 2 s (`TrackingGap`), and at once when the camera was stopped during the gap or a press was
+  refused for it. The off-target grasp hint's words take the line under it for their 4 s.
 - `arm(_:commanded:gripping:profile:goTarget:commandOutside:lowestGripperZ:lowestPinchZ:)` builds an
   `ArmReading` from the newest server state and the robot profile: where the jaws pinch, where the arm is being sent
   during a move, how far the jaws are open, the wrist angles, and the target and goal when the server reports them.
@@ -337,6 +355,16 @@ How the raw inputs arrive, all on the main queue:
 - **Interruptions.** ARKit stopping the camera (`PoseTracker.onInterruption`) and the app leaving the active state
   (`AppModel.activeChanged`) end every hold. While the camera is stopped no tap on the guide is taken either
   ("Tap-to-go" below).
+- **Camera failures.** ARKit can also end the session with an error (`PoseTracker.failed`), after which it reports
+  nothing until the session is run again. The tracker forgets the pose, and every hold ends as at an interruption
+  (`onFailed`, `OperatingController.cameraFailed`). The tracker then runs the session again by itself after 1, 2 and
+  4 seconds, at most three times in 60 seconds, and only while the app is active; the first frame of the new run shows
+  the camera is back. An input held across the failure is dead until released, as after an interruption: its release
+  may never have reached the app. The jaws need no camera, so a jaw hold can begin before the camera is back; the next
+  failure ends it, and the next restart does when a volume key or a touch on the control surface holds it. Without
+  camera access, or once the restarts are used up, the tracker waits: leaving the operating screen or the app and
+  coming back tries again with a fresh count. `AppModel.cameraFailure` says which of these it is; the operating screen
+  shows that the camera stopped and, when no restart comes by itself, what to do.
 
 `OperatingController` is the only place where these become commands. It feeds keys, touches, attitude samples and a
 30 Hz tick to `InputArbiter` (schemes A and B) and the pad to `ButtonArbiter`, each time with the facts of the
@@ -985,7 +1013,8 @@ their `voice_check` lines and write none of these (docs/PROTOCOL.md).
 
 **Limits.** The volume keys reach the app from iOS 17.2 (`VolumeKeyInput.swift`) and the app runs from 17.0: on 17.0
 and 17.1 a spoken move is ended by a touch, the microphone or STOP, as every hold is there. The same holds on a phone
-whose camera never ran (camera access denied): the mark `isCameraStopped` is set only by an interruption.
+whose camera never ran (camera access denied): the mark `isCameraStopped` is set only by an
+interruption or by the failure of a session that ran.
 
 ### Continuous listening
 

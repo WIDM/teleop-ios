@@ -335,6 +335,7 @@ private struct TopBand: View {
                         .font(.system(size: max(11, 12 * scale)))
                         .foregroundStyle(TeleopColors.bandText)
                         .accessibilityIdentifier("operating.reset_hint")
+                        .padding(.leading, layout.resetHintInset)
                     Spacer(minLength: 4)
                     LinkDotView(dot: OperatingWords.linkDot(display))
                     Text(verbatim: OperatingWords.modeChip(display.mode))

@@ -19,7 +19,14 @@ enum OperatingWords {
         if display.openJawsFirst { look.details.append(L10n.string("detail.open_jaws_first")) }
         // The off-target hint, in the words it was spoken in, in the phone modes, where the guide is drawn.
         if let aim = display.graspAim, display.mode != .buttons {
-            look.details.append(SpeechText.string(CueTable.phrases(for: .grasp(.offTarget(aim)))))
+            let told = SpeechText.string(CueTable.phrases(for: .grasp(.offTarget(aim))))
+            if case .notTracking = display.state {
+                // One line fits. The hint shows for its time as it does under ready; what to do about the tracking
+                // comes back after it.
+                look.details = [told]
+            } else {
+                look.details.append(told)
+            }
         }
         if display.practice, look.details.isEmpty { look.details = [L10n.string("detail.no_robot")] }
         look.note = aidsOffNote(display)
@@ -86,9 +93,16 @@ enum OperatingWords {
             }
             return Look(word: L10n.string("state.wait"), details: [detail], colour: TeleopColors.stateAmber)
         case .trackingLost:
+            let detail: String
+            switch display.cameraFailure {
+            case nil, .restarting: detail = L10n.string("detail.camera_stopped")
+            case .gaveUp: detail = L10n.string("detail.camera_retry")
+            case .notAllowed: detail = L10n.string("detail.camera_not_allowed")
+            }
             return Look(
-                word: L10n.string("state.camera_stopped"), details: [L10n.string("detail.camera_stopped")],
-                colour: TeleopColors.stateAmber)
+                word: L10n.string("state.camera_stopped"), details: [detail], colour: TeleopColors.stateAmber)
+        case .notTracking(let why):
+            return trackingLook(why)
         case .refused(let refusal):
             return Look(word: reason(refusal), details: [], colour: TeleopColors.stateAmber)
         case .serverRefused(let refusalClass, moveEnded: false):
@@ -134,6 +148,24 @@ enum OperatingWords {
                 word: String(format: L10n.string("state.saved"), count), details: [], colour: TeleopColors.stateGold,
                 darkText: true)
         }
+    }
+
+    /// Why the phone's position is not known, and what to do about it.
+    private static func trackingLook(_ why: TrackingTrouble) -> Look {
+        let word: String
+        let detail: String
+        switch why {
+        case .starting:
+            word = L10n.string("state.tracking_starting")
+            detail = L10n.string("detail.tracking_starting")
+        case .tooLittleToSee:
+            word = L10n.string("state.tracking_no_view")
+            detail = L10n.string("detail.tracking_no_view")
+        case .movingTooFast:
+            word = L10n.string("state.tracking_too_fast")
+            detail = L10n.string("detail.tracking_too_fast")
+        }
+        return Look(word: word, details: [detail], colour: TeleopColors.stateAmber)
     }
 
     /// Why the server refused this phone or let it go, in the words S1 uses too.

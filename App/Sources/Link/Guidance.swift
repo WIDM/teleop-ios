@@ -70,13 +70,31 @@ enum PhonePosture: Equatable {
     /// The back camera may point this far above level before the screen counts as facing the floor.
     static let faceDownDegrees: Float = 30
 
+    /// The three readings the rule judges, each the height of one of the phone's own directions (1 is straight up),
+    /// and which of the rule's limits they pass. The rule and the phone's record both read this.
+    struct Tilt: Equatable {
+        let rightY: Float
+        let viewY: Float
+        let topY: Float
+        let sideways: Bool
+        let faceDown: Bool
+        let upsideDown: Bool
+
+        init(_ camera: simd_float4x4) {
+            let axes = PhoneAxes(camera)
+            rightY = axes.right.y
+            viewY = axes.view.y
+            topY = axes.top.y
+            sideways = abs(axes.right.y) > sin(PhonePosture.sidewaysDegrees * .pi / 180)
+            faceDown = axes.view.y > sin(PhonePosture.faceDownDegrees * .pi / 180)
+            upsideDown = axes.top.y < -0.3
+        }
+    }
+
     /// Judged once, at the press of a translation.
     static func of(_ camera: simd_float4x4?) -> PhonePosture {
         guard let camera else { return .unknown }
-        let axes = PhoneAxes(camera)
-        let sideways = abs(axes.right.y) > sin(sidewaysDegrees * .pi / 180)
-        let faceDown = axes.view.y > sin(faceDownDegrees * .pi / 180)
-        let upsideDown = axes.top.y < -0.3
-        return sideways || faceDown || upsideDown ? .tilted : .upright
+        let tilt = Tilt(camera)
+        return tilt.sideways || tilt.faceDown || tilt.upsideDown ? .tilted : .upright
     }
 }
